@@ -37,6 +37,7 @@ class God_Seo_Admin {
 			array( 'god-seo-ai', 'دیده شدن در هوش مصنوعی و AvalAI', '🤖 هوش مصنوعی و GEO', 'edit_posts' ),
 			array( 'god-seo-titles', 'عناوین، متا، طرحواره و ووکامرس', '🛒 عناوین، اسکیما و ووکامرس', 'manage_options' ),
 			array( 'god-seo-links', 'AI Link Genius، تغییر مسیرها و ۴۰۴', '🔗 لینک‌سازی و ریدایرکت', 'edit_posts' ),
+			array( 'god-seo-speed', 'پکیج سرعت، کش و بهینه‌ساز WP Rocket', '🚀 پکیج سرعت (WP Rocket)', 'manage_options' ),
 			array( 'god-seo-audit', 'تحلیلگر سئو، آنالیتیکس و ابزارها', '📊 تحلیلگر سئو و ابزارها', 'manage_options' ),
 			array( 'god-seo-wizard', 'جادوگر راه‌اندازی سریع', '✨ جادوگر راه‌اندازی', 'manage_options' ),
 		);
@@ -77,6 +78,15 @@ class God_Seo_Admin {
 				'parent' => 'god-seo-bar',
 				'title'  => '🤖 دیده شدن در هوش مصنوعی (AI Visibility)',
 				'href'   => admin_url( 'admin.php?page=god-seo-ai' ),
+			)
+		);
+
+		$wp_admin_bar->add_node(
+			array(
+				'id'     => 'god-seo-bar-speed',
+				'parent' => 'god-seo-bar',
+				'title'  => '🚀 پکیج سرعت و مدیریت کش (WP Rocket Engine)',
+				'href'   => admin_url( 'admin.php?page=god-seo-speed' ),
 			)
 		);
 
@@ -161,6 +171,8 @@ class God_Seo_Admin {
 			$initial_tab = 'titles';
 		} elseif ( 'god-seo-links' === $current_page ) {
 			$initial_tab = 'links-redirects';
+		} elseif ( 'god-seo-speed' === $current_page ) {
+			$initial_tab = 'speed';
 		} elseif ( 'god-seo-audit' === $current_page ) {
 			$initial_tab = 'seo-audit';
 		} elseif ( 'god-seo-wizard' === $current_page ) {
@@ -180,6 +192,9 @@ class God_Seo_Admin {
 		$llms_cfg      = get_option( 'god_seo_llms', array() );
 		$sitemap_cfg   = get_option( 'god_seo_sitemap', array() );
 		$indexnow_cfg  = get_option( 'god_seo_instant_indexing', array() );
+		$speed_cfg     = get_option( 'god_seo_speed', array() );
+		$cache_stats   = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_cache_stats() : array( 'files' => 0, 'size_kb' => 0 );
+		$sys_status    = class_exists( 'God_Seo_Pro_Extensions' ) ? God_Seo_Pro_Extensions::get_system_status() : array();
 		$vis_data      = God_Seo_Ai_Visibility::get_dashboard_data();
 		$audit_report  = get_option( 'god_seo_audit_report', array() );
 		if ( empty( $audit_report ) ) {
@@ -233,12 +248,13 @@ class God_Seo_Admin {
 
 			<!-- Main Navigation Bar -->
 			<nav class="god-seo-main-nav" role="tablist">
-				<button type="button" class="god-seo-nav-btn" data-nav="modules">🧩 ماژول‌ها (۲۲ ماژول)</button>
+				<button type="button" class="god-seo-nav-btn" data-nav="modules">🧩 ماژول‌ها (۲۳ ماژول)</button>
 				<button type="button" class="god-seo-nav-btn" data-nav="ai-visibility">👁️ دیده شدن در هوش مصنوعی <span class="god-seo-pill-new">NEW!</span></button>
 				<button type="button" class="god-seo-nav-btn" data-nav="content-ai">🤖 هوش مصنوعی محتوا (AvalAI)</button>
 				<button type="button" class="god-seo-nav-btn" data-nav="llms-txt">📄 فایل LLMs.txt و GEO</button>
 				<button type="button" class="god-seo-nav-btn" data-nav="links-redirects">🔗 AI Link Genius، ریدایرکت و ۴۰۴</button>
 				<button type="button" class="god-seo-nav-btn" data-nav="titles">🛒 عناوین، اسکیما، ووکامرس و سئو محلی</button>
+				<button type="button" class="god-seo-nav-btn" data-nav="speed">🚀 پکیج سرعت (WP Rocket) <span class="god-seo-pill-new">PRO</span></button>
 				<button type="button" class="god-seo-nav-btn" data-nav="seo-audit">📊 تحلیلگر سئو، آنالیتیکس و ابزارها</button>
 				<button type="button" class="god-seo-nav-btn" data-nav="wizard">✨ جادوگر راه‌اندازی</button>
 			</nav>
@@ -895,15 +911,198 @@ class God_Seo_Admin {
 					</div>
 
 					<div class="god-seo-card">
-						<h3>🛠️ درون‌ریزی ۱ کلیکی و همگام‌سازی کش WP Rocket</h3>
-						<p class="god-seo-muted">انتقال تمام عناوین، توضیحات متا، کلمات کلیدی کانونی، کنونیکال، اسکیما و ریدایرکت‌ها بدون افت رتبه:</p>
-						<div style="display:flex;flex-direction:column;gap:10px;">
+						<h3>🛠️ ابزارهای دسته‌ای PRO، درون‌ریزی و بکاپ</h3>
+						<p class="god-seo-muted">تولید دسته‌ای متا و Alt با AvalAI، درون‌ریزی ۱ کلیکی، و خروجی ریدایرکت‌ها:</p>
+						<div style="display:flex;flex-direction:column;gap:8px;">
+							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="bulk_ai_meta">🤖 تولید خودکار عنوان و متای سئو (Bulk AI Meta) برای صفحات فاقد متا</button>
+							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="bulk_ai_alt">🖼️ تولید خودکار متن جایگزین تصاویر (Bulk AI Alt) با AvalAI</button>
 							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="import_rankmath">📥 درون‌ریزی ۱ کلیکی تمام داده‌ها از Rank Math SEO</button>
 							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">📥 درون‌ریزی ۱ کلیکی تمام داده‌ها از Yoast SEO</button>
-							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="purge_rocket">🚀 پاکسازی کامل کش WP Rocket و پیش‌بارگذاری نقشه سایت</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_redirections_csv">📤 دانلود فایل CSV تمام ریدایرکت‌ها (Export CSV)</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="purge_rocket">🚀 پاکسازی کامل کش سرعت و پیش‌بارگذاری نقشه سایت</button>
 						</div>
 					</div>
 				</div>
+
+				<!-- Robots.txt Editor & System Status -->
+				<div class="god-seo-grid-2" style="margin-top:20px;">
+					<div class="god-seo-card">
+						<h3>🤖 ویرایشگر پیشرفته فایل <code>robots.txt</code></h3>
+						<p class="god-seo-muted">دستورات سفارشی زیر همراه با قوانین ربات‌های هوش مصنوعی و آدرس نقشه سایت به خروجی <code>/robots.txt</code> تزریق می‌شوند:</p>
+						<form class="god-seo-settings-form" data-option-group="god_seo_options">
+							<textarea name="custom_robots_txt" rows="6" class="god-seo-input-full" dir="ltr" placeholder="User-agent: *&#10;Disallow: /wp-admin/&#10;Allow: /wp-admin/admin-ajax.php"><?php echo esc_textarea( isset( $options['custom_robots_txt'] ) ? $options['custom_robots_txt'] : '' ); ?></textarea>
+							<div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
+								<button type="submit" class="god-seo-btn-primary">💾 ذخیره قوانین robots.txt</button>
+								<a href="<?php echo esc_url( home_url( '/robots.txt' ) ); ?>" target="_blank" class="god-seo-btn-sm">مشاهده زنده /robots.txt ↗</a>
+							</div>
+						</form>
+					</div>
+
+					<div class="god-seo-card">
+						<h3>🖥️ وضعیت سیستم، سرور و جداول دیتابیس (System Status)</h3>
+						<div tabindex="0" role="region" aria-label="وضعیت سیستم" class="god-seo-table-wrapper">
+							<table class="god-seo-table">
+								<thead><tr><th>شاخص سیستم</th><th>مقدار فعلی</th></tr></thead>
+								<tbody>
+									<?php foreach ( $sys_status as $st_label => $st_val ) : ?>
+										<tr>
+											<th><?php echo esc_html( $st_label ); ?></th>
+											<td dir="ltr"><?php echo esc_html( (string) $st_val ); ?></td>
+										</tr>
+									<?php endforeach; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- =========================================================
+			     SECTION 7.5: پکیج سرعت، کش و بهینه‌ساز بومی (WP Rocket Engine)
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-speed">
+				<div class="god-seo-kpi-grid">
+					<div class="god-seo-kpi-card">
+						<span class="god-seo-kpi-title">وضعیت موتور کش تمام‌صفحه (Page Cache)</span>
+						<div class="god-seo-kpi-value" style="color:#10b981;"><?php echo ! empty( $speed_cfg['enable_page_cache'] ) ? 'فعال (Fast Disk)' : 'غیرفعال'; ?></div>
+						<span class="god-seo-kpi-sub">کش مجزای دسکتاپ و موبایل + همگام با WP Rocket</span>
+					</div>
+					<div class="god-seo-kpi-card">
+						<span class="god-seo-kpi-title">صفحات کش‌شده روی دیسک</span>
+						<div class="god-seo-kpi-value" style="color:#6366f1;"><?php echo esc_html( (string) $cache_stats['files'] ); ?> صفحه</div>
+						<span class="god-seo-kpi-sub">حجم کل کش: <?php echo esc_html( (string) $cache_stats['size_kb'] ); ?> کیلوبایت</span>
+					</div>
+					<div class="god-seo-kpi-card">
+						<span class="god-seo-kpi-title">فناوری تعامل و تأخیر JS (INP / TBT)</span>
+						<div class="god-seo-kpi-value" style="color:#f59e0b;">god-rocket/lazyload</div>
+						<span class="god-seo-kpi-sub">اجرای اسکریپت‌های سنگین فقط با حرکت موس یا لمس صفحه</span>
+					</div>
+					<div class="god-seo-kpi-card">
+						<span class="god-seo-kpi-title">عملیات فوری کش و دیتابیس</span>
+						<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="purge_rocket">🧹 پاکسازی کامل کش صفحه</button>
+							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="preload_cache">⚡ پیش‌بارگذاری کش (Preload Sitemap)</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="optimize_db">🗄️ پاکسازی و بهینه‌سازی دیتابیس MySQL</button>
+						</div>
+					</div>
+				</div>
+
+				<form class="god-seo-settings-form" data-option-group="god_seo_speed">
+					<div class="god-seo-grid-2" style="margin-top:20px;">
+						<div class="god-seo-card">
+							<h2>⚡ کش تمام‌صفحه، فشرده‌سازی و بهینه‌سازی فایل‌ها (WP Rocket File Optimizer)</h2>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="enable_page_cache" value="1" <?php checked( ! empty( $speed_cfg['enable_page_cache'] ) ); ?> />
+								<span><strong>فعال‌سازی کش فوق‌سریع تمام‌صفحه (Full-Page HTML Disk Cache)</strong></span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="cache_mobile" value="1" <?php checked( ! empty( $speed_cfg['cache_mobile'] ) ); ?> />
+								<span>تفکیک کش موبایل و دسکتاپ برای قالب‌های واکنش‌گرا</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="minify_html" value="1" <?php checked( ! empty( $speed_cfg['minify_html'] ) ); ?> />
+								<span><strong>فشرده‌سازی HTML و استایل/اسکریپت‌های درون‌خطی (Minify HTML/Inline CSS/JS)</strong></span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="defer_js" value="1" <?php checked( ! empty( $speed_cfg['defer_js'] ) ); ?> />
+								<span><strong>تعویق بارگذاری جاوااسکریپت (Defer JavaScript)</strong> برای رفع مسدودسازی رندر (Render-Blocking)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="delay_js_execution" value="1" <?php checked( ! empty( $speed_cfg['delay_js_execution'] ) ); ?> />
+								<span><strong>تأخیر هوشمند اجرای جاوااسکریپت تا تعامل کاربر (Delay JS Execution)</strong> — افزایش چشمگیر امتیاز Google PageSpeed</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="content_visibility_auto" value="1" <?php checked( ! empty( $speed_cfg['content_visibility_auto'] ) ); ?> />
+								<span><strong>بهینه‌سازی رندر بخش‌های پایین صفحه (CSS <code>content-visibility: auto</code>)</strong> همراه با <code>contain-intrinsic-size: auto 500px</code></span>
+							</label>
+
+							<div class="god-seo-field" style="margin-top:12px;">
+								<label><strong>الگوهای اسکریپت برای تأخیر تا تعامل کاربر (Delay JS Patterns — هر خط یک الگو)</strong></label>
+								<textarea name="delay_js_patterns" rows="4" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['delay_js_patterns'] ) ? $speed_cfg['delay_js_patterns'] : "gtag\ngoogle-analytics\ngtm.js\nclarity.ms\nhotjar\ncrisp.chat\nraychat\ngoftino\nyektanet" ); ?></textarea>
+							</div>
+
+							<div class="god-seo-field" style="margin-top:12px;">
+								<label><strong>استایل حیاتی بالای صفحه (Critical Path CSS)</strong></label>
+								<textarea name="critical_css" rows="4" class="god-seo-input-full" dir="ltr" placeholder="/* Critical above-the-fold CSS */"><?php echo esc_textarea( isset( $speed_cfg['critical_css'] ) ? $speed_cfg['critical_css'] : '' ); ?></textarea>
+							</div>
+						</div>
+
+						<div class="god-seo-card">
+							<h2>🖼️ رسانه، Core Web Vitals (LCP / CLS / INP) و پیش‌بارگذاری آنی</h2>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="lcp_fetchpriority_high" value="1" <?php checked( ! empty( $speed_cfg['lcp_fetchpriority_high'] ) ); ?> />
+								<span><strong>بهینه‌سازی خودکار تصویر اول/شاخص (LCP Boost):</strong> افزودن <code>fetchpriority="high"</code> و حذف اجباری <code>loading="lazy"</code> از تصویر اول</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="lazyload_images" value="1" <?php checked( ! empty( $speed_cfg['lazyload_images'] ) ); ?> />
+								<span><strong>بارگذاری تنبل بومی (Native LazyLoad + <code>decoding="async"</code>)</strong> برای تصاویر پایین صفحه</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="lazyload_iframes" value="1" <?php checked( ! empty( $speed_cfg['lazyload_iframes'] ) ); ?> />
+								<span>بارگذاری تنبل ویدیوها و آی‌فریم‌ها (آپارات، یوتیوب، نقشه گوگل)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="add_missing_dims" value="1" <?php checked( ! empty( $speed_cfg['add_missing_dims'] ) ); ?> />
+								<span><strong>تزریق خودکار ابعاد <code>width</code> و <code>height</code> تصاویر (رفع پرش چیدمان CLS)</strong></span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="webp_replace" value="1" <?php checked( ! empty( $speed_cfg['webp_replace'] ) ); ?> />
+								<span>جایگزینی خودکار تصاویر با نسخه <code>.webp</code> در صورت وجود فایل روی سرور</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="speculation_rules" value="1" <?php checked( ! empty( $speed_cfg['speculation_rules'] ) ); ?> />
+								<span><strong>بارگذاری آنی صفحات با Speculation Rules API مرورگر</strong> (با استثنای خودکار <code>/cart/</code>، <code>/checkout/</code> و <code>add-to-cart</code>)</span>
+							</label>
+
+							<div class="god-seo-field" style="margin-top:12px;">
+								<label><strong>سطح حساسیت Speculation Rules (Eagerness)</strong></label>
+								<select name="speculation_eagerness" class="god-seo-input-full">
+									<option value="moderate" <?php selected( isset( $speed_cfg['speculation_eagerness'] ) ? $speed_cfg['speculation_eagerness'] : 'moderate', 'moderate' ); ?>>Moderate (بهینه و استاندارد — با نگه‌داشتن موس روی لینک)</option>
+									<option value="conservative" <?php selected( isset( $speed_cfg['speculation_eagerness'] ) ? $speed_cfg['speculation_eagerness'] : 'moderate', 'conservative' ); ?>>Conservative (محافظه‌کارانه — هنگام لمس/کلیک)</option>
+								</select>
+							</div>
+
+							<hr style="margin:16px 0;border:0;border-top:1px solid #e2e8f0;" />
+							<h3>🧹 حذف موارد اضافی وردپرس و ووکامرس (Bloat Remover)</h3>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="disable_emojis" value="1" <?php checked( ! empty( $speed_cfg['disable_emojis'] ) ); ?> />
+								<span>حذف اسکریپت ایموجی‌های وردپرس (<code>wp-emoji-release.min.js</code>)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="disable_embeds" value="1" <?php checked( ! empty( $speed_cfg['disable_embeds'] ) ); ?> />
+								<span>غیرفعال‌سازی اسکریپت <code>wp-embed.min.js</code></span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="disable_dashicons_guests" value="1" <?php checked( ! empty( $speed_cfg['disable_dashicons_guests'] ) ); ?> />
+								<span>حذف فونت سنگین <code>dashicons.min.css</code> برای کاربران مهمان</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="remove_query_strings" value="1" <?php checked( ! empty( $speed_cfg['remove_query_strings'] ) ); ?> />
+								<span>حذف رشته نسخه (<code>?ver=</code>) از فایل‌های استاتیک CSS و JS</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="optimize_wc_cart_fragments" value="1" <?php checked( ! empty( $speed_cfg['optimize_wc_cart_fragments'] ) ); ?> />
+								<span><strong>بهینه‌سازی ایجکس سبد خرید ووکامرس (Disable <code>wc-cart-fragments</code> when cart is empty)</strong></span>
+							</label>
+						</div>
+					</div>
+
+					<div class="god-seo-card" style="margin-top:20px;">
+						<div class="god-seo-grid-2">
+							<div>
+								<label style="display:block;font-weight:700;margin-bottom:6px;">دامنه‌های پیش‌اتصال (DNS Prefetch &amp; Preconnect — هر خط یک دامنه)</label>
+								<textarea name="preconnect_domains" rows="3" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['preconnect_domains'] ) ? $speed_cfg['preconnect_domains'] : "https://fonts.googleapis.com\nhttps://fonts.gstatic.com" ); ?></textarea>
+							</div>
+							<div>
+								<label style="display:block;font-weight:700;margin-bottom:6px;">آدرس‌های مستثنی از کش (Never Cache URLs — هر خط یک الگو)</label>
+								<textarea name="exclude_cache_uris" rows="3" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['exclude_cache_uris'] ) ? $speed_cfg['exclude_cache_uris'] : "/cart\n/checkout\n/my-account" ); ?></textarea>
+							</div>
+						</div>
+						<div style="margin-top:16px;">
+							<button type="submit" class="god-seo-btn-primary">💾 ذخیره تمام تنظیمات پکیج سرعت و بازسازی کش</button>
+						</div>
+					</div>
+				</form>
 			</section>
 
 			<!-- =========================================================
@@ -964,6 +1163,7 @@ class God_Seo_Admin {
 			'local-seo'        => 'titles',
 			'instant-indexing' => 'titles',
 			'general'          => 'titles',
+			'speed'            => 'speed',
 			'seo-analysis'     => 'seo-audit',
 			'analytics'        => 'seo-audit',
 			'role-manager'     => 'seo-audit',

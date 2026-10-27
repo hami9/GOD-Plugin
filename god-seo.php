@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       GOD SEO – Persian AI SEO, GEO & WooCommerce Suite
+ * Plugin Name:       GOD SEO & Speed – Persian AI SEO, GEO & WP Rocket Suite
  * Plugin URI:        https://avalai.ir/
- * Description:       افزونه جامع سئو، بهینه‌سازی موتورهای هوش مصنوعی (GEO)، دیده شدن در هوش مصنوعی و هوش مصنوعی محتوا با اتصال مستقیم به AvalAI، بومی‌سازی شده برای زبان فارسی، ووکامرس (ترب و ایمالز) و هماهنگ با WP Rocket.
- * Version:           1.0.0
+ * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش (معادل کامل Rank Math PRO + WP Rocket PRO) بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز).
+ * Version:           2.0.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            GOD SEO Team
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '1.0.0' );
+define( 'GOD_SEO_VERSION', '2.0.0' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -91,6 +91,8 @@ final class God_Seo_Main {
 		require_once GOD_SEO_PATH . 'includes/modules/class-seo-analysis.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-analytics.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-role-manager.php';
+		require_once GOD_SEO_PATH . 'includes/modules/class-speed-engine.php';
+		require_once GOD_SEO_PATH . 'includes/modules/class-pro-extensions.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-integrations.php';
 		require_once GOD_SEO_PATH . 'includes/class-frontend.php';
 		require_once GOD_SEO_PATH . 'includes/class-metabox.php';

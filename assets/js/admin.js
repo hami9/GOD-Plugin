@@ -972,13 +972,24 @@
 			});
 		}
 
-		// Tools (Import Rank Math, Import Yoast, Purge WP Rocket)
+		// Tools (Import Rank Math, Import Yoast, Purge WP Rocket, Preload Cache, Optimize DB, Bulk AI, CSV Export)
 		adminWrap.querySelectorAll('.god-seo-tool-btn').forEach((btn) => {
 			btn.addEventListener('click', async () => {
 				const tool = btn.getAttribute('data-tool');
 				showToast('در حال انجام عملیات...');
 				const res = await apiPost('tools-action', { tool: tool });
-				if (res && res.message) showToast(res.message);
+				if (res && res.message) showToast(res.message, !res.success);
+				if (res && res.csv) {
+					const blob = new Blob([res.csv], { type: 'text/csv;charset=utf-8;' });
+					const dlUrl = URL.createObjectURL(blob);
+					const a = document.createElement('a');
+					a.href = dlUrl;
+					a.download = 'god-seo-redirections.csv';
+					document.body.appendChild(a);
+					a.click();
+					document.body.removeChild(a);
+					URL.revokeObjectURL(dlUrl);
+				}
 			});
 		});
 

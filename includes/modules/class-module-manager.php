@@ -195,13 +195,13 @@ class God_Seo_Module_Manager {
 			),
 			'wp-rocket'        => array(
 				'id'          => 'wp-rocket',
-				'title'       => 'هماهنگی بومی با WP Rocket',
-				'badge'       => 'SPEED',
+				'title'       => 'موتور سرعت و کش بومی (WP Rocket PRO Engine)',
+				'badge'       => 'ROCKET PRO',
 				'badge_type'  => 'iran',
 				'icon'        => 'dashicons-performance',
 				'category'    => 'integrations',
-				'description' => 'پاکسازی خودکار کش WP Rocket هنگام تغییر متای سئو و ریدایرکت‌ها، استثنا کردن خودکار نقشه سایت و llms.txt از کش و اجرای پیش‌بارگذاری (Preload).',
-				'settings_tab'=> 'integrations',
+				'description' => 'موتور کامل کش صفحات HTML و موبایل، تاخیر جاوااسکریپت (Delay JS)، فشرده‌سازی HTML/CSS/JS، بهینه‌سازی LCP با fetchpriority، Speculation Rules API و پاکسازی دیتابیس.',
+				'settings_tab'=> 'speed',
 			),
 			'acf'              => array(
 				'id'          => 'acf',
@@ -297,6 +297,7 @@ class God_Seo_Module_Manager {
 			'seo-analysis'     => 'God_Seo_Analysis',
 			'analytics'        => 'God_Seo_Analytics',
 			'role-manager'     => 'God_Seo_Role_Manager',
+			'wp-rocket'        => 'God_Seo_Speed_Engine',
 		);
 
 		foreach ( $map as $id => $class_name ) {
@@ -305,7 +306,10 @@ class God_Seo_Module_Manager {
 			}
 		}
 
-		// Always boot integrations controller (checks individual flags internally).
+		// Always boot PRO extensions (Taxonomy SEO, Quick Edit, Bulk Actions, CSV, Status) and Integrations.
+		if ( class_exists( 'God_Seo_Pro_Extensions' ) ) {
+			$this->instances['pro-extensions'] = new God_Seo_Pro_Extensions();
+		}
 		if ( class_exists( 'God_Seo_Integrations' ) ) {
 			$this->instances['integrations'] = new God_Seo_Integrations();
 		}

@@ -189,6 +189,7 @@ class God_Seo_Rest_Api {
 			'god_seo_local',
 			'god_seo_llms',
 			'god_seo_instant_indexing',
+			'god_seo_speed',
 		);
 
 		if ( ! in_array( $group, $allowed_groups, true ) || ! is_array( $values ) ) {
@@ -485,7 +486,38 @@ class God_Seo_Rest_Api {
 		$tool = sanitize_key( (string) $request->get_param( 'tool' ) );
 
 		if ( 'purge_rocket' === $tool ) {
+			if ( class_exists( 'God_Seo_Speed_Engine' ) ) {
+				$speed = new God_Seo_Speed_Engine();
+				return rest_ensure_response( $speed->purge_all_cache() );
+			}
 			return rest_ensure_response( God_Seo_Integrations::purge_wp_rocket_cache() );
+		}
+
+		if ( 'preload_cache' === $tool ) {
+			$speed = new God_Seo_Speed_Engine();
+			return rest_ensure_response( $speed->preload_sitemap_cache() );
+		}
+
+		if ( 'optimize_db' === $tool ) {
+			return rest_ensure_response( God_Seo_Speed_Engine::optimize_database() );
+		}
+
+		if ( 'bulk_ai_meta' === $tool ) {
+			return rest_ensure_response( God_Seo_Pro_Extensions::bulk_generate_missing_meta( 10 ) );
+		}
+
+		if ( 'bulk_ai_alt' === $tool ) {
+			return rest_ensure_response( God_Seo_Pro_Extensions::bulk_generate_missing_alt( 25 ) );
+		}
+
+		if ( 'export_redirections_csv' === $tool ) {
+			return rest_ensure_response(
+				array(
+					'success' => true,
+					'csv'     => God_Seo_Pro_Extensions::export_redirections_csv(),
+					'message' => 'فایل CSV تغییر مسیرها آماده دانلود شد.',
+				)
+			);
 		}
 
 		if ( 'import_rankmath' === $tool ) {
