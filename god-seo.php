@@ -17,8 +17,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Self-heal stray backslash-named files in WP_PLUGIN_DIR caused by Windows Compress-Archive extraction on Linux.
+// Self-heal stray backslash-named files and broken legacy /god-seo/ folder in WP_PLUGIN_DIR.
 if ( defined( 'WP_PLUGIN_DIR' ) && is_dir( WP_PLUGIN_DIR ) ) {
+	$god_seo_cleaned_any = false;
+
+	// 1. Remove backslash-named files/dirs (god-seo\...) created by Windows Compress-Archive on Linux.
 	$god_seo_dir_entries = @scandir( WP_PLUGIN_DIR );
 	if ( is_array( $god_seo_dir_entries ) ) {
 		usort(
@@ -27,7 +30,6 @@ if ( defined( 'WP_PLUGIN_DIR' ) && is_dir( WP_PLUGIN_DIR ) ) {
 				return strlen( $b ) - strlen( $a );
 			}
 		);
-		$god_seo_cleaned_any = false;
 		foreach ( $god_seo_dir_entries as $god_seo_entry ) {
 			if ( 0 === strpos( $god_seo_entry, 'god-seo\\' ) ) {
 				$god_seo_bad_path = WP_PLUGIN_DIR . '/' . $god_seo_entry;
@@ -40,9 +42,30 @@ if ( defined( 'WP_PLUGIN_DIR' ) && is_dir( WP_PLUGIN_DIR ) ) {
 				}
 			}
 		}
-		if ( $god_seo_cleaned_any && function_exists( 'wp_clean_plugins_cache' ) ) {
-			wp_clean_plugins_cache( true );
+	}
+
+	// 2. If running from god-seo-pro/, recursively remove the stuck legacy /wp-content/plugins/god-seo/ folder.
+	$god_seo_legacy_dir = WP_PLUGIN_DIR . '/god-seo';
+	if ( basename( __DIR__ ) === 'god-seo-pro' && is_dir( $god_seo_legacy_dir ) ) {
+		try {
+			$god_seo_it    = new RecursiveDirectoryIterator( $god_seo_legacy_dir, RecursiveDirectoryIterator::SKIP_DOTS );
+			$god_seo_files = new RecursiveIteratorIterator( $god_seo_it, RecursiveIteratorIterator::CHILD_FIRST );
+			foreach ( $god_seo_files as $god_seo_file ) {
+				if ( $god_seo_file->isDir() ) {
+					@rmdir( $god_seo_file->getRealPath() );
+				} else {
+					@unlink( $god_seo_file->getRealPath() );
+				}
+			}
+			@rmdir( $god_seo_legacy_dir );
+			$god_seo_cleaned_any = true;
+		} catch ( Exception $e ) {
+			// Ignore filesystem errors during legacy folder cleanup.
 		}
+	}
+
+	if ( $god_seo_cleaned_any && function_exists( 'wp_clean_plugins_cache' ) ) {
+		wp_clean_plugins_cache( true );
 	}
 }
 
