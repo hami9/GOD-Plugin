@@ -62,6 +62,10 @@ class God_Seo_Sitemap {
 			return;
 		}
 
+		global $wp_query;
+		if ( $wp_query instanceof WP_Query ) {
+			$wp_query->is_404 = false;
+		}
 		status_header( 200 );
 		header( 'X-Robots-Tag: noindex, follow', true );
 
@@ -83,15 +87,30 @@ class God_Seo_Sitemap {
 		} elseif ( 'video' === $type ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo $this->render_video_sitemap();
-		} elseif ( 'category' === $type ) {
+		} elseif ( in_array( $type, array( 'category', 'post_tag', 'product_cat' ), true ) ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			echo $this->render_taxonomy_sitemap( 'category' );
+			echo $this->render_taxonomy_sitemap( $type );
 		} else {
 			// post, page, product
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo $this->render_post_type_sitemap( $type );
 		}
 		exit;
+	}
+
+	/**
+	 * Check if a post is set to noindex in GOD SEO meta.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	private function is_post_noindexed( $post_id ) {
+		$rules = get_post_meta( $post_id, '_god_seo_robots_rules', true );
+		if ( is_array( $rules ) && in_array( 'noindex', $rules, true ) ) {
+			return true;
+		}
+		$legacy = get_post_meta( $post_id, '_god_seo_robots', true );
+		return ( false !== stripos( (string) $legacy, 'noindex' ) );
 	}
 
 	/**
@@ -170,8 +189,7 @@ class God_Seo_Sitemap {
 		$xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
 
 		foreach ( $posts as $p ) {
-			$robots = get_post_meta( $p->ID, '_god_seo_robots', true );
-			if ( false !== stripos( (string) $robots, 'noindex' ) ) {
+			if ( $this->is_post_noindexed( $p->ID ) ) {
 				continue;
 			}
 
@@ -218,6 +236,10 @@ class God_Seo_Sitemap {
 
 		if ( ! is_wp_error( $terms ) && is_array( $terms ) ) {
 			foreach ( $terms as $term ) {
+				$t_robots = get_term_meta( $term->term_id, '_god_seo_robots', true );
+				if ( false !== stripos( (string) $t_robots, 'noindex' ) ) {
+					continue;
+				}
 				$link = get_term_link( $term );
 				if ( ! is_wp_error( $link ) ) {
 					$xml .= "\t<url>\n";
@@ -359,7 +381,7 @@ class God_Seo_Sitemap {
 </head>
 <body>
 	<div class="container">
-		<h1>نقشه سایت هوشمند XML (تولید شده توسط افزونه GOD SEO)</h1>
+		<h1>نقشه سایت هوشمند XML (تولید شده توسط افزونه GOD SEO — <a href="https://hami9.ir" target="_blank">hami9.ir</a>)</h1>
 		<p>این نقشه سایت برای خزنده‌های گوگل، بینگ و موتورهای جستجوی هوش مصنوعی (ChatGPT Search، Perplexity و Gemini) بهینه‌سازی شده است.</p>
 		<xsl:if test="count(sitemap:sitemapindex/sitemap:sitemap) &gt; 0">
 			<table>

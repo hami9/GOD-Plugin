@@ -466,13 +466,16 @@ class God_Seo_Schema {
 				} elseif ( 'product' === $post->post_type ) {
 					$terms = get_the_terms( $post->ID, 'product_cat' );
 					if ( ! empty( $terms ) && ! is_wp_error( $terms ) ) {
-						$term    = reset( $terms );
-						$items[] = array(
-							'@type'    => 'ListItem',
-							'position' => $pos++,
-							'name'     => $term->name,
-							'item'     => get_term_link( $term ),
-						);
+						$term   = reset( $terms );
+						$t_link = get_term_link( $term );
+						if ( ! is_wp_error( $t_link ) ) {
+							$items[] = array(
+								'@type'    => 'ListItem',
+								'position' => $pos++,
+								'name'     => $term->name,
+								'item'     => $t_link,
+							);
+						}
 					}
 				}
 
@@ -487,18 +490,21 @@ class God_Seo_Schema {
 		} elseif ( is_category() || is_tag() || is_tax() ) {
 			$term = get_queried_object();
 			if ( $term && isset( $term->name ) ) {
-				$items[] = array(
-					'@type'    => 'ListItem',
-					'position' => $pos++,
-					'name'     => $term->name,
-					'item'     => get_term_link( $term ),
-				);
+				$t_link = get_term_link( $term );
+				if ( ! is_wp_error( $t_link ) ) {
+					$items[] = array(
+						'@type'    => 'ListItem',
+						'position' => $pos++,
+						'name'     => $term->name,
+						'item'     => $t_link,
+					);
+				}
 			}
 		}
 
 		return array(
 			'@type'           => 'BreadcrumbList',
-			'@id'             => home_url( add_query_arg( array() ) ) . '#breadcrumb',
+			'@id'             => ( is_singular() ? get_permalink() : home_url( '/' ) ) . '#breadcrumb',
 			'itemListElement' => $items,
 		);
 	}

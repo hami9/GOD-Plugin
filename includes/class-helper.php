@@ -247,7 +247,11 @@ class God_Seo_Helper {
 		);
 
 		$output = str_replace( array_keys( $replacements ), array_values( $replacements ), $template );
-		$output = preg_replace( '/\s+/u', ' ', trim( $output ) );
+		if ( self::get_opt( 'god_seo_options', 'convert_arabic_chars', 1 ) ) {
+			$output = self::normalize_persian( $output, false );
+		} else {
+			$output = preg_replace( '/\s+/u', ' ', trim( $output ) );
+		}
 
 		return $output;
 	}

@@ -16,6 +16,10 @@ class God_Seo_Frontend {
 		add_filter( 'pre_get_document_title', array( $this, 'filter_document_title' ), 20 );
 		add_filter( 'wp_title', array( $this, 'filter_document_title' ), 20 );
 		add_action( 'wp_head', array( $this, 'output_head_seo_tags' ), 1 );
+
+		// Remove default WordPress canonical and robots tags to prevent duplicate tags in <head>.
+		remove_action( 'wp_head', 'rel_canonical' );
+		remove_action( 'wp_head', 'wp_robots', 1 );
 	}
 
 	/**
@@ -132,9 +136,15 @@ class God_Seo_Frontend {
 			}
 		} elseif ( is_search() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_search', 1 ) ) {
 			$robots_str = 'noindex, follow';
+		} elseif ( is_author() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_author', 0 ) ) {
+			$robots_str = 'noindex, follow';
 		}
 
-		echo "\n<!-- Optimized by GOD SEO v" . esc_html( GOD_SEO_VERSION ) . " - Persian AI SEO & GEO Suite -->\n";
+		if ( is_paged() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_paginated', 0 ) ) {
+			$robots_str = 'noindex, follow';
+		}
+
+		echo "\n<!-- Optimized by GOD SEO v" . esc_html( GOD_SEO_VERSION ) . " by hami (https://hami9.ir) - Persian AI SEO & GEO Suite -->\n";
 		if ( ! empty( $description ) ) {
 			echo '<meta name="description" content="' . esc_attr( $description ) . '" />' . "\n";
 		}

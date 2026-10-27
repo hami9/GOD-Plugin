@@ -243,6 +243,16 @@ class God_Seo_Module_Manager {
 				'description' => 'ایجاد فید RSS استاندارد پادکست (Apple/Google Podcasts) و اسکیمای PodcastEpisode به همراه سئو خودکار داستان‌های وب گوگل (Web Stories).',
 				'settings_tab'=> 'integrations',
 			),
+			'pro-extensions'   => array(
+				'id'          => 'pro-extensions',
+				'title'       => 'سئو دسته‌بندی‌ها، ویرایش سریع و عملیات دسته‌ای هوش مصنوعی',
+				'badge'       => 'PRO',
+				'badge_type'  => 'pro',
+				'icon'        => 'dashicons-category',
+				'category'    => 'content',
+				'description' => 'متاباکس کامل سئو برای دسته‌بندی‌های نوشته و ووکامرس، ویرایش سریع (Quick Edit) در جدول نوشته‌ها و تولید دسته‌جمعی متا و Alt با AvalAI.',
+				'settings_tab'=> 'seo-analysis',
+			),
 		);
 	}
 

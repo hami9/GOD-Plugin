@@ -1,6 +1,6 @@
 # god-seo
 
-Open-source WordPress SEO, GEO (Generative Engine Optimization), AvalAI Content AI, AI Visibility, and native WP Rocket Speed & Cache Suite built for the Iranian ecosystem and WooCommerce.
+Open-source WordPress SEO, GEO (Generative Engine Optimization), AvalAI Content AI, AI Visibility, and native WP Rocket Speed & Cache Suite built for the Iranian ecosystem and WooCommerce by [hami](https://hami9.ir/).
 
 ## Install
 
@@ -32,4 +32,4 @@ Use Shamsi and WooCommerce dynamic variables in SEO title and meta templates:
 
 ## License
 
-GPLv3 or later
+GPLv2 or later — Created by [hami](https://hami9.ir/)

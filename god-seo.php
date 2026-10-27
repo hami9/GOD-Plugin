@@ -1,12 +1,13 @@
 <?php
 /**
  * Plugin Name:       GOD SEO & Speed – Persian AI SEO, GEO & WP Rocket Suite
- * Plugin URI:        https://avalai.ir/
- * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش (معادل کامل Rank Math PRO + WP Rocket PRO) بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز).
+ * Plugin URI:        https://hami9.ir/
+ * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش (معادل کامل Rank Math PRO + WP Rocket PRO) بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
  * Version:           2.0.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
- * Author:            GOD SEO Team
+ * Author:            hami
+ * Author URI:        https://hami9.ir/
  * Text Domain:       god-seo
  * Domain Path:       /languages
  * License:           GPL v2 or later

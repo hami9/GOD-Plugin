@@ -36,6 +36,7 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		'god_seo_local',
 		'god_seo_llms',
 		'god_seo_instant_indexing',
+		'god_seo_speed',
 		'god_seo_audit_report',
 	);
 

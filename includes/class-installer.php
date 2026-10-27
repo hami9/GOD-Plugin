@@ -348,6 +348,10 @@ class God_Seo_Installer {
 				)
 			);
 		}
+
+		if ( false === get_option( 'god_seo_speed' ) && class_exists( 'God_Seo_Speed_Engine' ) ) {
+			update_option( 'god_seo_speed', God_Seo_Speed_Engine::get_settings() );
+		}
 	}
 
 	/**

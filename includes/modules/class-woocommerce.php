@@ -23,6 +23,11 @@ class God_Seo_Woocommerce {
 	 */
 	public function remove_wc_generator_and_clean_urls() {
 		remove_action( 'wp_head', 'wc_generator_tag' );
+
+		// Prevent duplicate/conflicting IRT Product Schema from WooCommerce core when GOD SEO Schema is active.
+		if ( god_seo()->modules->is_active( 'schema' ) ) {
+			add_filter( 'woocommerce_structured_data_product', '__return_empty_array', 99 );
+		}
 	}
 
 	/**
@@ -60,6 +65,9 @@ class God_Seo_Woocommerce {
 		}
 
 		$availability = ( 'instock' === $stock_state ) ? 'instock' : 'outofstock';
+		$currency     = function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : 'IRT';
+		$fix_irr      = (bool) God_Seo_Helper::get_opt( 'god_seo_options', 'wc_fix_irr_currency', 1 );
+		$og_price     = ( $fix_irr && in_array( strtoupper( (string) $currency ), array( 'IRT', 'TOMAN', 'IRHT' ), true ) ) ? ( (float) $price * 10 ) : (float) $price;
 
 		echo "\n<!-- GOD SEO: WooCommerce, Torob & Emalls Product Meta -->\n";
 		echo '<meta name="product_id" content="' . esc_attr( (string) $product_id ) . '" />' . "\n";
@@ -72,7 +80,7 @@ class God_Seo_Woocommerce {
 		if ( ! empty( $guarantee ) ) {
 			echo '<meta name="guarantee" content="' . esc_attr( $guarantee ) . '" />' . "\n";
 		}
-		echo '<meta property="product:price:amount" content="' . esc_attr( (string) $price ) . '" />' . "\n";
+		echo '<meta property="product:price:amount" content="' . esc_attr( (string) round( $og_price ) ) . '" />' . "\n";
 		echo '<meta property="product:price:currency" content="IRR" />' . "\n";
 		echo '<meta property="product:availability" content="' . esc_attr( 'instock' === $availability ? 'in stock' : 'out of stock' ) . '" />' . "\n";
 	}
@@ -176,11 +184,18 @@ class God_Seo_Woocommerce {
 			return;
 		}
 
+		global $wp_query;
+		if ( $wp_query instanceof WP_Query ) {
+			$wp_query->is_404 = false;
+		}
+
+		$paged    = isset( $_GET['page'] ) ? max( 1, (int) $_GET['page'] ) : 1;
 		$products = get_posts(
 			array(
 				'post_type'      => 'product',
 				'post_status'    => 'publish',
 				'posts_per_page' => 100,
+				'paged'          => $paged,
 				'orderby'        => 'modified',
 				'order'          => 'DESC',
 			)

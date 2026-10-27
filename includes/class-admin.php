@@ -192,8 +192,8 @@ class God_Seo_Admin {
 		$llms_cfg      = get_option( 'god_seo_llms', array() );
 		$sitemap_cfg   = get_option( 'god_seo_sitemap', array() );
 		$indexnow_cfg  = get_option( 'god_seo_instant_indexing', array() );
-		$speed_cfg     = get_option( 'god_seo_speed', array() );
-		$cache_stats   = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_cache_stats() : array( 'files' => 0, 'size_kb' => 0 );
+		$speed_cfg     = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_settings() : get_option( 'god_seo_speed', array() );
+		$cache_stats   = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_cache_stats() : array( 'files' => 0, 'size_kb' => 0, 'count' => 0, 'size' => '0 B' );
 		$sys_status    = class_exists( 'God_Seo_Pro_Extensions' ) ? God_Seo_Pro_Extensions::get_system_status() : array();
 		$vis_data      = God_Seo_Ai_Visibility::get_dashboard_data();
 		$audit_report  = get_option( 'god_seo_audit_report', array() );
@@ -225,7 +225,7 @@ class God_Seo_Admin {
 					<div class="god-seo-logo-badge">GOD SEO</div>
 					<div>
 						<h1>افزونه جامع سئو، هوش مصنوعی AvalAI و موتور GEO <span class="god-seo-ver">نسخه <?php echo esc_html( GOD_SEO_VERSION ); ?> PRO</span></h1>
-						<p>بهینه‌سازی شده برای زبان فارسی (نیم‌فاصله)، موتورهای هوش مصنوعی (ChatGPT, Gemini, Claude, Perplexity)، ووکامرس (ترب و ایمالز) و WP Rocket</p>
+						<p>بهینه‌سازی شده برای زبان فارسی (نیم‌فاصله)، موتورهای هوش مصنوعی (ChatGPT, Gemini, Claude, Perplexity)، ووکامرس (ترب و ایمالز) و WP Rocket — سازنده: <a href="https://hami9.ir/" target="_blank" rel="noopener" style="color:#38bdf8;font-weight:700;text-decoration:none;">hami (hami9.ir)</a></p>
 					</div>
 				</div>
 				<div class="god-seo-hero-stats">
@@ -657,7 +657,7 @@ class God_Seo_Admin {
 								<tbody id="god-seo-redir-tbody">
 									<?php if ( ! empty( $redirections ) ) : ?>
 										<?php foreach ( $redirections as $r ) : ?>
-											<tr>
+											<tr data-id="<?php echo esc_attr( (string) $r['id'] ); ?>">
 												<th dir="ltr"><code><?php echo esc_html( $r['source_url'] ); ?></code></th>
 												<td dir="ltr"><?php echo esc_html( $r['target_url'] ? $r['target_url'] : '—' ); ?></td>
 												<td><span class="god-seo-mini-tag"><?php echo esc_html( (string) $r['header_code'] ); ?></span></td>
@@ -955,6 +955,38 @@ class God_Seo_Admin {
 						</div>
 					</div>
 				</div>
+
+				<!-- Role Manager Card -->
+				<?php if ( class_exists( 'God_Seo_Role_Manager' ) && function_exists( 'wp_roles' ) ) :
+					$rm_caps  = God_Seo_Role_Manager::get_capabilities();
+					$wp_roles = wp_roles();
+					?>
+					<div class="god-seo-card" style="margin-top:20px;">
+						<h3>👥 مدیریت دسترسی نقش‌های کاربری (Role Manager)</h3>
+						<p class="god-seo-muted">مشخص کنید هر نقش کاربری وردپرس به کدام بخش‌های سئو و هوش مصنوعی دسترسی داشته باشد:</p>
+						<div id="god-seo-role-matrix-wrap" class="god-seo-grid-2">
+							<?php foreach ( array( 'editor' => 'ویرایشگر (Editor)', 'author' => 'نویسنده (Author)', 'shop_manager' => 'مدیر فروشگاه (Shop Manager)' ) as $r_slug => $r_label ) :
+								if ( ! isset( $wp_roles->role_objects[ $r_slug ] ) ) {
+									continue;
+								}
+								$r_obj = $wp_roles->role_objects[ $r_slug ];
+								?>
+								<div class="god-seo-subcard">
+									<h4 style="margin-top:0;"><?php echo esc_html( $r_label ); ?></h4>
+									<?php foreach ( $rm_caps as $cap_key => $cap_label ) : ?>
+										<label class="god-seo-checkbox-row" style="padding:4px 0;">
+											<input type="checkbox" class="god-seo-role-cap-cb" data-role="<?php echo esc_attr( $r_slug ); ?>" value="<?php echo esc_attr( $cap_key ); ?>" <?php checked( $r_obj->has_cap( $cap_key ) ); ?> />
+											<span><?php echo esc_html( $cap_label ); ?></span>
+										</label>
+									<?php endforeach; ?>
+								</div>
+							<?php endforeach; ?>
+						</div>
+						<div style="margin-top:14px;">
+							<button type="button" class="god-seo-btn-primary" id="god-seo-save-roles-btn">💾 ذخیره دسترسی نقش‌های کاربری</button>
+						</div>
+					</div>
+				<?php endif; ?>
 			</section>
 
 			<!-- =========================================================
@@ -1138,6 +1170,12 @@ class God_Seo_Admin {
 					</div>
 				</div>
 			</section>
+
+			<!-- Credit Footer -->
+			<footer class="god-seo-credit-footer" style="margin-top:24px;padding:14px 20px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12.5px;color:#475569;">
+				<div>🚀 <strong>GOD SEO &amp; Speed PRO v<?php echo esc_html( GOD_SEO_VERSION ); ?></strong> — پکیج جامع سئو، هوش مصنوعی AvalAI، موتور GEO و کش سرعت</div>
+				<div>طراحی، معماری و توسعه توسط <strong><a href="https://hami9.ir/" target="_blank" rel="noopener" style="color:#4f46e5;text-decoration:none;">hami</a></strong> | وب‌سایت رسمی: <a href="https://hami9.ir/" target="_blank" rel="noopener" dir="ltr" style="color:#0ea5e9;font-weight:700;text-decoration:none;">hami9.ir</a></div>
+			</footer>
 
 		</div>
 		<?php

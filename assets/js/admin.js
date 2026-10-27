@@ -24,6 +24,15 @@
 		}, 3800);
 	}
 
+	function escHtml(str) {
+		return String(str == null ? '' : str)
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#039;');
+	}
+
 	async function apiPost(endpoint, payload) {
 		const res = await fetch(cfg.restUrl + endpoint, {
 			method: 'POST',
@@ -152,7 +161,7 @@
 		keywordsList.forEach((kw, idx) => {
 			const chip = document.createElement('span');
 			chip.className = 'god-seo-kw-chip' + (idx === 0 ? ' is-primary' : '');
-			chip.innerHTML = (idx === 0 ? '★ ' : '') + kw + ' <span class="god-seo-kw-chip-remove" data-idx="' + idx + '">×</span>';
+			chip.innerHTML = (idx === 0 ? '★ ' : '') + escHtml(kw) + ' <span class="god-seo-kw-chip-remove" data-idx="' + idx + '">×</span>';
 			container.appendChild(chip);
 		});
 
@@ -489,6 +498,18 @@
 			});
 		}
 
+		// Mutually exclusive Index vs NoIndex checkboxes in Advanced Tab
+		const indexCb = mbWrap.querySelector('input[name="god_seo_robots_rules[]"][value="index"]');
+		const noindexCb = mbWrap.querySelector('input[name="god_seo_robots_rules[]"][value="noindex"]');
+		if (indexCb && noindexCb) {
+			indexCb.addEventListener('change', () => {
+				if (indexCb.checked) noindexCb.checked = false;
+			});
+			noindexCb.addEventListener('change', () => {
+				if (noindexCb.checked) indexCb.checked = false;
+			});
+		}
+
 		// Schema Search & Use Buttons inside Schema Modal (Screenshot 3)
 		const schemaSearch = document.getElementById('god-seo-schema-search');
 		if (schemaSearch) {
@@ -525,9 +546,12 @@
 			btn.addEventListener('click', () => {
 				const title = btn.getAttribute('data-title');
 				const url = btn.getAttribute('data-url');
-				const linkHtml = '<p>🔗 مطالعه بیشتر: <a href="' + url + '">' + title + '</a></p>';
+				const linkHtml = '<p>🔗 مطالعه بیشتر: <a href="' + escHtml(url) + '">' + escHtml(title) + '</a></p>';
 				if (window.tinyMCE && window.tinyMCE.get('content') && !window.tinyMCE.get('content').isHidden()) {
 					window.tinyMCE.get('content').execCommand('mceInsertContent', false, linkHtml);
+				} else if (window.wp && window.wp.data && window.wp.blocks && window.wp.data.dispatch('core/block-editor')) {
+					const block = window.wp.blocks.createBlock('core/paragraph', { content: '🔗 مطالعه بیشتر: <a href="' + escHtml(url) + '">' + escHtml(title) + '</a>' });
+					window.wp.data.dispatch('core/block-editor').insertBlocks(block);
 				} else {
 					const rawArea = document.getElementById('content');
 					if (rawArea) rawArea.value += '\n' + linkHtml;
@@ -535,6 +559,48 @@
 				runLiveAnalysis();
 				showToast('لینک داخلی «' + title + '» به محتوا اضافه شد.');
 			});
+		});
+
+		// 1-Click Keyword Research & LSI Suggestions inside Editor
+		const runEditorKwResearch = async () => {
+			const aiTab = mbWrap.querySelector('[data-tab="ai"]');
+			if (aiTab) aiTab.click();
+			const kw = getPrimaryKeyword() || getEditorTitle();
+			if (!kw) {
+				showToast('لطفاً ابتدا عنوان یا کلمه کلیدی اصلی را وارد کنید.', true);
+				return;
+			}
+			showToast('در حال استخراج کلمات کلیدی LSI و سوالات پرتکرار با AvalAI...');
+			const res = await apiPost('content-ai', { task: 'research', keyword: kw, title: getEditorTitle() });
+			const outBox = document.getElementById('god-seo-ai-editor-output');
+			if (res && res.success && res.data && outBox) {
+				const d = res.data;
+				outBox.style.display = 'block';
+				outBox.innerHTML =
+					'<div><strong>🎯 کلمات کلیدی LSI پیشنهادی (برای افزودن کلیک کنید):</strong></div>' +
+					'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;">' +
+					(d.lsi_keywords || []).map((k) => '<button type="button" class="god-seo-btn-sm god-seo-add-lsi-chip" data-kw="' + escHtml(k) + '">+ ' + escHtml(k) + '</button>').join('') +
+					'</div>' +
+					'<div style="margin-top:8px;"><strong>❓ سوالات پرتکرار کاربران:</strong><ul style="margin:4px 0 0 0;padding-right:18px;">' +
+					(d.questions || []).map((q) => '<li>' + escHtml(q) + '</li>').join('') +
+					'</ul></div>';
+				outBox.querySelectorAll('.god-seo-add-lsi-chip').forEach((chipBtn) => {
+					chipBtn.addEventListener('click', () => {
+						const lsi = chipBtn.getAttribute('data-kw');
+						if (lsi && !keywordsList.includes(lsi)) {
+							keywordsList.push(lsi);
+							renderKeywordChips();
+							runLiveAnalysis();
+							showToast('کلمه کلیدی «' + lsi + '» اضافه شد.');
+						}
+					});
+				});
+			}
+		};
+
+		['god-seo-open-kw-research', 'god-seo-ai-btn-kw'].forEach((id) => {
+			const el = document.getElementById(id);
+			if (el) el.addEventListener('click', runEditorKwResearch);
 		});
 
 		// 1-Click AvalAI Meta Generation inside Editor
@@ -813,13 +879,13 @@
 						const r = res.record;
 						const tr = document.createElement('tr');
 						tr.innerHTML =
-							'<th>' + r.query_prompt + '</th>' +
-							'<td><code>' + r.ai_model + '</code></td>' +
-							'<td>' + r.country + '</td>' +
-							'<td><strong>' + r.visibility_score + ' / 100</strong></td>' +
+							'<th>' + escHtml(r.query_prompt) + '</th>' +
+							'<td><code>' + escHtml(r.ai_model) + '</code></td>' +
+							'<td>' + escHtml(r.country) + '</td>' +
+							'<td><strong>' + escHtml(r.visibility_score) + ' / 100</strong></td>' +
 							'<td>' + (r.mentioned ? '✔ منشن شده' : '✘ بدون منشن') + ' | ' + (r.cited ? '🔗 استناد' : '—') + '</td>' +
-							'<td>' + r.sentiment + '</td>' +
-							'<td><div style="padding:8px;background:#f8fafc;border-radius:8px;font-size:12px;white-space:pre-wrap;">' + r.response_transcript + '</div></td>';
+							'<td>' + escHtml(r.sentiment) + '</td>' +
+							'<td><div style="padding:8px;background:#f8fafc;border-radius:8px;font-size:12px;white-space:pre-wrap;">' + escHtml(r.response_transcript) + '</div></td>';
 						tbody.prepend(tr);
 					}
 					showToast('اسکن دیده شدن در هوش مصنوعی با موفقیت انجام شد!');
@@ -898,6 +964,19 @@
 			});
 		}
 
+		// Delete Auto-Link Rule
+		adminWrap.querySelectorAll('.god-seo-del-autolink').forEach((btn) => {
+			btn.addEventListener('click', async () => {
+				const id = btn.getAttribute('data-id');
+				const res = await apiPost('auto-links', { sub_action: 'delete', id: id });
+				if (res && res.success) {
+					const row = btn.closest('tr');
+					if (row) row.remove();
+					showToast(res.message);
+				}
+			});
+		});
+
 		// Bulk Replace Links
 		const bulkBtn = document.getElementById('god-seo-bulk-replace-btn');
 		if (bulkBtn) {
@@ -924,6 +1003,19 @@
 				}
 			});
 		}
+
+		// Delete Redirection
+		adminWrap.querySelectorAll('.god-seo-del-redir').forEach((btn) => {
+			btn.addEventListener('click', async () => {
+				const id = btn.getAttribute('data-id');
+				const res = await apiPost('redirections', { sub_action: 'delete', id: id });
+				if (res && res.success) {
+					const row = btn.closest('tr');
+					if (row) row.remove();
+					showToast(res.message);
+				}
+			});
+		});
 
 		// Convert 404 Log to 301 Redirect
 		adminWrap.querySelectorAll('.god-seo-404-to-redir').forEach((btn) => {
@@ -1015,6 +1107,21 @@
 				const key = document.getElementById('god-seo-wiz-api-key').value;
 				const res = await apiPost('avalai-check', { api_key: key });
 				if (res && res.message) showToast(res.message, !res.connected);
+			});
+		}
+
+		// Role Manager Save
+		const saveRolesBtn = document.getElementById('god-seo-save-roles-btn');
+		if (saveRolesBtn) {
+			saveRolesBtn.addEventListener('click', async () => {
+				const matrix = {};
+				adminWrap.querySelectorAll('.god-seo-role-cap-cb').forEach((cb) => {
+					const role = cb.getAttribute('data-role');
+					if (!matrix[role]) matrix[role] = [];
+					if (cb.checked) matrix[role].push(cb.value);
+				});
+				const res = await apiPost('tools-action', { tool: 'save_roles', matrix: matrix });
+				if (res && res.message) showToast(res.message, !res.success);
 			});
 		}
 	}

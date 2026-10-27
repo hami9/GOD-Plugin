@@ -204,6 +204,9 @@ class God_Seo_Pro_Extensions {
 
 		foreach ( $post_ids as $pid ) {
 			$pid = (int) $pid;
+			if ( ! current_user_can( 'edit_post', $pid ) ) {
+				continue;
+			}
 			if ( 'god_seo_bulk_index' === $doaction ) {
 				update_post_meta( $pid, '_god_seo_robots_rules', array( 'index' ) );
 			} elseif ( 'god_seo_bulk_noindex' === $doaction ) {
@@ -233,11 +236,24 @@ class God_Seo_Pro_Extensions {
 	 * @return array Summary.
 	 */
 	public static function bulk_generate_missing_meta( $limit = 10 ) {
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 		$posts = get_posts(
 			array(
 				'post_type'      => array( 'post', 'product', 'page' ),
 				'post_status'    => 'publish',
 				'posts_per_page' => max( 1, min( 25, (int) $limit ) ),
+				'meta_query'     => array(
+					'relation' => 'OR',
+					array(
+						'key'     => '_god_seo_description',
+						'compare' => 'NOT EXISTS',
+					),
+					array(
+						'key'     => '_god_seo_description',
+						'value'   => '',
+						'compare' => '=',
+					),
+				),
 			)
 		);
 
@@ -284,12 +300,25 @@ class God_Seo_Pro_Extensions {
 	 * @return array Summary.
 	 */
 	public static function bulk_generate_missing_alt( $limit = 20 ) {
+		// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 		$attachments = get_posts(
 			array(
 				'post_type'      => 'attachment',
 				'post_mime_type' => 'image',
 				'post_status'    => 'inherit',
 				'posts_per_page' => max( 1, min( 50, (int) $limit ) ),
+				'meta_query'     => array(
+					'relation' => 'OR',
+					array(
+						'key'     => '_wp_attachment_image_alt',
+						'compare' => 'NOT EXISTS',
+					),
+					array(
+						'key'     => '_wp_attachment_image_alt',
+						'value'   => '',
+						'compare' => '=',
+					),
+				),
 			)
 		);
 

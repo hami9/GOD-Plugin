@@ -66,7 +66,8 @@ class God_Seo_Redirections {
 					$matched = true;
 				}
 			} elseif ( 'contains' === $match_type ) {
-				if ( false !== stripos( $clean_path, trim( $source, '/' ) ) ) {
+				$needle = trim( $source, '/' );
+				if ( '' !== $needle && false !== stripos( $clean_path, $needle ) ) {
 					$matched = true;
 				}
 			} elseif ( 'starts_with' === $match_type ) {
@@ -171,25 +172,63 @@ class God_Seo_Redirections {
 	 */
 	public static function create_redirect( $source_url, $target_url, $header_code = 301, $match_type = 'exact' ) {
 		global $wpdb;
-		$table = $wpdb->prefix . 'god_seo_redirections';
+		$table       = $wpdb->prefix . 'god_seo_redirections';
+		$clean_src   = sanitize_text_field( $source_url );
+		$clean_match = sanitize_key( $match_type );
+		$clean_code  = (int) $header_code;
+		$clean_dest  = ( 410 === $clean_code || 451 === $clean_code ) ? '' : esc_url_raw( $target_url );
 
-		$wpdb->insert(
-			$table,
-			array(
-				'source_url'  => sanitize_text_field( $source_url ),
-				'match_type'  => sanitize_key( $match_type ),
-				'target_url'  => ( 410 === (int) $header_code || 451 === (int) $header_code ) ? '' : esc_url_raw( $target_url ),
-				'header_code' => (int) $header_code,
-				'hits'        => 0,
-				'status'      => 'active',
-				'created_at'  => current_time( 'mysql' ),
+		// Prevent A <-> B redirect loops if a reverse redirect exists.
+		if ( ! empty( $clean_dest ) ) {
+			$dest_path = wp_parse_url( $clean_dest, PHP_URL_PATH );
+			if ( ! empty( $dest_path ) ) {
+				$wpdb->delete( $table, array( 'source_url' => $dest_path ), array( '%s' ) );
+			}
+		}
+
+		// Update existing rule if the same source_url and match_type already exist.
+		$existing_id = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT id FROM {$table} WHERE source_url = %s AND match_type = %s LIMIT 1",
+				$clean_src,
+				$clean_match
 			)
 		);
 
-		if ( class_exists( 'God_Seo_Integrations' ) ) {
+		if ( $existing_id > 0 ) {
+			$wpdb->update(
+				$table,
+				array(
+					'target_url'  => $clean_dest,
+					'header_code' => $clean_code,
+					'status'      => 'active',
+				),
+				array( 'id' => $existing_id )
+			);
+			$row_id = $existing_id;
+		} else {
+			$wpdb->insert(
+				$table,
+				array(
+					'source_url'  => $clean_src,
+					'match_type'  => $clean_match,
+					'target_url'  => $clean_dest,
+					'header_code' => $clean_code,
+					'hits'        => 0,
+					'status'      => 'active',
+					'created_at'  => current_time( 'mysql' ),
+				)
+			);
+			$row_id = (int) $wpdb->insert_id;
+		}
+
+		if ( class_exists( 'God_Seo_Speed_Engine' ) ) {
+			$speed = new God_Seo_Speed_Engine();
+			$speed->purge_all_cache();
+		} elseif ( class_exists( 'God_Seo_Integrations' ) ) {
 			God_Seo_Integrations::purge_wp_rocket_cache();
 		}
 
-		return (int) $wpdb->insert_id;
+		return $row_id;
 	}
 }

@@ -71,6 +71,17 @@ class God_Seo_Monitor_404 {
 					'accessed_at' => current_time( 'mysql' ),
 				)
 			);
+
+			// Cap 404 logs table at 1000 rows to prevent unbounded database growth.
+			if ( 1 === wp_rand( 1, 20 ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+				if ( $total > 1000 ) {
+					$excess = $total - 1000;
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} ORDER BY accessed_at ASC LIMIT %d", $excess ) );
+				}
+			}
 		}
 	}
 }

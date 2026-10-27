@@ -44,7 +44,7 @@ class God_Seo_Image_Seo {
 		return preg_replace_callback(
 			'/<img\s([^>]+)>/i',
 			function( $matches ) use ( $auto_alt, $auto_title, $alt_text, $title_text ) {
-				$attrs = $matches[1];
+				$attrs = rtrim( trim( $matches[1] ), '/' );
 
 				// Fallback to humanized filename if %title% is empty.
 				$fallback = $alt_text;

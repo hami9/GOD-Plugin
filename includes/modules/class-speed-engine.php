@@ -41,18 +41,20 @@ class God_Seo_Speed_Engine {
 		$external_rocket = defined( 'ROCKET_VERSION' ) && empty( $this->settings['force_when_wp_rocket_active'] );
 
 		if ( ! $external_rocket ) {
-			// 1. Early Full-Page Cache Serve & Output Buffering (Frontend only).
-			add_action( 'template_redirect', array( $this, 'maybe_serve_or_buffer_page' ), -9999 );
+			// 1. Full-Page Cache Serve & Output Buffering (runs after Redirections/Sitemaps/Feeds at priority 5).
+			add_action( 'template_redirect', array( $this, 'maybe_serve_or_buffer_page' ), 5 );
 
 			// 2. Media, LCP fetchpriority="high" & LazyLoad filters.
-			if ( ! empty( $this->settings['optimize_lcp_and_lazyload'] ) ) {
+			if ( ! empty( $this->settings['optimize_lcp_and_lazyload'] ) || ! empty( $this->settings['lcp_fetchpriority_high'] ) || ! empty( $this->settings['lazyload_images'] ) ) {
 				add_filter( 'the_content', array( $this, 'optimize_content_media_and_lcp' ), 99 );
-				add_filter( 'post_thumbnail_html', array( $this, 'elevate_featured_image_lcp' ), 20, 1 );
-				add_filter( 'woocommerce_single_product_image_thumbnail_html', array( $this, 'elevate_featured_image_lcp' ), 20, 1 );
+				if ( ! empty( $this->settings['lcp_fetchpriority_high'] ) ) {
+					add_filter( 'post_thumbnail_html', array( $this, 'elevate_featured_image_lcp' ), 20, 1 );
+					add_filter( 'woocommerce_single_product_image_thumbnail_html', array( $this, 'elevate_featured_image_lcp' ), 20, 1 );
+				}
 			}
 
 			// 3. Speculation Rules API (Prerender / Prefetch next page on hover).
-			if ( ! empty( $this->settings['enable_speculation_rules'] ) ) {
+			if ( ! empty( $this->settings['speculation_rules'] ) ) {
 				add_action( 'wp_head', array( $this, 'output_speculation_rules' ), 3 );
 			}
 
@@ -81,19 +83,27 @@ class God_Seo_Speed_Engine {
 	public static function get_settings() {
 		$defaults = array(
 			'enable_page_cache'           => 1,
+			'cache_mobile'                => 1,
 			'separate_mobile_cache'       => 1,
 			'cache_lifespan_hours'        => 10,
 			'minify_html'                 => 1,
 			'minify_inline_css_js'        => 1,
 			'defer_js'                    => 1,
 			'delay_js_execution'          => 1,
+			'delay_js_patterns'           => "gtag(\ngoogletagmanager.com\ngoogle-analytics.com\ncrisp.chat\nraychat.io\ngoftino.com\nyektanet.com\ntapsell.ir\nhotjar.com\nclarity.ms",
 			'delay_js_keywords'           => "gtag(\ngoogletagmanager.com\ngoogle-analytics.com\ncrisp.chat\nraychat.io\ngoftino.com\nyektanet.com\ntapsell.ir\nhotjar.com\nclarity.ms",
 			'optimize_css_delivery'       => 1,
+			'content_visibility_auto'     => 1,
 			'defer_offscreen_rendering'   => 1,
-			' critical_css'               => '',
+			'critical_css'                => '',
 			'optimize_lcp_and_lazyload'   => 1,
+			'lcp_fetchpriority_high'      => 1,
+			'lazyload_images'             => 1,
+			'lazyload_iframes'            => 1,
+			'add_missing_dims'            => 1,
 			'add_missing_image_dims'      => 1,
 			'webp_replace'                => 1,
+			'speculation_rules'           => 1,
 			'enable_speculation_rules'    => 1,
 			'speculation_eagerness'       => 'moderate',
 			'disable_emojis'              => 1,
@@ -108,8 +118,27 @@ class God_Seo_Speed_Engine {
 			'force_when_wp_rocket_active' => 0,
 		);
 
-		$saved = get_option( 'god_seo_speed', array() );
-		return wp_parse_args( is_array( $saved ) ? $saved : array(), $defaults );
+		$saved  = get_option( 'god_seo_speed', array() );
+		$merged = wp_parse_args( is_array( $saved ) ? $saved : array(), $defaults );
+
+		// Sync aliased keys between UI form fields and engine internals.
+		if ( isset( $saved['cache_mobile'] ) ) {
+			$merged['separate_mobile_cache'] = $saved['cache_mobile'];
+		}
+		if ( isset( $saved['delay_js_patterns'] ) ) {
+			$merged['delay_js_keywords'] = $saved['delay_js_patterns'];
+		}
+		if ( isset( $saved['content_visibility_auto'] ) ) {
+			$merged['defer_offscreen_rendering'] = $saved['content_visibility_auto'];
+		}
+		if ( isset( $saved['add_missing_dims'] ) ) {
+			$merged['add_missing_image_dims'] = $saved['add_missing_dims'];
+		}
+		if ( isset( $saved['speculation_rules'] ) ) {
+			$merged['enable_speculation_rules'] = $saved['speculation_rules'];
+		}
+
+		return $merged;
 	}
 
 	/**
@@ -124,8 +153,23 @@ class God_Seo_Speed_Engine {
 		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' !== strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) ) {
 			return false;
 		}
-		if ( is_user_logged_in() || is_404() || is_search() || is_feed() || is_preview() ) {
+		if ( is_user_logged_in() || is_404() || is_search() || is_feed() || is_preview() || is_robots() || is_trackback() || is_embed() ) {
 			return false;
+		}
+		if ( is_singular() && post_password_required() ) {
+			return false;
+		}
+		if ( get_query_var( 'god_seo_sitemap' ) || get_query_var( 'god_seo_llms' ) ) {
+			return false;
+		}
+
+		// Do not cache requests with non-tracking query parameters (e.g. ?p=123, ?add-to-cart=, filters).
+		if ( ! empty( $_GET ) ) {
+			$allowed_utm = array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid' );
+			$other_keys  = array_diff( array_keys( $_GET ), $allowed_utm );
+			if ( ! empty( $other_keys ) ) {
+				return false;
+			}
 		}
 
 		// Bypass WooCommerce dynamic pages or active cart sessions.
@@ -211,21 +255,30 @@ class God_Seo_Speed_Engine {
 			$html = $this->apply_defer_js( $html );
 		}
 
-		// 3. Optimize Google Fonts (add display=swap).
-		$html = preg_replace( '#(https://fonts\.googleapis\.com/css2?\?[^"\'>\s]+)(?<!display=swap)#i', '$1&display=swap', $html );
+		// 3. Optimize Google Fonts (add display=swap if missing).
+		$html = preg_replace_callback(
+			'#https://fonts\.googleapis\.com/css2?\?[^"\'>\s]+#i',
+			function( $m ) {
+				return ( false === stripos( $m[0], 'display=' ) ) ? $m[0] . '&display=swap' : $m[0];
+			},
+			$html
+		);
 
 		// 4. Minify Inline CSS & JS and HTML whitespace.
 		if ( ! empty( $this->settings['minify_html'] ) ) {
 			$html = $this->minify_html_document( $html );
 		}
 
-		$stamp = "\n<!-- Optimized & Cached by GOD SEO + Rocket Speed Engine (" . current_time( 'mysql' ) . ") -->";
+		$stamp = "\n<!-- Optimized & Cached by GOD SEO + Rocket Speed Engine by hami (https://hami9.ir) (" . current_time( 'mysql' ) . ") -->";
 		$html .= $stamp;
 
-		// 5. Save to Disk Cache if enabled.
-		if ( ! empty( $this->settings['enable_page_cache'] ) ) {
+		// 5. Save to Disk Cache if enabled and response is HTTP 200.
+		$http_code = function_exists( 'http_response_code' ) ? (int) http_response_code() : 200;
+		if ( ! empty( $this->settings['enable_page_cache'] ) && ( 200 === $http_code || 0 === $http_code ) && ! is_404() ) {
 			if ( ! is_dir( $this->cache_dir ) ) {
 				wp_mkdir_p( $this->cache_dir );
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_file_put_contents
+				@file_put_contents( $this->cache_dir . 'index.php', "<?php\n// Silence is golden.\n" );
 			}
 			$cache_file = $this->get_cache_file_path();
 			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_file_put_contents
@@ -330,7 +383,7 @@ class God_Seo_Speed_Engine {
 		$this->lcp_image_processed = true;
 
 		// MANDATORY per modern-web-guidance `optimize-image-priority`: DO NOT combine fetchpriority="high" with loading="lazy".
-		$html = preg_replace( '/\bloading=(["\'])lazy\1/i', 'loading="eager"', $html );
+		$html = preg_replace( '/\s*\bloading=(["\'])lazy\1/i', '', $html );
 		if ( false === stripos( $html, 'fetchpriority=' ) ) {
 			$html = preg_replace( '/<img\b/i', '<img fetchpriority="high" decoding="async"', $html, 1 );
 		}
@@ -351,15 +404,18 @@ class God_Seo_Speed_Engine {
 			return $content;
 		}
 
-		$img_index = 0;
-		$add_dims  = ! empty( $this->settings['add_missing_image_dims'] );
-		$webp_on   = ! empty( $this->settings['webp_replace'] );
-		$upload_dir = wp_upload_dir();
+		$img_index   = 0;
+		$add_dims    = ! empty( $this->settings['add_missing_image_dims'] );
+		$webp_on     = ! empty( $this->settings['webp_replace'] );
+		$lcp_boost   = ! empty( $this->settings['lcp_fetchpriority_high'] );
+		$lazy_imgs   = ! empty( $this->settings['lazyload_images'] );
+		$lazy_iframe = ! empty( $this->settings['lazyload_iframes'] );
+		$upload_dir  = wp_upload_dir();
 
 		$content = preg_replace_callback(
 			'/<img\s([^>]+)>/i',
-			function( $m ) use ( &$img_index, $add_dims, $webp_on, $upload_dir ) {
-				$attrs = $m[1];
+			function( $m ) use ( &$img_index, $add_dims, $webp_on, $lcp_boost, $lazy_imgs, $upload_dir ) {
+				$attrs = rtrim( trim( $m[1] ), '/' );
 				$img_index++;
 
 				// Optional WebP local replacement if .webp file exists alongside .jpg/.png.
@@ -380,15 +436,15 @@ class God_Seo_Speed_Engine {
 					$attrs .= ' width="800" height="450"';
 				}
 
-				if ( 1 === $img_index && ! $this->lcp_image_processed ) {
+				if ( 1 === $img_index && ! $this->lcp_image_processed && $lcp_boost ) {
 					$this->lcp_image_processed = true;
-					$attrs                     = preg_replace( '/\bloading=(["\'])lazy\1/i', '', $attrs );
+					$attrs                     = preg_replace( '/\s*\bloading=(["\'])lazy\1/i', '', $attrs );
 					if ( false === stripos( $attrs, 'fetchpriority=' ) ) {
 						$attrs .= ' fetchpriority="high" decoding="async"';
 					}
-				} else {
+				} elseif ( $lazy_imgs ) {
 					// Standard below-the-fold image: use loading="lazy" ALONE (omit fetchpriority="low" or "auto").
-					if ( false === stripos( $attrs, 'loading=' ) ) {
+					if ( false === stripos( $attrs, 'loading=' ) && false === stripos( $attrs, 'fetchpriority="high"' ) ) {
 						$attrs .= ' loading="lazy" decoding="async"';
 					}
 				}
@@ -399,17 +455,19 @@ class God_Seo_Speed_Engine {
 		);
 
 		// Native lazy-loading for iframes (Aparat, YouTube, Maps).
-		$content = preg_replace_callback(
-			'/<iframe\s([^>]+)>/i',
-			function( $m ) {
-				$attrs = $m[1];
-				if ( false === stripos( $attrs, 'loading=' ) ) {
-					$attrs .= ' loading="lazy"';
-				}
-				return '<iframe ' . $attrs . '>';
-			},
-			$content
-		);
+		if ( $lazy_iframe ) {
+			$content = preg_replace_callback(
+				'/<iframe\s([^>]+)>/i',
+				function( $m ) {
+					$attrs = rtrim( trim( $m[1] ), '/' );
+					if ( false === stripos( $attrs, 'loading=' ) ) {
+						$attrs .= ' loading="lazy"';
+					}
+					return '<iframe ' . trim( $attrs ) . '>';
+				},
+				$content
+			);
+		}
 
 		return $content;
 	}
@@ -757,8 +815,10 @@ class God_Seo_Speed_Engine {
 		}
 
 		return array(
-			'count' => $count,
-			'size'  => size_format( $bytes, 1 ),
+			'count'   => $count,
+			'files'   => $count,
+			'size'    => size_format( $bytes, 1 ),
+			'size_kb' => round( $bytes / 1024, 1 ),
 		);
 	}
 }

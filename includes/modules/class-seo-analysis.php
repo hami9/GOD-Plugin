@@ -233,19 +233,23 @@ class God_Seo_Analysis {
 		$related       = array();
 
 		foreach ( $candidates as $idx => $item ) {
-			$entry = array(
+			$is_pillar = (bool) get_post_meta( $item->ID, '_god_seo_pillar_content', true );
+			$entry     = array(
 				'id'    => $item->ID,
-				'title' => $item->post_title,
+				'title' => ( $is_pillar ? '★ ' : '' ) . $item->post_title,
 				'url'   => get_permalink( $item ),
 				'type'  => 'product' === $item->post_type ? 'محصول' : ( 'page' === $item->post_type ? 'برگه' : 'نوشته' ),
 			);
 
-			if ( $idx < 6 ) {
+			if ( ( $is_pillar || 0 === $idx % 2 ) && count( $opportunities ) < 6 ) {
 				$opportunities[] = $entry;
-			}
-			if ( $idx < 6 ) {
+			} elseif ( count( $related ) < 6 ) {
 				$related[] = $entry;
 			}
+		}
+
+		if ( empty( $related ) && ! empty( $opportunities ) ) {
+			$related = array_slice( $opportunities, 0, 3 );
 		}
 
 		return array(
