@@ -32,7 +32,7 @@ class God_Seo_Metabox {
 			}
 			add_meta_box(
 				'god_seo_metabox',
-				'🚀 GOD SEO — سئو، هوش مصنوعی AvalAI و بهینه‌سازی GEO',
+				'GOD SEO — سئو، هوش مصنوعی AvalAI و بهینه‌سازی GEO',
 				array( $this, 'render_metabox' ),
 				$pt,
 				'normal',
@@ -485,7 +485,7 @@ class God_Seo_Metabox {
 						<h4 style="margin:0 0 4px 0;">طرحواره‌های در حال استفاده (Active Schemas)</h4>
 						<p class="god-seo-muted" style="margin:0;">طرحواره اصلی صفحه و طرحواره‌های تکمیلی برای نمایش نتایج غنی گوگل و موتورهای هوش مصنوعی.</p>
 					</div>
-					<button type="button" class="god-seo-btn-primary" id="god-seo-open-schema-modal">➕ تولید Schema</button>
+					<button type="button" class="god-seo-btn-primary" id="god-seo-open-schema-modal">تولید Schema</button>
 				</div>
 
 				<!-- Active Primary Schema Card -->
@@ -514,7 +514,7 @@ class God_Seo_Metabox {
 
 				<!-- WooCommerce / Product Specific Schema & Torob/Emalls Metadata -->
 				<div class="god-seo-product-schema-box" style="margin-top:18px;padding:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
-					<h4 style="margin:0 0 12px 0;color:#1e293b;">🛒 اطلاعات تکمیلی اسکیمای محصول، ترب (Torob) و ایمالز (Emalls)</h4>
+					<h4 style="margin:0 0 12px 0;color:#1e293b;">اطلاعات تکمیلی اسکیمای محصول، ترب (Torob) و ایمالز (Emalls)</h4>
 					<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
 						<div>
 							<label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">برند محصول (Brand)</label>
@@ -538,10 +538,10 @@ class God_Seo_Metabox {
 				<!-- FAQ Schema Builder Section -->
 				<div style="margin-top:18px;padding:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
 					<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-						<h4 style="margin:0;">❓ سوالات متداول این صفحه (FAQPage Schema خودکار)</h4>
+						<h4 style="margin:0;">سوالات متداول این صفحه (FAQPage Schema خودکار)</h4>
 						<div>
 							<button type="button" class="god-seo-btn-sm" id="god-seo-add-faq-row">+ افزودن سوال دستی</button>
-							<button type="button" class="god-seo-btn-ai" id="god-seo-ai-generate-faqs">✨ تولید ۳ سوال متداول با AvalAI</button>
+							<button type="button" class="god-seo-btn-ai" id="god-seo-ai-generate-faqs">تولید ۳ سوال متداول با AvalAI</button>
 						</div>
 					</div>
 					<div id="god-seo-faq-rows-container"></div>
@@ -632,7 +632,7 @@ class God_Seo_Metabox {
 					</div>
 
 					<div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;">
-						<button type="button" class="god-seo-btn-ai" id="god-seo-dialog-ai-meta">✨ تولید هوشمند با AvalAI</button>
+						<button type="button" class="god-seo-btn-ai" id="god-seo-dialog-ai-meta">تولید هوشمند با AvalAI</button>
 						<button type="button" class="god-seo-btn-primary" data-close-dialog="god-seo-snippet-dialog">تایید و بستن</button>
 					</div>
 				</div>

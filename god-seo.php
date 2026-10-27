@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.1.0' );
+define( 'GOD_SEO_VERSION', '2.1.1' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -128,9 +128,9 @@ final class God_Seo_Main {
 
 		new God_Seo_Frontend();
 		new God_Seo_Rest_Api();
+		new God_Seo_Admin();
 
 		if ( is_admin() ) {
-			new God_Seo_Admin();
 			new God_Seo_Metabox();
 		}
 	}
@@ -154,6 +154,19 @@ final class God_Seo_Main {
 			function ( $plugins ) {
 				return is_array( $plugins ) ? array_diff( $plugins, array( 'wpemoji' ) ) : array();
 			}
+		);
+		add_action(
+			'wp_default_scripts',
+			function ( $scripts ) {
+				if ( isset( $scripts->registered['wp-emoji'] ) ) {
+					$scripts->registered['wp-emoji']->src  = false;
+					$scripts->registered['wp-emoji']->deps = array();
+				}
+				if ( isset( $scripts->registered['twemoji'] ) ) {
+					$scripts->registered['twemoji']->src = false;
+				}
+			},
+			99
 		);
 	}
 

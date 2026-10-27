@@ -16,13 +16,47 @@ class God_Seo_Link_Genius {
 		add_action( 'save_post', array( $this, 'scan_post_links' ), 25, 2 );
 		add_filter( 'the_content', array( $this, 'apply_auto_links_and_attributes' ), 20 );
 
-		// Add Link Counter columns to post, page, and product list tables.
+		// Add SEO Score & Link Counter column to post, page, and product list tables.
 		add_filter( 'manage_post_posts_columns', array( $this, 'add_link_columns' ) );
 		add_action( 'manage_post_posts_custom_column', array( $this, 'render_link_column' ), 10, 2 );
 		add_filter( 'manage_page_posts_columns', array( $this, 'add_link_columns' ) );
 		add_action( 'manage_page_posts_custom_column', array( $this, 'render_link_column' ), 10, 2 );
 		add_filter( 'manage_product_posts_columns', array( $this, 'add_link_columns' ) );
 		add_action( 'manage_product_posts_custom_column', array( $this, 'render_link_column' ), 10, 2 );
+		add_action( 'admin_head-edit.php', array( $this, 'output_list_table_column_css' ) );
+	}
+
+	/**
+	 * Output fixed width CSS for the GOD SEO column in Posts/Pages/WooCommerce Products tables so it never squishes vertically.
+	 */
+	public function output_list_table_column_css() {
+		echo '<style id="god-seo-list-table-css">
+			.wp-list-table th#god_seo_score,
+			.wp-list-table td.column-god_seo_score {
+				width: 135px !important;
+				min-width: 125px !important;
+				white-space: normal !important;
+				vertical-align: middle !important;
+			}
+			.god-seo-col-links {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+				margin-top: 5px;
+				font-size: 11.5px;
+				color: #475569;
+			}
+			.god-seo-col-links span {
+				display: inline-flex;
+				align-items: center;
+				gap: 2px;
+			}
+			.god-seo-col-links .dashicons {
+				font-size: 14px;
+				width: 14px;
+				height: 14px;
+			}
+		</style>';
 	}
 
 	/**
@@ -207,13 +241,12 @@ class God_Seo_Link_Genius {
 	 * @return array
 	 */
 	public function add_link_columns( $columns ) {
-		$columns['god_seo_score'] = 'امتیاز سئو';
-		$columns['god_seo_links'] = 'پیوندها (داخلی/خارجی/ورودی)';
+		$columns['god_seo_score'] = 'جزئیات سئو';
 		return $columns;
 	}
 
 	/**
-	 * Render custom column content in post list table.
+	 * Render custom column content in post list table (Score + Keyword + Link Counts with Dashicons).
 	 *
 	 * @param string $column  Column ID.
 	 * @param int    $post_id Post ID.
@@ -225,21 +258,21 @@ class God_Seo_Link_Genius {
 			$score = (int) get_post_meta( $post_id, '_god_seo_score', true );
 			$kw    = get_post_meta( $post_id, '_god_seo_keywords', true );
 			$color = $score >= 80 ? '#10b981' : ( $score >= 50 ? '#f59e0b' : '#ef4444' );
-			echo '<span style="display:inline-block;padding:3px 9px;border-radius:999px;background:' . esc_attr( $color ) . '1a;color:' . esc_attr( $color ) . ';font-weight:700;font-size:12px;">' . esc_html( $score . ' / 100' ) . '</span>';
+			echo '<span style="display:inline-block;padding:2px 8px;border-radius:999px;background:' . esc_attr( $color ) . '1a;color:' . esc_attr( $color ) . ';font-weight:700;font-size:11.5px;">' . esc_html( $score . ' / 100' ) . '</span>';
 			if ( ! empty( $kw ) ) {
-				echo '<div style="font-size:11px;color:#64748b;margin-top:3px;">🎯 ' . esc_html( explode( ',', $kw )[0] ) . '</div>';
+				echo '<div style="font-size:11px;color:#475569;margin-top:3px;line-height:1.3;">' . esc_html( explode( ',', $kw )[0] ) . '</div>';
 			}
-		}
 
-		if ( 'god_seo_links' === $column ) {
 			$int   = (int) get_post_meta( $post_id, '_god_seo_internal_links', true );
 			$ext   = (int) get_post_meta( $post_id, '_god_seo_external_links', true );
 			$table = $wpdb->prefix . 'god_seo_links';
 			$inc   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE target_post_id = %d", $post_id ) );
 
-			echo '<span title="پیوندهای داخلی خروجی" style="margin-left:6px;color:#3b82f6;font-weight:600;">↗ ' . esc_html( (string) $int ) . '</span>';
-			echo '<span title="پیوندهای خارجی" style="margin-left:6px;color:#8b5cf6;font-weight:600;">🌐 ' . esc_html( (string) $ext ) . '</span>';
-			echo '<span title="پیوندهای داخلی ورودی به این صفحه" style="color:' . ( 0 === $inc ? '#ef4444' : '#10b981' ) . ';font-weight:600;">↙ ' . esc_html( (string) $inc ) . '</span>';
+			echo '<div class="god-seo-col-links">';
+			echo '<span title="پیوندهای داخلی خروجی" style="color:#3b82f6;font-weight:600;"><i class="dashicons dashicons-admin-links"></i>' . esc_html( (string) $int ) . '</span>';
+			echo '<span title="پیوندهای خارجی" style="color:#8b5cf6;font-weight:600;"><i class="dashicons dashicons-external"></i>' . esc_html( (string) $ext ) . '</span>';
+			echo '<span title="پیوندهای داخلی ورودی" style="color:' . ( 0 === $inc ? '#ef4444' : '#10b981' ) . ';font-weight:600;"><i class="dashicons dashicons-migrate"></i>' . esc_html( (string) $inc ) . '</span>';
+			echo '</div>';
 		}
 	}
 

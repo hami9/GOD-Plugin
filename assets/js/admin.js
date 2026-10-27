@@ -631,11 +631,11 @@
 			btn.addEventListener('click', () => {
 				const title = btn.getAttribute('data-title');
 				const url = btn.getAttribute('data-url');
-				const linkHtml = '<p>🔗 مطالعه بیشتر: <a href="' + escHtml(url) + '">' + escHtml(title) + '</a></p>';
+				const linkHtml = '<p>مطالعه بیشتر: <a href="' + escHtml(url) + '">' + escHtml(title) + '</a></p>';
 				if (window.tinyMCE && window.tinyMCE.get('content') && !window.tinyMCE.get('content').isHidden()) {
 					window.tinyMCE.get('content').execCommand('mceInsertContent', false, linkHtml);
 				} else if (window.wp && window.wp.data && window.wp.blocks && window.wp.data.dispatch('core/block-editor')) {
-					const block = window.wp.blocks.createBlock('core/paragraph', { content: '🔗 مطالعه بیشتر: <a href="' + escHtml(url) + '">' + escHtml(title) + '</a>' });
+					const block = window.wp.blocks.createBlock('core/paragraph', { content: 'مطالعه بیشتر: <a href="' + escHtml(url) + '">' + escHtml(title) + '</a>' });
 					window.wp.data.dispatch('core/block-editor').insertBlocks(block);
 				} else {
 					const rawArea = document.getElementById('content');
@@ -662,11 +662,11 @@
 				const d = res.data;
 				outBox.style.display = 'block';
 				outBox.innerHTML =
-					'<div><strong>🎯 کلمات کلیدی LSI پیشنهادی (برای افزودن کلیک کنید):</strong></div>' +
+					'<div><strong>کلمات کلیدی LSI پیشنهادی (برای افزودن کلیک کنید):</strong></div>' +
 					'<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;">' +
 					(d.lsi_keywords || []).map((k) => '<button type="button" class="god-seo-btn-sm god-seo-add-lsi-chip" data-kw="' + escHtml(k) + '">+ ' + escHtml(k) + '</button>').join('') +
 					'</div>' +
-					'<div style="margin-top:8px;"><strong>❓ سوالات پرتکرار کاربران:</strong><ul style="margin:4px 0 0 0;padding-right:18px;">' +
+					'<div style="margin-top:8px;"><strong>سوالات پرتکرار کاربران:</strong><ul style="margin:4px 0 0 0;padding-right:18px;">' +
 					(d.questions || []).map((q) => '<li>' + escHtml(q) + '</li>').join('') +
 					'</ul></div>';
 				outBox.querySelectorAll('.god-seo-add-lsi-chip').forEach((chipBtn) => {
@@ -953,18 +953,18 @@
 				const gapBox = document.getElementById('god-seo-competitor-gap-box');
 				const aiOut = document.getElementById('god-seo-ai-editor-output');
 				const html =
-					'<div style="margin-bottom:8px;"><strong>🏆 استراتژی رقبای رتبه ۱ تا ۳ گوگل:</strong> ' + escHtml(d.serp_strategy || '') + '</div>' +
-					'<div style="margin-bottom:8px;"><strong>📌 زیرعنوان‌های (H2) موجود در صفحات رقبا که در صفحه شما کم است:</strong>' +
+					'<div style="margin-bottom:8px;"><strong>استراتژی رقبای رتبه ۱ تا ۳ گوگل:</strong> ' + escHtml(d.serp_strategy || '') + '</div>' +
+					'<div style="margin-bottom:8px;"><strong>زیرعنوان‌های (H2) موجود در صفحات رقبا که در صفحه شما کم است:</strong>' +
 					'<ul style="margin:6px 0;padding-right:18px;">' +
 					(d.missing_headings || []).map((h) => '<li>' + escHtml(h) + '</li>').join('') +
 					'</ul>' +
 					'<button type="button" class="god-seo-btn-primary god-seo-insert-gap-headings" style="margin-top:4px;">+ درج مستقیم این زیرعنوان‌ها (H2) در ادیتور</button>' +
 					'</div>' +
-					'<div style="margin-top:10px;"><strong>🧠 عبارات معنایی رقبا (NLP Terms — برای افزودن کلیک کنید):</strong>' +
+					'<div style="margin-top:10px;"><strong>عبارات معنایی رقبا (NLP Terms — برای افزودن کلیک کنید):</strong>' +
 					'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">' +
 					(d.nlp_terms || []).map((t) => '<button type="button" class="god-seo-btn-sm god-seo-add-nlp-chip" data-kw="' + escHtml(t) + '">+ ' + escHtml(t) + '</button>').join('') +
 					'</div></div>' +
-					(d.conversion_tip ? '<div style="margin-top:10px;padding:8px 12px;background:#ecfdf5;border-radius:8px;color:#065f46;">💡 <strong>تکنیک برتری در نرخ کلیک (CTR):</strong> ' + escHtml(d.conversion_tip) + '</div>' : '');
+					(d.conversion_tip ? '<div style="margin-top:10px;padding:8px 12px;background:#ecfdf5;border-radius:8px;color:#065f46;"><strong>تکنیک برتری در نرخ کلیک (CTR):</strong> ' + escHtml(d.conversion_tip) + '</div>' : '');
 
 				[gapBox, aiOut].forEach((box) => {
 					if (!box) return;
@@ -1104,7 +1104,7 @@
 					creditBox.style.borderColor = res.connected ? '#10b981' : '#ef4444';
 					creditBox.innerHTML =
 						'<strong>' +
-						(res.connected ? '✅ ' : '⚠️ ') +
+						(res.connected ? '✓ ' : '') +
 						res.message +
 						'</strong>' +
 						(res.credit ? '<div style="margin-top:6px;direction:ltr;"><code>' + JSON.stringify(res.credit) + '</code></div>' : '');
@@ -1141,7 +1141,7 @@
 							'<td><code>' + escHtml(r.ai_model) + '</code></td>' +
 							'<td>' + escHtml(r.country) + '</td>' +
 							'<td><strong>' + escHtml(r.visibility_score) + ' / 100</strong></td>' +
-							'<td>' + (r.mentioned ? '✔ منشن شده' : '✘ بدون منشن') + ' | ' + (r.cited ? '🔗 استناد' : '—') + '</td>' +
+							'<td>' + (r.mentioned ? '✔ منشن شده' : '✘ بدون منشن') + ' | ' + (r.cited ? 'استناد' : '—') + '</td>' +
 							'<td>' + escHtml(r.sentiment) + '</td>' +
 							'<td><div style="padding:8px;background:#f8fafc;border-radius:8px;font-size:12px;white-space:pre-wrap;">' + escHtml(r.response_transcript) + '</div></td>';
 						tbody.prepend(tr);
@@ -1192,14 +1192,14 @@
 					out.style.display = 'block';
 					out.innerHTML =
 						'<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">' +
-						'<div class="god-seo-subcard"><h4>🎯 کلمات کلیدی LSI پیشنهادی (سختی: ' + (d.difficulty || 40) + '/100 | نیت: ' + (d.intent || '') + ')</h4><ul>' +
+						'<div class="god-seo-subcard"><h4>کلمات کلیدی LSI پیشنهادی (سختی: ' + (d.difficulty || 40) + '/100 | نیت: ' + (d.intent || '') + ')</h4><ul>' +
 						(d.lsi_keywords || []).map((k) => '<li>' + k + '</li>').join('') +
 						'</ul></div>' +
-						'<div class="god-seo-subcard"><h4>❓ سوالات پرتکرار کاربران (People Also Ask)</h4><ul>' +
+						'<div class="god-seo-subcard"><h4>سوالات پرتکرار کاربران (People Also Ask)</h4><ul>' +
 						(d.questions || []).map((q) => '<li>' + q + '</li>').join('') +
 						'</ul></div>' +
 						'</div>' +
-						'<div style="margin-top:10px;padding:10px;background:#ecfdf5;border-radius:8px;color:#065f46;">💡 <strong>توصیه GEO:</strong> ' + (d.geo_tip || '') + '</div>';
+						'<div style="margin-top:10px;padding:10px;background:#ecfdf5;border-radius:8px;color:#065f46;"><strong>توصیه GEO:</strong> ' + (d.geo_tip || '') + '</div>';
 				}
 			});
 		}

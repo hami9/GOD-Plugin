@@ -54,26 +54,26 @@ class God_Seo_Pro_Extensions {
 		$canonical = get_term_meta( $term->term_id, '_god_seo_canonical', true );
 		?>
 		<tr class="form-field">
-			<th scope="row"><label for="god_seo_term_title">🚀 عنوان سئو دسته‌بندی (GOD SEO)</label></th>
+			<th scope="row"><label for="god_seo_term_title">عنوان سئو دسته‌بندی (GOD SEO)</label></th>
 			<td>
 				<input type="text" name="god_seo_term_title" id="god_seo_term_title" value="<?php echo esc_attr( $title ); ?>" placeholder="<?php echo esc_attr( $term->name . ' | ' . get_bloginfo( 'name' ) ); ?>" />
 				<p class="description">عنوان سئو اختصاصی این دسته‌بندی در نتایج گوگل (پشتیبانی از <code>%jyear%</code> و <code>%sitename%</code>).</p>
 			</td>
 		</tr>
 		<tr class="form-field">
-			<th scope="row"><label for="god_seo_term_desc">🚀 توضیحات متا سئو دسته‌بندی</label></th>
+			<th scope="row"><label for="god_seo_term_desc">توضیحات متا سئو دسته‌بندی</label></th>
 			<td>
 				<textarea name="god_seo_term_desc" id="god_seo_term_desc" rows="3"><?php echo esc_textarea( $desc ); ?></textarea>
 			</td>
 		</tr>
 		<tr class="form-field">
-			<th scope="row"><label for="god_seo_term_kw">🎯 کلمه کلیدی اصلی دسته‌بندی</label></th>
+			<th scope="row"><label for="god_seo_term_kw">کلمه کلیدی اصلی دسته‌بندی</label></th>
 			<td>
 				<input type="text" name="god_seo_term_kw" id="god_seo_term_kw" value="<?php echo esc_attr( $kw ); ?>" />
 			</td>
 		</tr>
 		<tr class="form-field">
-			<th scope="row"><label for="god_seo_term_robots">🤖 وضعیت نمایه‌سازی (Robots)</label></th>
+			<th scope="row"><label for="god_seo_term_robots">وضعیت نمایه‌سازی (Robots)</label></th>
 			<td>
 				<select name="god_seo_term_robots" id="god_seo_term_robots">
 					<option value="index,follow" <?php selected( $robots, 'index,follow' ); ?>>Index, Follow (پیش‌فرض)</option>
@@ -83,7 +83,7 @@ class God_Seo_Pro_Extensions {
 			</td>
 		</tr>
 		<tr class="form-field">
-			<th scope="row"><label for="god_seo_term_canonical">🔗 URL متعارف (Canonical)</label></th>
+			<th scope="row"><label for="god_seo_term_canonical">URL متعارف (Canonical)</label></th>
 			<td>
 				<input type="url" name="god_seo_term_canonical" id="god_seo_term_canonical" value="<?php echo esc_attr( $canonical ); ?>" dir="ltr" />
 			</td>
@@ -132,7 +132,7 @@ class God_Seo_Pro_Extensions {
 		?>
 		<fieldset class="inline-edit-col-right" dir="rtl">
 			<div class="inline-edit-col" style="background:#f8fafc;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:8px;">
-				<span class="title" style="font-weight:700;color:#4f46e5;">🚀 ویرایش سریع سئو (GOD SEO)</span>
+				<span class="title" style="font-weight:700;color:#4f46e5;">ویرایش سریع سئو (GOD SEO)</span>
 				<label>
 					<span class="title">کلمه کلیدی</span>
 					<span class="input-text-wrap"><input type="text" name="god_seo_qe_keywords" value="" placeholder="کلمه کلیدی اصلی..." /></span>
@@ -181,9 +181,9 @@ class God_Seo_Pro_Extensions {
 	 * @return array
 	 */
 	public function register_bulk_seo_actions( $actions ) {
-		$actions['god_seo_bulk_index']   = '🚀 GOD SEO: تنظیم روی Index (نمایه‌سازی)';
-		$actions['god_seo_bulk_noindex'] = '🚀 GOD SEO: تنظیم روی NoIndex';
-		$actions['god_seo_bulk_ai_meta'] = '✨ GOD SEO: تولید خودکار عنوان و متا با AvalAI';
+		$actions['god_seo_bulk_index']   = 'GOD SEO: تنظیم روی Index (نمایه‌سازی)';
+		$actions['god_seo_bulk_noindex'] = 'GOD SEO: تنظیم روی NoIndex';
+		$actions['god_seo_bulk_ai_meta'] = 'GOD SEO: تولید خودکار عنوان و متا با AvalAI';
 		return $actions;
 	}
 

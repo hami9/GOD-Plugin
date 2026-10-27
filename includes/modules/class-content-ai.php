@@ -237,15 +237,15 @@ class God_Seo_Content_Ai {
 				'<h3 style="margin-top:0;">بررسی ارزش خرید، مزایا و معایب %s</h3>' .
 				'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;">' .
 				'<div style="padding:14px;background:#ecfdf5;border-radius:10px;border:1px solid #a7f3d0;">' .
-				'<strong style="color:#047857;display:block;margin-bottom:8px;">✅ نقاط قوت (مزایا)</strong>' .
+				'<strong style="color:#047857;display:block;margin-bottom:8px;">✓ نقاط قوت (مزایا)</strong>' .
 				'<ul style="margin:0;padding-right:18px;"><li>کیفیت ساخت و استاندارد بالای %s</li><li>عملکرد مطمئن و هماهنگ با نیاز کاربران</li><li>ارزش خرید بالا نسبت به قیمت در سال %s</li></ul>' .
 				'</div>' .
 				'<div style="padding:14px;background:#fff1f2;border-radius:10px;border:1px solid #fecdd3;">' .
-				'<strong style="color:#be123c;display:block;margin-bottom:8px;">⚠️ نکات قابل توجه</strong>' .
+				'<strong style="color:#be123c;display:block;margin-bottom:8px;">نکات قابل توجه</strong>' .
 				'<ul style="margin:0;padding-right:18px;"><li>نیاز به بررسی دقیق مدل متناسب با کاربری قبل از سفارش</li></ul>' .
 				'</div>' .
 				'</div>' .
-				'<p style="margin:12px 0 0 0;font-size:14px;"><strong>💡 جمع‌بندی متخصص:</strong> اگر به دنبال <strong>%s</strong> با کیفیت تضمین‌شده و کارایی بالا هستید، این گزینه یکی از بهترین انتخاب‌های فعلی بازار محسوب می‌شود.</p>' .
+				'<p style="margin:12px 0 0 0;font-size:14px;"><strong>جمع‌بندی متخصص:</strong> اگر به دنبال <strong>%s</strong> با کیفیت تضمین‌شده و کارایی بالا هستید، این گزینه یکی از بهترین انتخاب‌های فعلی بازار محسوب می‌شود.</p>' .
 				'</div>',
 				esc_html( $title ),
 				esc_html( $kw_target ),
