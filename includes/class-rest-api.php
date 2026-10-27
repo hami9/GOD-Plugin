@@ -1,0 +1,517 @@
+<?php
+/**
+ * WP REST API Controller (/wp-json/god-seo/v1/*) for GOD SEO Dashboard, AvalAI & Editor Actions.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class God_Seo_Rest_Api {
+
+	/**
+	 * Constructor.
+	 */
+	public function __construct() {
+		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
+	}
+
+	/**
+	 * Register REST endpoints.
+	 */
+	public function register_routes() {
+		$ns = 'god-seo/v1';
+
+		register_rest_route(
+			$ns,
+			'/toggle-module',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_toggle_module' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/save-settings',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_save_settings' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/avalai-check',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_avalai_check' ),
+				'permission_callback' => array( $this, 'can_use_ai' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/ai-visibility-scan',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_ai_visibility_scan' ),
+				'permission_callback' => array( $this, 'can_use_ai' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/content-ai',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_content_ai' ),
+				'permission_callback' => array( $this, 'can_use_ai' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/god-bot',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_god_bot' ),
+				'permission_callback' => array( $this, 'can_use_ai' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/redirections',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_redirections' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/auto-links',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_auto_links' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/indexnow-submit',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_indexnow_submit' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/run-audit',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_run_audit' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/tools-action',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_tools_action' ),
+				'permission_callback' => array( $this, 'can_manage' ),
+			)
+		);
+	}
+
+	/**
+	 * Permission check for admin management endpoints.
+	 *
+	 * @return bool
+	 */
+	public function can_manage() {
+		return current_user_can( 'manage_options' ) || current_user_can( 'god_seo_manage_general' );
+	}
+
+	/**
+	 * Permission check for AI and editor endpoints.
+	 *
+	 * @return bool
+	 */
+	public function can_use_ai() {
+		return current_user_can( 'edit_posts' ) || current_user_can( 'god_seo_use_content_ai' );
+	}
+
+	/**
+	 * Toggle a module on or off.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_toggle_module( $request ) {
+		$module_id = sanitize_key( (string) $request->get_param( 'module_id' ) );
+		$enabled   = (bool) $request->get_param( 'enabled' );
+		$states    = god_seo()->modules->set_module_state( $module_id, $enabled );
+
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'states'  => $states,
+				'message' => $enabled ? 'ماژول با موفقیت فعال شد.' : 'ماژول غیرفعال شد.',
+			)
+		);
+	}
+
+	/**
+	 * Save any option group from the Settings or Setup Wizard UI.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_save_settings( $request ) {
+		$group  = sanitize_key( (string) $request->get_param( 'group' ) );
+		$values = $request->get_param( 'values' );
+
+		$allowed_groups = array(
+			'god_seo_options',
+			'god_seo_titles',
+			'god_seo_sitemap',
+			'god_seo_ai',
+			'god_seo_local',
+			'god_seo_llms',
+			'god_seo_instant_indexing',
+		);
+
+		if ( ! in_array( $group, $allowed_groups, true ) || ! is_array( $values ) ) {
+			return rest_ensure_response( array( 'success' => false, 'message' => 'گروه تنظیمات نامعتبر است.' ) );
+		}
+
+		$current = get_option( $group, array() );
+		if ( ! is_array( $current ) ) {
+			$current = array();
+		}
+
+		foreach ( $values as $k => $v ) {
+			$clean_k = sanitize_key( $k );
+			if ( is_array( $v ) ) {
+				$current[ $clean_k ] = array_map( 'sanitize_text_field', $v );
+			} else {
+				$current[ $clean_k ] = sanitize_textarea_field( (string) $v );
+			}
+		}
+
+		update_option( $group, $current );
+		flush_rewrite_rules();
+
+		if ( class_exists( 'God_Seo_Integrations' ) && God_Seo_Helper::get_opt( 'god_seo_options', 'wp_rocket_auto_purge', 1 ) ) {
+			God_Seo_Integrations::purge_wp_rocket_cache();
+		}
+
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'message' => 'تنظیمات با موفقیت ذخیره و همگام‌سازی شد.',
+			)
+		);
+	}
+
+	/**
+	 * Test AvalAI API Key & check wallet credit balance.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_avalai_check( $request ) {
+		$api_key  = sanitize_text_field( (string) $request->get_param( 'api_key' ) );
+		$base_url = esc_url_raw( (string) $request->get_param( 'base_url' ) );
+
+		if ( ! empty( $api_key ) ) {
+			$ai_opt             = get_option( 'god_seo_ai', array() );
+			$ai_opt['api_key']  = $api_key;
+			if ( ! empty( $base_url ) ) {
+				$ai_opt['base_url'] = $base_url;
+			}
+			update_option( 'god_seo_ai', $ai_opt );
+		}
+
+		$res = god_seo()->ai->check_credit( $api_key );
+		return rest_ensure_response( $res );
+	}
+
+	/**
+	 * Run AI Visibility brand mention & citation scan.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_ai_visibility_scan( $request ) {
+		$query   = sanitize_text_field( (string) $request->get_param( 'query_prompt' ) );
+		$model   = sanitize_text_field( (string) $request->get_param( 'ai_model' ) );
+		$country = sanitize_text_field( (string) $request->get_param( 'country' ) );
+
+		if ( empty( $query ) ) {
+			return rest_ensure_response( array( 'success' => false, 'message' => 'لطفاً عبارت یا سوال مورد نظر برای تست دیده شدن برند در هوش مصنوعی را وارد کنید.' ) );
+		}
+
+		$vis    = new God_Seo_Ai_Visibility();
+		$record = $vis->run_visibility_scan( $query, $model ? $model : 'gpt-4o-mini', $country ? $country : 'IR' );
+
+		return rest_ensure_response(
+			array(
+				'success'   => true,
+				'record'    => $record,
+				'dashboard' => God_Seo_Ai_Visibility::get_dashboard_data(),
+			)
+		);
+	}
+
+	/**
+	 * Handle Content AI actions (keyword research, meta generation, FAQ generation, 1-click SEO fix).
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_content_ai( $request ) {
+		$action  = sanitize_key( (string) $request->get_param( 'task' ) );
+		$keyword = sanitize_text_field( (string) $request->get_param( 'keyword' ) );
+		$title   = sanitize_text_field( (string) $request->get_param( 'title' ) );
+		$content = wp_kses_post( (string) $request->get_param( 'content' ) );
+		$country = sanitize_text_field( (string) $request->get_param( 'country' ) );
+
+		$cai = new God_Seo_Content_Ai();
+
+		if ( 'research' === $action ) {
+			return rest_ensure_response( $cai->research_keyword( $keyword ? $keyword : $title, $country ? $country : 'IR' ) );
+		}
+
+		return rest_ensure_response( $cai->generate_seo_content( $title, $content, $keyword, $action ? $action : 'meta' ) );
+	}
+
+	/**
+	 * Handle GOD Bot (RankBot equivalent) interactive SEO & GEO assistant chat.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_god_bot( $request ) {
+		$message = sanitize_textarea_field( (string) $request->get_param( 'message' ) );
+		$model   = sanitize_text_field( (string) $request->get_param( 'model' ) );
+
+		if ( empty( $message ) ) {
+			return rest_ensure_response( array( 'success' => false, 'reply' => 'لطفاً سوال سئو یا درخواست تولید محتوای خود را بنویسید.' ) );
+		}
+
+		$res = god_seo()->ai->chat( $message, '', $model );
+		if ( $res['success'] ) {
+			return rest_ensure_response(
+				array(
+					'success'  => true,
+					'live_api' => true,
+					'reply'    => $res['content'],
+					'model'    => $res['model'],
+				)
+			);
+		}
+
+		// Local expert fallback reply if API key is not entered yet.
+		$fallback_reply = sprintf(
+			"پاسخ مشاور هوشمند GOD Bot درباره «%s»:\n\n" .
+			"۱. **بهینه‌سازی عنوان و متا**: کلمه کلیدی اصلی را در ابتدای عنوان سئو و در ۱۰۰ کلمه اول متن با رعایت نیم‌فاصله قرار دهید.\n" .
+			"۲. **بهینه‌سازی GEO (دیده شدن در هوش مصنوعی)**: یک خلاصه ۲ جمله‌ای دقیق در بخش AI Summary متاباکس وارد کنید و اسکیمای FAQPage را برای صفحه فعال نمایید.\n" .
+			"۳. **لینک‌سازی داخلی**: حداقل ۲ لینک داخلی از صفحات مرتبط به این صفحه بدهید.\n\n" .
+			"*(نکته: برای دریافت پاسخ‌های زنده از مدل‌های GPT-4o، Gemini 2.5 و Claude 3.5، کلید API اول هوش مصنوعی (AvalAI) خود را در تب تنظیمات AvalAI وارد نمایید.)*",
+			$message
+		);
+
+		return rest_ensure_response(
+			array(
+				'success'  => true,
+				'live_api' => false,
+				'reply'    => $fallback_reply,
+				'model'    => 'local-advisor',
+			)
+		);
+	}
+
+	/**
+	 * Create or delete Redirection rules or convert 404 log to 301 redirect.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_redirections( $request ) {
+		global $wpdb;
+		$sub_action = sanitize_key( (string) $request->get_param( 'sub_action' ) );
+		$table      = $wpdb->prefix . 'god_seo_redirections';
+
+		if ( 'delete' === $sub_action ) {
+			$id = (int) $request->get_param( 'id' );
+			$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+			return rest_ensure_response( array( 'success' => true, 'message' => 'ریدایرکت حذف شد.' ) );
+		}
+
+		if ( 'clear_404' === $sub_action ) {
+			$t404 = $wpdb->prefix . 'god_seo_404_logs';
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( "TRUNCATE TABLE {$t404}" );
+			return rest_ensure_response( array( 'success' => true, 'message' => 'تمام لاگ‌های خطای ۴۰۴ پاکسازی شد.' ) );
+		}
+
+		$source = sanitize_text_field( (string) $request->get_param( 'source_url' ) );
+		$target = esc_url_raw( (string) $request->get_param( 'target_url' ) );
+		$code   = (int) $request->get_param( 'header_code' );
+		$match  = sanitize_key( (string) $request->get_param( 'match_type' ) );
+
+		if ( empty( $source ) ) {
+			return rest_ensure_response( array( 'success' => false, 'message' => 'آدرس مبدا الزامی است.' ) );
+		}
+
+		$id = God_Seo_Redirections::create_redirect( $source, $target, $code ? $code : 301, $match ? $match : 'exact' );
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'id'      => $id,
+				'message' => 'تغییر مسیر با موفقیت ثبت و فعال شد.',
+			)
+		);
+	}
+
+	/**
+	 * Manage Auto-Link Keyword rules & Bulk Link replacement in AI Link Genius.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_auto_links( $request ) {
+		global $wpdb;
+		$sub_action = sanitize_key( (string) $request->get_param( 'sub_action' ) );
+		$table      = $wpdb->prefix . 'god_seo_auto_links';
+
+		if ( 'delete' === $sub_action ) {
+			$id = (int) $request->get_param( 'id' );
+			$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+			return rest_ensure_response( array( 'success' => true, 'message' => 'قانون لینک‌سازی خودکار حذف شد.' ) );
+		}
+
+		if ( 'bulk_replace' === $sub_action ) {
+			$old_url = esc_url_raw( (string) $request->get_param( 'old_url' ) );
+			$new_url = esc_url_raw( (string) $request->get_param( 'new_url' ) );
+			$count   = God_Seo_Link_Genius::bulk_replace_links( $old_url, $new_url );
+			return rest_ensure_response(
+				array(
+					'success' => true,
+					'count'   => $count,
+					'message' => sprintf( 'آدرس لینک در %d نوشته/محصول با موفقیت جایگزین شد.', $count ),
+				)
+			);
+		}
+
+		$keyword    = sanitize_text_field( (string) $request->get_param( 'keyword' ) );
+		$variations = sanitize_text_field( (string) $request->get_param( 'variations' ) );
+		$target_url = esc_url_raw( (string) $request->get_param( 'target_url' ) );
+		$max_links  = max( 1, (int) $request->get_param( 'max_links' ) );
+		$new_tab    = ! empty( $request->get_param( 'new_tab' ) ) ? 1 : 0;
+		$nofollow   = ! empty( $request->get_param( 'nofollow' ) ) ? 1 : 0;
+
+		if ( empty( $keyword ) || empty( $target_url ) ) {
+			return rest_ensure_response( array( 'success' => false, 'message' => 'کلمه کلیدی و آدرس مقصد الزامی هستند.' ) );
+		}
+
+		$wpdb->insert(
+			$table,
+			array(
+				'keyword'    => $keyword,
+				'variations' => $variations,
+				'target_url' => $target_url,
+				'max_links'  => $max_links,
+				'new_tab'    => $new_tab,
+				'nofollow'   => $nofollow,
+				'status'     => 'active',
+				'created_at' => current_time( 'mysql' ),
+			)
+		);
+
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'id'      => $wpdb->insert_id,
+				'message' => 'کلمه کلیدی لینک‌سازی خودکار با موفقیت اضافه شد.',
+			)
+		);
+	}
+
+	/**
+	 * Submit manual batch URLs to IndexNow API.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_indexnow_submit( $request ) {
+		$raw_urls = (string) $request->get_param( 'urls' );
+		$lines    = array_filter( array_map( 'trim', preg_split( '/[\r\n]+/', $raw_urls ) ) );
+		return rest_ensure_response( God_Seo_Instant_Indexing::submit_urls( $lines ) );
+	}
+
+	/**
+	 * Run full site SEO & GEO audit.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public function handle_run_audit() {
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'report'  => God_Seo_Analysis::run_site_audit(),
+			)
+		);
+	}
+
+	/**
+	 * Handle WP Rocket cache purge, Rank Math / Yoast Importer, Role Manager save, and Keyword Tracker add.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_tools_action( $request ) {
+		$tool = sanitize_key( (string) $request->get_param( 'tool' ) );
+
+		if ( 'purge_rocket' === $tool ) {
+			return rest_ensure_response( God_Seo_Integrations::purge_wp_rocket_cache() );
+		}
+
+		if ( 'import_rankmath' === $tool ) {
+			return rest_ensure_response( God_Seo_Integrations::import_from_plugin( 'rankmath' ) );
+		}
+
+		if ( 'import_yoast' === $tool ) {
+			return rest_ensure_response( God_Seo_Integrations::import_from_plugin( 'yoast' ) );
+		}
+
+		if ( 'save_roles' === $tool ) {
+			$matrix = $request->get_param( 'matrix' );
+			if ( is_array( $matrix ) ) {
+				God_Seo_Role_Manager::update_role_capabilities( $matrix );
+			}
+			return rest_ensure_response( array( 'success' => true, 'message' => 'دسترسی نقش‌های کاربری وردپرس بروزرسانی شد.' ) );
+		}
+
+		if ( 'add_keyword_track' === $tool ) {
+			$kw  = sanitize_text_field( (string) $request->get_param( 'keyword' ) );
+			$url = esc_url_raw( (string) $request->get_param( 'page_url' ) );
+			$pos = (float) $request->get_param( 'position' );
+			God_Seo_Analytics::add_tracked_keyword( $kw, $url, $pos ? $pos : 4.0 );
+			return rest_ensure_response( array( 'success' => true, 'message' => 'کلمه کلیدی به جدول ردیاب رتبه اضافه شد.' ) );
+		}
+
+		return rest_ensure_response( array( 'success' => false, 'message' => 'عملیات نامعتبر است.' ) );
+	}
+}

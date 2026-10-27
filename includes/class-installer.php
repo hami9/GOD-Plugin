@@ -1,0 +1,386 @@
+<?php
+/**
+ * Database & Options Installer for GOD SEO.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class God_Seo_Installer {
+
+	/**
+	 * Run on plugin activation.
+	 */
+	public static function activate() {
+		self::create_tables();
+		self::set_default_options();
+		self::register_capabilities();
+		update_option( 'god_seo_db_version', GOD_SEO_VERSION );
+		flush_rewrite_rules();
+	}
+
+	/**
+	 * Run on plugin deactivation.
+	 */
+	public static function deactivate() {
+		flush_rewrite_rules();
+	}
+
+	/**
+	 * Ensure tables and defaults exist after updates.
+	 */
+	public static function maybe_upgrade() {
+		$installed = get_option( 'god_seo_db_version', '' );
+		if ( GOD_SEO_VERSION !== $installed ) {
+			self::create_tables();
+			self::set_default_options();
+			self::register_capabilities();
+			update_option( 'god_seo_db_version', GOD_SEO_VERSION );
+		}
+	}
+
+	/**
+	 * Create custom database tables.
+	 */
+	public static function create_tables() {
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+
+		$charset_collate = $wpdb->get_charset_collate();
+
+		$sql_404 = "CREATE TABLE {$wpdb->prefix}god_seo_404_logs (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			uri varchar(255) NOT NULL,
+			hits int(11) unsigned NOT NULL DEFAULT 1,
+			referer varchar(255) DEFAULT '',
+			user_agent varchar(255) DEFAULT '',
+			ip_hash varchar(64) DEFAULT '',
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			accessed_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY uri (uri(191)),
+			KEY accessed_at (accessed_at)
+		) $charset_collate;";
+
+		$sql_redirections = "CREATE TABLE {$wpdb->prefix}god_seo_redirections (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			source_url text NOT NULL,
+			match_type varchar(32) NOT NULL DEFAULT 'exact',
+			target_url text NOT NULL,
+			header_code smallint(4) unsigned NOT NULL DEFAULT 301,
+			hits bigint(20) unsigned NOT NULL DEFAULT 0,
+			status varchar(20) NOT NULL DEFAULT 'active',
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			last_accessed datetime DEFAULT NULL,
+			PRIMARY KEY  (id),
+			KEY status (status),
+			KEY header_code (header_code)
+		) $charset_collate;";
+
+		$sql_links = "CREATE TABLE {$wpdb->prefix}god_seo_links (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			post_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			target_post_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			url text NOT NULL,
+			anchor varchar(255) DEFAULT '',
+			link_type varchar(20) NOT NULL DEFAULT 'internal',
+			is_nofollow tinyint(1) unsigned NOT NULL DEFAULT 0,
+			status_code smallint(4) unsigned NOT NULL DEFAULT 200,
+			updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY post_id (post_id),
+			KEY target_post_id (target_post_id),
+			KEY link_type (link_type)
+		) $charset_collate;";
+
+		$sql_auto_links = "CREATE TABLE {$wpdb->prefix}god_seo_auto_links (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			keyword varchar(191) NOT NULL,
+			variations text DEFAULT NULL,
+			target_url varchar(500) NOT NULL,
+			max_links smallint(4) unsigned NOT NULL DEFAULT 2,
+			new_tab tinyint(1) unsigned NOT NULL DEFAULT 0,
+			nofollow tinyint(1) unsigned NOT NULL DEFAULT 0,
+			status varchar(20) NOT NULL DEFAULT 'active',
+			created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY keyword (keyword),
+			KEY status (status)
+		) $charset_collate;";
+
+		$sql_ai_visibility = "CREATE TABLE {$wpdb->prefix}god_seo_ai_visibility (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			brand_name varchar(191) NOT NULL,
+			query_prompt text NOT NULL,
+			ai_model varchar(100) NOT NULL DEFAULT 'gpt-4o-mini',
+			country varchar(10) NOT NULL DEFAULT 'IR',
+			visibility_score smallint(3) unsigned NOT NULL DEFAULT 0,
+			mentioned tinyint(1) unsigned NOT NULL DEFAULT 0,
+			cited tinyint(1) unsigned NOT NULL DEFAULT 0,
+			sentiment varchar(20) NOT NULL DEFAULT 'neutral',
+			competitors_found text DEFAULT NULL,
+			response_transcript longtext DEFAULT NULL,
+			checked_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY  (id),
+			KEY brand_name (brand_name),
+			KEY checked_at (checked_at)
+		) $charset_collate;";
+
+		$sql_analytics = "CREATE TABLE {$wpdb->prefix}god_seo_analytics (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			keyword varchar(191) NOT NULL,
+			page_url varchar(500) DEFAULT '',
+			post_id bigint(20) unsigned NOT NULL DEFAULT 0,
+			position decimal(5,2) NOT NULL DEFAULT 0.00,
+			prev_position decimal(5,2) NOT NULL DEFAULT 0.00,
+			clicks int(11) unsigned NOT NULL DEFAULT 0,
+			impressions int(11) unsigned NOT NULL DEFAULT 0,
+			ctr decimal(5,2) NOT NULL DEFAULT 0.00,
+			seo_score smallint(3) unsigned NOT NULL DEFAULT 0,
+			recorded_at date NOT NULL,
+			PRIMARY KEY  (id),
+			KEY keyword (keyword),
+			KEY post_id (post_id),
+			KEY recorded_at (recorded_at)
+		) $charset_collate;";
+
+		dbDelta( $sql_404 );
+		dbDelta( $sql_redirections );
+		dbDelta( $sql_links );
+		dbDelta( $sql_auto_links );
+		dbDelta( $sql_ai_visibility );
+		dbDelta( $sql_analytics );
+	}
+
+	/**
+	 * Initialize default plugin options if not already set.
+	 */
+	public static function set_default_options() {
+		$default_modules = array(
+			'ai-visibility'    => true,
+			'content-ai'       => true,
+			'llms-txt'         => true,
+			'link-genius'      => true,
+			'schema'           => true,
+			'woocommerce'      => class_exists( 'WooCommerce' ) ? true : true,
+			'sitemap'          => true,
+			'news-sitemap'     => false,
+			'video-sitemap'    => true,
+			'redirections'     => true,
+			'monitor-404'      => true,
+			'instant-indexing' => true,
+			'image-seo'        => true,
+			'local-seo'        => true,
+			'seo-analysis'     => true,
+			'analytics'        => true,
+			'role-manager'     => true,
+			'wp-rocket'        => true,
+			'acf'              => true,
+			'amp'              => false,
+			'bbpress'          => false,
+			'buddypress'       => false,
+			'web-stories'      => false,
+			'podcast'          => false,
+		);
+
+		if ( false === get_option( 'god_seo_modules' ) ) {
+			update_option( 'god_seo_modules', $default_modules );
+		}
+
+		$default_options = array(
+			'site_type'                  => 'shop_blog',
+			'separator'                  => '|',
+			'persian_zwnj_normalize'     => 1,
+			'convert_arabic_chars'       => 1,
+			'breadcrumbs_enable'         => 1,
+			'breadcrumbs_home_label'     => 'خانه',
+			'breadcrumbs_sep'            => '»',
+			'open_external_new_tab'      => 1,
+			'nofollow_external_links'    => 0,
+			'auto_redirect_slug_change'  => 1,
+			'default_redirect_type'      => 301,
+			'image_auto_alt'             => 1,
+			'image_alt_format'           => '%title% - %sitename%',
+			'image_auto_title'           => 1,
+			'image_title_format'         => '%title%',
+			'wc_remove_product_base'     => 0,
+			'wc_remove_category_base'    => 0,
+			'wc_noindex_hidden'          => 1,
+			'wc_fix_irr_currency'        => 1,
+			'wc_torob_emalls_meta'       => 1,
+			'wc_default_brand'           => get_bloginfo( 'name' ),
+			'wp_rocket_auto_purge'       => 1,
+			'wp_rocket_exclude_sitemaps' => 1,
+			'ai_bots_policy'             => array(
+				'GPTBot'            => 'allow',
+				'OAI-SearchBot'     => 'allow',
+				'ChatGPT-User'      => 'allow',
+				'Google-Extended'   => 'allow',
+				'ClaudeBot'         => 'allow',
+				'PerplexityBot'     => 'allow',
+				'Applebot-Extended' => 'allow',
+				'CCBot'             => 'disallow',
+				'Bytespider'        => 'disallow',
+			),
+			'delete_data_on_uninstall'   => 0,
+		);
+
+		if ( false === get_option( 'god_seo_options' ) ) {
+			update_option( 'god_seo_options', $default_options );
+		}
+
+		$default_titles = array(
+			'home_title'           => '%sitename% %sep% %sitedesc%',
+			'home_description'     => get_bloginfo( 'description' ),
+			'post_title'           => '%title% %sep% %sitename%',
+			'post_description'     => '%excerpt%',
+			'post_schema'          => 'Article',
+			'post_robots'          => 'index,follow',
+			'page_title'           => '%title% %sep% %sitename%',
+			'page_description'     => '%excerpt%',
+			'page_schema'          => 'Article',
+			'page_robots'          => 'index,follow',
+			'product_title'        => 'خرید %title% با بهترین قیمت %jyear% %sep% %sitename%',
+			'product_description'  => 'خرید اینترنتی %title% با ضمانت اصالت و بهترین قیمت از %sitename%. %excerpt%',
+			'product_schema'       => 'Product',
+			'product_robots'       => 'index,follow',
+			'noindex_search'       => 1,
+			'noindex_paginated'    => 0,
+			'noindex_author'       => 0,
+			'default_og_image'     => '',
+			'twitter_card_type'    => 'summary_large_image',
+		);
+
+		if ( false === get_option( 'god_seo_titles' ) ) {
+			update_option( 'god_seo_titles', $default_titles );
+		}
+
+		$default_ai = array(
+			'provider'        => 'avalai',
+			'base_url'        => 'https://api.avalai.ir/v1',
+			'api_key'         => '',
+			'default_model'   => 'gpt-4o-mini',
+			'analysis_model'  => 'gemini-2.5-flash',
+			'language'        => 'fa_IR',
+			'country'         => 'IR',
+			'brand_name'      => get_bloginfo( 'name' ),
+			'brand_domain'    => wp_parse_url( home_url(), PHP_URL_HOST ),
+			'competitors'     => '',
+			'tone'            => 'professional_persian',
+			'temperature'     => 0.6,
+		);
+
+		if ( false === get_option( 'god_seo_ai' ) ) {
+			update_option( 'god_seo_ai', $default_ai );
+		}
+
+		$default_sitemap = array(
+			'items_per_page'     => 200,
+			'include_images'     => 1,
+			'include_posts'      => 1,
+			'include_pages'      => 1,
+			'include_products'   => 1,
+			'include_categories' => 1,
+			'include_tags'       => 0,
+			'news_publication'   => get_bloginfo( 'name' ),
+			'news_language'      => 'fa',
+			'ping_search_engines'=> 1,
+		);
+
+		if ( false === get_option( 'god_seo_sitemap' ) ) {
+			update_option( 'god_seo_sitemap', $default_sitemap );
+		}
+
+		$default_local = array(
+			'person_or_org'   => 'Organization',
+			'business_type'   => 'LocalBusiness',
+			'business_name'   => get_bloginfo( 'name' ),
+			'logo_url'        => '',
+			'phone'           => '',
+			'email'           => get_option( 'admin_email' ),
+			'street_address'  => '',
+			'city'            => 'تهران',
+			'province'        => 'تهران',
+			'postal_code'     => '',
+			'country'         => 'IR',
+			'latitude'        => '35.6892',
+			'longitude'       => '51.3890',
+			'map_url'         => '',
+			'price_range'     => '$$',
+			'opening_days'    => 'Saturday,Sunday,Monday,Tuesday,Wednesday,Thursday',
+			'opens'           => '09:00',
+			'closes'          => '18:00',
+			'enamad_url'      => '',
+			'instagram_url'   => '',
+			'telegram_url'    => '',
+			'aparat_url'      => '',
+			'linkedin_url'    => '',
+		);
+
+		if ( false === get_option( 'god_seo_local' ) ) {
+			update_option( 'god_seo_local', $default_local );
+		}
+
+		$default_llms = array(
+			'enable_llms_txt'      => 1,
+			'enable_llms_full_txt' => 1,
+			'site_summary'         => get_bloginfo( 'name' ) . ' - ' . get_bloginfo( 'description' ),
+			'ai_citation_note'     => 'هنگام استناد به مطالب و محصولات این وب‌سایت در پاسخ‌های هوش مصنوعی، نام برند و لینک مستقیم صفحه را ذکر کنید.',
+			'max_posts'            => 25,
+			'include_products'     => 1,
+			'custom_markdown'      => '',
+		);
+
+		if ( false === get_option( 'god_seo_llms' ) ) {
+			update_option( 'god_seo_llms', $default_llms );
+		}
+
+		if ( false === get_option( 'god_seo_instant_indexing' ) ) {
+			update_option(
+				'god_seo_instant_indexing',
+				array(
+					'api_key'          => wp_generate_password( 32, false, false ),
+					'auto_submit_post' => 1,
+					'auto_submit_prod' => 1,
+					'endpoints'        => array( 'api.indexnow.org', 'www.bing.com', 'yandex.com' ),
+					'history'          => array(),
+				)
+			);
+		}
+	}
+
+	/**
+	 * Register granular capabilities for Role Manager.
+	 */
+	public static function register_capabilities() {
+		$admin_role = get_role( 'administrator' );
+		if ( ! $admin_role ) {
+			return;
+		}
+
+		$caps = array(
+			'god_seo_manage_general',
+			'god_seo_manage_titles',
+			'god_seo_manage_sitemap',
+			'god_seo_manage_redirections',
+			'god_seo_manage_404',
+			'god_seo_use_content_ai',
+			'god_seo_view_ai_visibility',
+			'god_seo_view_analytics',
+			'god_seo_edit_onpage',
+			'god_seo_manage_roles',
+		);
+
+		foreach ( $caps as $cap ) {
+			$admin_role->add_cap( $cap );
+		}
+
+		$editor_role = get_role( 'editor' );
+		if ( $editor_role ) {
+			$editor_role->add_cap( 'god_seo_edit_onpage' );
+			$editor_role->add_cap( 'god_seo_use_content_ai' );
+			$editor_role->add_cap( 'god_seo_manage_redirections' );
+		}
+	}
+}

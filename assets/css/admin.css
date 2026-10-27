@@ -1,0 +1,1044 @@
+/**
+ * GOD SEO — Admin & Editor Metabox Stylesheet (RTL-First, Modern Web Guidance Compliant)
+ */
+
+.god-seo-admin-wrap,
+.god-seo-metabox-wrap {
+	font-family: Tahoma, "Vazirmatn", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	direction: rtl;
+	text-align: right;
+	color: #1e293b;
+	box-sizing: border-box;
+}
+
+.god-seo-admin-wrap *,
+.god-seo-metabox-wrap * {
+	box-sizing: border-box;
+}
+
+/* =========================================================
+   1. Admin Hero & Navigation
+   ========================================================= */
+.god-seo-admin-wrap {
+	max-width: 1380px;
+	margin: 18px auto 40px;
+	padding: 0 12px;
+}
+
+.god-seo-hero {
+	background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 60%, #312e81 100%);
+	color: #f8fafc;
+	border-radius: 18px;
+	padding: 24px 28px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 20px;
+	box-shadow: 0 12px 30px -10px rgba(30, 27, 75, 0.35);
+}
+
+.god-seo-hero-brand {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+}
+
+.god-seo-logo-badge {
+	background: linear-gradient(135deg, #6366f1, #10b981);
+	color: #fff;
+	font-weight: 900;
+	font-size: 16px;
+	padding: 14px 16px;
+	border-radius: 14px;
+	letter-spacing: 1px;
+	box-shadow: 0 4px 14px rgba(99, 102, 241, 0.45);
+}
+
+.god-seo-hero h1 {
+	color: #ffffff;
+	font-size: 20px;
+	margin: 0 0 6px 0;
+	font-weight: 800;
+}
+
+.god-seo-hero p {
+	color: #cbd5e1;
+	font-size: 13px;
+	margin: 0;
+}
+
+.god-seo-ver {
+	background: rgba(16, 185, 129, 0.2);
+	color: #34d399;
+	font-size: 11px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	margin-right: 6px;
+}
+
+.god-seo-hero-stats {
+	display: flex;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.god-seo-stat-pill {
+	background: rgba(255, 255, 255, 0.08);
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	border-radius: 12px;
+	padding: 10px 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font-size: 11px;
+	color: #cbd5e1;
+}
+
+.god-seo-stat-pill strong {
+	font-size: 16px;
+}
+
+.god-seo-main-nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 18px 0;
+	background: #ffffff;
+	padding: 10px;
+	border-radius: 14px;
+	border: 1px solid #e2e8f0;
+	box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+}
+
+.god-seo-nav-btn {
+	background: transparent;
+	border: 1px solid transparent;
+	border-radius: 10px;
+	padding: 9px 14px;
+	font-size: 13px;
+	font-weight: 700;
+	color: #475569;
+	cursor: pointer;
+	transition: all 0.18s ease;
+}
+
+.god-seo-nav-btn:hover {
+	background: #f1f5f9;
+	color: #0f172a;
+}
+
+.god-seo-nav-btn.active {
+	background: #4f46e5;
+	color: #ffffff;
+	box-shadow: 0 4px 12px rgba(79, 70, 229, 0.28);
+}
+
+.god-seo-pill-new {
+	background: #ef4444;
+	color: #fff;
+	font-size: 10px;
+	padding: 1px 6px;
+	border-radius: 99px;
+	margin-right: 4px;
+}
+
+.god-seo-view {
+	display: none;
+}
+
+.god-seo-view.active {
+	display: block;
+}
+
+/* =========================================================
+   2. Module Cards Grid (Rank Math Style)
+   ========================================================= */
+.god-seo-toolbar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+	margin-bottom: 16px;
+}
+
+.god-seo-toolbar h2 {
+	margin: 0 0 4px 0;
+	font-size: 18px;
+}
+
+.god-seo-quick-links {
+	display: flex;
+	gap: 8px;
+}
+
+.god-seo-modules-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+	gap: 16px;
+}
+
+.god-seo-module-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 14px;
+	padding: 18px;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.god-seo-module-card.is-active {
+	border-color: #818cf8;
+	box-shadow: 0 6px 18px -6px rgba(99, 102, 241, 0.15);
+}
+
+.god-seo-module-card:hover {
+	transform: translateY(-2px);
+}
+
+.god-seo-module-card-top {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+}
+
+.god-seo-module-icon {
+	width: 42px;
+	height: 42px;
+	border-radius: 10px;
+	background: #eef2ff;
+	color: #4f46e5;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.god-seo-module-title-wrap {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	width: 100%;
+	gap: 6px;
+}
+
+.god-seo-module-title-wrap h3 {
+	margin: 0;
+	font-size: 14px;
+	font-weight: 700;
+	color: #0f172a;
+	line-height: 1.5;
+}
+
+.god-seo-badge {
+	font-size: 10px;
+	font-weight: 800;
+	padding: 2px 8px;
+	border-radius: 99px;
+	white-space: nowrap;
+}
+
+.god-seo-badge-new { background: #fee2e2; color: #dc2626; }
+.god-seo-badge-ai { background: #f3e8ff; color: #7e22ce; }
+.god-seo-badge-geo { background: #d1fae5; color: #047857; }
+.god-seo-badge-pro { background: #dbeafe; color: #1d4ed8; }
+.god-seo-badge-iran { background: #fef3c7; color: #b45309; }
+.god-seo-badge-core { background: #f1f5f9; color: #475569; }
+
+.god-seo-module-desc {
+	font-size: 12.5px;
+	color: #64748b;
+	line-height: 1.75;
+	margin: 12px 0 16px;
+}
+
+.god-seo-module-footer {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding-top: 12px;
+	border-top: 1px solid #f1f5f9;
+}
+
+/* =========================================================
+   3. Cards, Grids, Buttons & Switches
+   ========================================================= */
+.god-seo-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 14px;
+	padding: 22px;
+	box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+}
+
+.god-seo-card h2,
+.god-seo-card h3 {
+	margin-top: 0;
+}
+
+.god-seo-subcard {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	padding: 16px;
+}
+
+.god-seo-grid-2 {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+	gap: 20px;
+}
+
+.god-seo-kpi-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: 14px;
+	margin-top: 16px;
+}
+
+.god-seo-kpi-box {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	padding: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.god-seo-kpi-label {
+	font-size: 12px;
+	color: #64748b;
+}
+
+.god-seo-kpi-val {
+	font-size: 26px;
+	font-weight: 800;
+}
+
+.god-seo-btn-primary {
+	background: #2271b1;
+	color: #ffffff;
+	border: none;
+	border-radius: 8px;
+	padding: 9px 16px;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.god-seo-btn-primary:hover {
+	background: #135e96;
+}
+
+.god-seo-btn-ai {
+	background: linear-gradient(135deg, #6366f1, #8b5cf6);
+	color: #ffffff;
+	border: none;
+	border-radius: 8px;
+	padding: 9px 16px;
+	font-size: 13px;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.god-seo-btn-ai:hover {
+	opacity: 0.93;
+}
+
+.god-seo-btn-sm {
+	background: #f1f5f9;
+	color: #334155;
+	border: 1px solid #cbd5e1;
+	border-radius: 7px;
+	padding: 6px 12px;
+	font-size: 12px;
+	font-weight: 600;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.god-seo-btn-sm:hover {
+	background: #e2e8f0;
+	color: #0f172a;
+}
+
+.god-seo-input-full {
+	width: 100%;
+	padding: 8px 12px;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	font-size: 13px;
+	background: #fff;
+}
+
+.god-seo-input-sm {
+	padding: 6px 10px;
+	border: 1px solid #cbd5e1;
+	border-radius: 7px;
+	font-size: 13px;
+	background: #fff;
+}
+
+.god-seo-switch-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	font-size: 13px;
+}
+
+.god-seo-switch-label input {
+	display: none;
+}
+
+.god-seo-switch-slider {
+	width: 38px;
+	height: 20px;
+	background: #cbd5e1;
+	border-radius: 999px;
+	position: relative;
+	transition: background 0.2s;
+	display: inline-block;
+}
+
+.god-seo-switch-slider::after {
+	content: "";
+	width: 16px;
+	height: 16px;
+	background: #fff;
+	border-radius: 50%;
+	position: absolute;
+	top: 2px;
+	right: 2px;
+	transition: transform 0.2s;
+}
+
+.god-seo-switch-label input:checked + .god-seo-switch-slider {
+	background: #10b981;
+}
+
+.god-seo-switch-label input:checked + .god-seo-switch-slider::after {
+	transform: translateX(-18px);
+}
+
+/* =========================================================
+   4. Post & WooCommerce Product Editor Metabox (Screenshots 1, 2, 3)
+   ========================================================= */
+.god-seo-mb-tabs {
+	display: flex;
+	border-bottom: 1px solid #e2e8f0;
+	background: #f8fafc;
+	gap: 4px;
+	padding: 0 12px;
+}
+
+.god-seo-mb-tab {
+	background: transparent;
+	border: none;
+	border-bottom: 3px solid transparent;
+	padding: 12px 16px;
+	font-size: 13px;
+	font-weight: 700;
+	color: #475569;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.god-seo-mb-tab.active {
+	color: #2271b1;
+	border-bottom-color: #2271b1;
+	background: #ffffff;
+}
+
+.god-seo-mb-tab-ai.active {
+	color: #6366f1;
+	border-bottom-color: #6366f1;
+}
+
+.god-seo-mb-panel {
+	display: none;
+	padding: 18px;
+	background: #ffffff;
+}
+
+.god-seo-mb-panel.active {
+	display: block;
+}
+
+/* SERP Preview (Screenshot 1) */
+.god-seo-serp-section {
+	border-bottom: 1px solid #e2e8f0;
+	padding-bottom: 16px;
+	margin-bottom: 16px;
+}
+
+.god-seo-section-label {
+	font-size: 13px;
+	font-weight: 700;
+	color: #1e293b;
+}
+
+.god-seo-serp-card {
+	background: #ffffff;
+	padding: 12px 0;
+	max-width: 640px;
+}
+
+.god-seo-serp-url {
+	font-size: 12px;
+	color: #475569;
+	direction: ltr;
+	text-align: right;
+	margin-bottom: 4px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.god-seo-serp-title {
+	font-size: 18px;
+	font-weight: 700;
+	color: #1a0dab;
+	line-height: 1.4;
+	margin-bottom: 4px;
+}
+
+.god-seo-serp-desc {
+	font-size: 13px;
+	color: #4d5156;
+	line-height: 1.6;
+}
+
+.god-seo-serp-actions {
+	display: flex;
+	gap: 8px;
+	margin-top: 8px;
+}
+
+/* Focus Keyword Bar & Score Pill (Screenshot 1) */
+.god-seo-kw-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 8px;
+}
+
+.god-seo-trend-btn {
+	background: #ffffff;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	padding: 4px 8px;
+	cursor: pointer;
+}
+
+.god-seo-kw-bar {
+	display: flex;
+	align-items: stretch;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	overflow: hidden;
+	background: #ffffff;
+}
+
+.god-seo-score-pill {
+	background: #dcfce7;
+	color: #15803d;
+	font-weight: 800;
+	font-size: 13px;
+	padding: 10px 16px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	white-space: nowrap;
+	border-left: 1px solid #cbd5e1;
+	direction: ltr;
+}
+
+.god-seo-kw-chips-wrap {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 10px;
+	flex: 1;
+}
+
+.god-seo-kw-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.god-seo-kw-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	border-radius: 999px;
+	font-size: 12.5px;
+	font-weight: 700;
+	background: #e2e8f0;
+	color: #1e293b;
+}
+
+.god-seo-kw-chip.is-primary {
+	background: #68c96c;
+	color: #ffffff;
+}
+
+.god-seo-kw-chip-remove {
+	cursor: pointer;
+	font-weight: 900;
+	opacity: 0.85;
+}
+
+.god-seo-kw-inline-input {
+	border: none !important;
+	box-shadow: none !important;
+	outline: none !important;
+	flex: 1;
+	min-width: 180px;
+	font-size: 13px;
+}
+
+.god-seo-pillar-notice {
+	background: #fffbeb;
+	border: 1px solid #fde68a;
+	border-radius: 6px;
+	padding: 9px 14px;
+	margin-top: 10px;
+	font-size: 12.5px;
+	color: #78350f;
+}
+
+.god-seo-pillar-checkbox {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 10px;
+	font-size: 13px;
+	color: #334155;
+}
+
+.god-seo-help-tip {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+	border-radius: 50%;
+	background: #94a3b8;
+	color: #fff;
+	font-size: 10px;
+	font-weight: 700;
+	cursor: help;
+}
+
+/* 6 Collapsible Accordions (Screenshot 1) */
+.god-seo-accordions {
+	margin-top: 16px;
+	border-top: 1px solid #e2e8f0;
+}
+
+.god-seo-acc-item {
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.god-seo-acc-header {
+	width: 100%;
+	background: #ffffff;
+	border: none;
+	padding: 13px 8px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	cursor: pointer;
+	font-size: 13.5px;
+	font-weight: 700;
+	color: #1e293b;
+}
+
+.god-seo-acc-header:hover {
+	background: #f8fafc;
+}
+
+.god-seo-acc-title {
+	flex: 1;
+	text-align: right;
+	margin: 0 10px;
+}
+
+.god-seo-acc-badge {
+	font-size: 11.5px;
+	font-weight: 700;
+	padding: 3px 10px;
+	border-radius: 999px;
+}
+
+.god-seo-acc-badge-ok {
+	background: #dcfce7;
+	color: #15803d;
+}
+
+.god-seo-acc-badge-err {
+	background: #fee2e2;
+	color: #dc2626;
+}
+
+.god-seo-acc-body {
+	display: none;
+	padding: 6px 12px 16px;
+}
+
+.god-seo-acc-item.open .god-seo-acc-body {
+	display: block;
+}
+
+.god-seo-checklist {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.god-seo-checklist li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 7px 0;
+	font-size: 13px;
+	color: #334155;
+	border-bottom: 1px dashed #f1f5f9;
+}
+
+.god-seo-check-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	font-size: 11px;
+	font-weight: 900;
+	margin-left: 8px;
+	flex-shrink: 0;
+}
+
+.god-seo-check-pass {
+	background: #22c55e;
+	color: #fff;
+}
+
+.god-seo-check-fail {
+	background: #ef4444;
+	color: #fff;
+}
+
+/* Advanced Tab Rows (Screenshot 2) */
+.god-seo-adv-row {
+	display: grid;
+	grid-template-columns: 200px 1fr;
+	gap: 18px;
+	padding: 16px 0;
+	border-bottom: 1px solid #e2e8f0;
+	align-items: start;
+}
+
+.god-seo-adv-label {
+	font-weight: 700;
+	font-size: 13px;
+	color: #1e293b;
+}
+
+.god-seo-robots-grid {
+	display: grid;
+	grid-template-columns: 200px 200px;
+	gap: 10px 24px;
+}
+
+.god-seo-adv-robots-stack {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	max-width: 420px;
+}
+
+.god-seo-adv-robot-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 12px;
+}
+
+/* Schema Catalog Grid (Screenshot 3) */
+.god-seo-schema-top {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding-bottom: 14px;
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.god-seo-active-schema-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 12px 16px;
+	background: #f8fafc;
+	border: 1px solid #cbd5e1;
+	border-radius: 10px;
+	margin-top: 12px;
+}
+
+.god-seo-schema-modal-toolbar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 16px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.god-seo-schema-modal-tabs {
+	display: flex;
+	gap: 16px;
+	font-weight: 700;
+	font-size: 13px;
+}
+
+.god-seo-schema-modal-tabs .active {
+	color: #2271b1;
+	border-bottom: 2px solid #2271b1;
+	padding-bottom: 6px;
+}
+
+.god-seo-schema-catalog-grid {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
+}
+
+.god-seo-schema-card {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 12px 16px;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	background: #ffffff;
+	transition: border-color 0.15s;
+}
+
+.god-seo-schema-card:hover {
+	border-color: #2271b1;
+}
+
+.god-seo-schema-card-name {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-weight: 700;
+	font-size: 14px;
+	color: #334155;
+}
+
+.god-seo-schema-use-btn {
+	background: transparent;
+	border: none;
+	border-left: 1px solid #e2e8f0;
+	padding-left: 12px;
+	color: #475569;
+	font-size: 12.5px;
+	font-weight: 700;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.god-seo-schema-use-btn:hover {
+	color: #2271b1;
+}
+
+/* =========================================================
+   5. Modern Web Guidance: Native <dialog>, Responsive Table & :user-invalid
+   ========================================================= */
+.god-seo-dialog {
+	border: 1px solid #cbd5e1;
+	border-radius: 14px;
+	padding: 0;
+	width: min(680px, 94vw);
+	box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35);
+	direction: rtl;
+	text-align: right;
+}
+
+.god-seo-dialog-lg {
+	width: min(860px, 95vw);
+}
+
+/* MANDATORY per modern-web-guidance `dialog`: contain overscroll on modal and backdrop */
+dialog:modal {
+	overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+	overflow: hidden;
+	overscroll-behavior: contain;
+	background: rgba(15, 23, 42, 0.55);
+	backdrop-filter: blur(2px);
+}
+
+.god-seo-dialog-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 16px 20px;
+	border-bottom: 1px solid #e2e8f0;
+	background: #f8fafc;
+}
+
+.god-seo-dialog-header h2 {
+	margin: 0;
+	font-size: 16px;
+}
+
+.god-seo-dialog-close {
+	background: transparent;
+	border: none;
+	font-size: 18px;
+	cursor: pointer;
+	color: #64748b;
+}
+
+.god-seo-dialog-body {
+	padding: 20px;
+	max-height: 78vh;
+	overflow-y: auto;
+}
+
+/* Responsive Tables per modern-web-guidance `responsive-table` */
+.god-seo-table-wrapper {
+	overflow: auto;
+	max-inline-size: 100%;
+	max-block-size: min(500px, 80vh);
+	container-type: inline-size;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+}
+
+.god-seo-table {
+	width: 100%;
+	border-collapse: separate;
+	border-spacing: 0;
+	font-size: 13px;
+}
+
+.god-seo-table thead {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
+	background: #f1f5f9;
+}
+
+.god-seo-table th,
+.god-seo-table td {
+	padding: 10px 12px;
+	border-bottom: 1px solid #e2e8f0;
+	text-align: right;
+}
+
+.god-seo-table tbody th {
+	position: sticky;
+	inset-inline-start: 0;
+	background: #ffffff;
+	font-weight: 700;
+}
+
+@container (width < 600px) {
+	.god-seo-table,
+	.god-seo-table thead,
+	.god-seo-table tbody,
+	.god-seo-table tr,
+	.god-seo-table th,
+	.god-seo-table td {
+		display: block;
+	}
+
+	.god-seo-table thead {
+		display: none;
+	}
+
+	.god-seo-table tr {
+		margin-block-end: 1rem;
+		border: 1px solid #cbd5e1;
+	}
+
+	.god-seo-table tbody th {
+		position: sticky;
+		inset-block-start: 0;
+		z-index: 2;
+		background: #f1f5f9;
+	}
+
+	.god-seo-table td:nth-child(2)::before {
+		content: var(--label-2, "") ": ";
+		font-weight: 700;
+	}
+
+	.god-seo-table td:nth-child(3)::before {
+		content: var(--label-3, "") ": ";
+		font-weight: 700;
+	}
+}
+
+/* Validation after interaction per modern-web-guidance `validate-input-after-interaction` */
+.god-seo-hint {
+	display: block;
+	color: #5f6368;
+	font-size: 12px;
+	margin-bottom: 4px;
+}
+
+.god-seo-error-msg {
+	display: none;
+	color: #d93025;
+	font-size: 12px;
+	margin-top: 4px;
+}
+
+.god-seo-field input:user-invalid {
+	border-color: #d93025;
+	background-color: #fce8e6;
+}
+
+.god-seo-field input:user-invalid + .god-seo-error-msg {
+	display: block;
+}
+
+.god-seo-field input:user-valid {
+	border-color: #188038;
+}
+
+/* Helpers */
+.god-seo-muted { color: #64748b; font-size: 12.5px; }
+.god-seo-mini-tag { background: #e0e7ff; color: #4338ca; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+.god-seo-var-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.god-seo-var-chip { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 8px; font-size: 11.5px; cursor: pointer; }
+.god-seo-bot-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
+.god-seo-bot-chatbox { height: 240px; overflow-y: auto; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.god-seo-bot-msg { padding: 9px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.7; max-width: 90%; }
+.god-seo-bot-msg.assistant { background: #eef2ff; color: #1e1b4b; align-self: flex-start; }
+.god-seo-bot-msg.user { background: #4f46e5; color: #fff; align-self: flex-end; }
+.god-seo-code-preview { background: #0f172a; color: #e2e8f0; padding: 14px; border-radius: 10px; max-height: 360px; overflow: auto; font-size: 12px; line-height: 1.6; direction: rtl; white-space: pre-wrap; }
+.god-seo-checkbox-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 13px; cursor: pointer; }
+.god-seo-audit-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 8px; background: #fff; }
+.god-seo-link-sug-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #f1f5f9; }
+.god-seo-toast { position: fixed; bottom: 24px; left: 24px; background: #0f172a; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 13px; font-weight: 700; display: none; z-index: 99999; box-shadow: 0 10px 25px rgba(0,0,0,0.25); }
+.god-seo-wiz-step { padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 14px; background: #f8fafc; }

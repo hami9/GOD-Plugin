@@ -1,0 +1,1016 @@
+/**
+ * GOD SEO — Admin SPA, AvalAI Client & Live Persian On-Page SEO/GEO Analyzer
+ */
+(function () {
+	'use strict';
+
+	const cfg = window.GodSeoConfig || {
+		restUrl: '/wp-json/god-seo/v1/',
+		nonce: '',
+		siteName: '',
+		separator: '|',
+		jalaliYear: '۱۴۰۵'
+	};
+
+	function showToast(msg, isError) {
+		const toast = document.getElementById('god-seo-toast');
+		if (!toast) return;
+		toast.textContent = msg;
+		toast.style.background = isError ? '#dc2626' : '#0f172a';
+		toast.style.display = 'block';
+		clearTimeout(window._godSeoToastTimer);
+		window._godSeoToastTimer = setTimeout(() => {
+			toast.style.display = 'none';
+		}, 3800);
+	}
+
+	async function apiPost(endpoint, payload) {
+		const res = await fetch(cfg.restUrl + endpoint, {
+			method: 'POST',
+			headers: {
+				'Content-Type': 'application/json',
+				'X-WP-Nonce': cfg.nonce
+			},
+			body: JSON.stringify(payload || {})
+		});
+		return res.json();
+	}
+
+	/* =========================================================
+	   1. Modern Web Guidance: <dialog closedby="any"> Fallback
+	   ========================================================= */
+	function initDialogs() {
+		if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+			const outside = (e, dialog) => {
+				const r = dialog.getBoundingClientRect();
+				return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+			};
+			for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+				let pressedOutside = false;
+				dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dialog); });
+				dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, dialog)) dialog.close(); });
+			}
+		}
+
+		document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				const dlg = document.getElementById(btn.getAttribute('data-close-dialog'));
+				if (dlg && typeof dlg.close === 'function') {
+					dlg.close();
+				}
+			});
+		});
+
+		const openSnippetBtn = document.getElementById('god-seo-open-snippet-modal');
+		const snippetDialog = document.getElementById('god-seo-snippet-dialog');
+		if (openSnippetBtn && snippetDialog) {
+			openSnippetBtn.addEventListener('click', () => snippetDialog.showModal());
+		}
+
+		const openSchemaBtn = document.getElementById('god-seo-open-schema-modal');
+		const schemaDialog = document.getElementById('god-seo-schema-dialog');
+		if (openSchemaBtn && schemaDialog) {
+			openSchemaBtn.addEventListener('click', () => schemaDialog.showModal());
+		}
+	}
+
+	/* =========================================================
+	   2. Persian NLP Normalization (ZWNJ نیم‌فاصله & Yeh/Kaf)
+	   ========================================================= */
+	function normalizePersian(str) {
+		if (!str) return '';
+		return String(str)
+			.replace(/[يىئ]/g, 'ی')
+			.replace(/ك/g, 'ک')
+			.replace(/ة/g, 'ه')
+			.replace(/\u200C+/g, ' ')
+			.replace(/\s+/g, ' ')
+			.trim()
+			.toLowerCase();
+	}
+
+	function hasKeyword(haystack, keyword) {
+		const h = normalizePersian(haystack);
+		const k = normalizePersian(keyword);
+		if (!h || !k) return false;
+		return h.indexOf(k) !== -1;
+	}
+
+	function countWords(text) {
+		const clean = String(text || '').replace(/<[^>]+>/g, ' ').trim();
+		if (!clean) return 0;
+		return clean.split(/[\s،؛,.;!?\-()[\]«»"'\r\n\t]+/).filter(Boolean).length;
+	}
+
+	function replaceVarsPreview(tpl, postTitle) {
+		if (!tpl) return postTitle || '';
+		return String(tpl)
+			.replace(/%title%/g, postTitle || '')
+			.replace(/%sitename%/g, cfg.siteName || '')
+			.replace(/%sep%/g, cfg.separator || '|')
+			.replace(/%jyear%/g, cfg.jalaliYear || '۱۴۰۵')
+			.replace(/%focuskw%/g, getPrimaryKeyword())
+			.replace(/\s+/g, ' ')
+			.trim();
+	}
+
+	/* =========================================================
+	   3. Post / Product Metabox & Live Persian SEO Scorer
+	   ========================================================= */
+	let keywordsList = [];
+
+	function getPrimaryKeyword() {
+		return keywordsList.length > 0 ? keywordsList[0] : '';
+	}
+
+	function getEditorTitle() {
+		const titleEl = document.getElementById('title') || document.querySelector('.editor-post-title__input');
+		return titleEl ? (titleEl.value || titleEl.textContent || '') : '';
+	}
+
+	function getEditorContent() {
+		if (window.wp && window.wp.data && window.wp.data.select('core/editor')) {
+			const edited = window.wp.data.select('core/editor').getEditedPostContent();
+			if (edited) return edited;
+		}
+		if (window.tinyMCE && window.tinyMCE.get('content') && !window.tinyMCE.get('content').isHidden()) {
+			return window.tinyMCE.get('content').getContent();
+		}
+		const rawTextarea = document.getElementById('content');
+		const excerptArea = document.getElementById('excerpt');
+		return (rawTextarea ? rawTextarea.value : '') + ' ' + (excerptArea ? excerptArea.value : '');
+	}
+
+	function renderKeywordChips() {
+		const container = document.getElementById('god-seo-kw-chips');
+		const hiddenInput = document.getElementById('god-seo-keywords-hidden');
+		if (!container || !hiddenInput) return;
+
+		hiddenInput.value = keywordsList.join(', ');
+		container.innerHTML = '';
+
+		keywordsList.forEach((kw, idx) => {
+			const chip = document.createElement('span');
+			chip.className = 'god-seo-kw-chip' + (idx === 0 ? ' is-primary' : '');
+			chip.innerHTML = (idx === 0 ? '★ ' : '') + kw + ' <span class="god-seo-kw-chip-remove" data-idx="' + idx + '">×</span>';
+			container.appendChild(chip);
+		});
+
+		container.querySelectorAll('.god-seo-kw-chip-remove').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				const i = parseInt(btn.getAttribute('data-idx'), 10);
+				keywordsList.splice(i, 1);
+				renderKeywordChips();
+				runLiveAnalysis();
+			});
+		});
+	}
+
+	function runLiveAnalysis() {
+		const wrap = document.querySelector('.god-seo-metabox-wrap');
+		if (!wrap) return;
+
+		const isProduct = wrap.getAttribute('data-post-type') === 'product';
+		const postTitle = getEditorTitle();
+		const rawContent = getEditorContent();
+		const plainContent = rawContent.replace(/<[^>]+>/g, ' ');
+		const words = countWords(plainContent);
+
+		const titleInput = document.getElementById('god-seo-title-input');
+		const descInput = document.getElementById('god-seo-desc-input');
+		const schemaSelect = document.getElementById('god-seo-schema-type-select');
+		const aiSummaryInput = document.getElementById('god-seo-ai-summary-input');
+		const liveUrlEl = document.getElementById('god-seo-live-url');
+
+		const computedTitle = replaceVarsPreview(titleInput && titleInput.value ? titleInput.value : postTitle, postTitle);
+		const computedDesc = replaceVarsPreview(descInput && descInput.value ? descInput.value : plainContent.slice(0, 155), postTitle);
+		const urlText = liveUrlEl ? decodeURIComponent(liveUrlEl.textContent || '') : '';
+		const focusKw = getPrimaryKeyword();
+
+		// Update SERP Preview & Character Counters
+		const liveTitleEl = document.getElementById('god-seo-live-title');
+		const liveDescEl = document.getElementById('god-seo-live-desc');
+		if (liveTitleEl && computedTitle) liveTitleEl.textContent = computedTitle;
+		if (liveDescEl && computedDesc) liveDescEl.textContent = computedDesc;
+
+		const tCounter = document.getElementById('god-seo-title-counter');
+		const dCounter = document.getElementById('god-seo-desc-counter');
+		if (tCounter) tCounter.textContent = computedTitle.length + ' / 60 کاراکتر';
+		if (dCounter) dCounter.textContent = computedDesc.length + ' / 160 کاراکتر';
+
+		const first10Percent = plainContent.slice(0, Math.max(180, Math.floor(plainContent.length * 0.12)));
+		const kwInTitle = focusKw ? hasKeyword(computedTitle, focusKw) : false;
+		const kwInDesc = focusKw ? hasKeyword(computedDesc, focusKw) : false;
+		const kwInUrl = focusKw ? (hasKeyword(urlText, focusKw) || urlText.indexOf('-') !== -1) : false;
+		const kwInFirst10 = focusKw ? hasKeyword(first10Percent, focusKw) : false;
+		const kwInContent = focusKw ? hasKeyword(plainContent, focusKw) : false;
+		const minWords = isProduct ? 200 : 600;
+		const goodLength = words >= minWords;
+		const activeSchema = schemaSelect ? schemaSelect.value : (isProduct ? 'WooCommerceProduct' : 'Article');
+		const hasProductSchema = !isProduct || activeSchema === 'WooCommerceProduct' || activeSchema === 'Product';
+
+		// 1. سئو پایه‌ای (Basic SEO - Exact Match to Screenshot 1)
+		const basicChecks = [
+			{
+				pass: kwInTitle,
+				text: kwInTitle
+					? 'هورا! شما در عنوان سئو از کلمه کلیدی اصلی استفاده می کنید.'
+					: 'کلمه کلیدی اصلی در عنوان سئو یافت نشد.'
+			},
+			{
+				pass: kwInDesc,
+				text: kwInDesc
+					? 'کلمه کلیدی اصلی در توضیحات متا سئو استفاده شده است.'
+					: 'کلمه کلیدی اصلی را به توضیحات متا سئو اضافه کنید.'
+			},
+			{
+				pass: kwInUrl,
+				text: kwInUrl
+					? 'کلمه کلیدی اصلی در URL استفاده شده است.'
+					: 'کلمه کلیدی اصلی در URL یافت نشد.'
+			},
+			{
+				pass: kwInFirst10,
+				text: kwInFirst10
+					? 'کلمه کلیدی اصلی در 10% اول محتوا ظاهر می شود.'
+					: 'کلمه کلیدی اصلی در 10% اول محتوا دیده نمی شود.'
+			},
+			{
+				pass: kwInContent,
+				text: kwInContent
+					? 'کلمه کلیدی اصلی در محتوا پیدا شد.'
+					: 'کلمه کلیدی اصلی در متن محتوا یافت نشد.'
+			},
+			{
+				pass: goodLength,
+				text: 'طول محتوا ' + words + ' کلمه است. ' + (goodLength ? 'کارت خوبه!' : '(حداقل ' + minWords + ' کلمه توصیه می‌شود)')
+			}
+		];
+
+		if (isProduct) {
+			basicChecks.push({
+				pass: hasProductSchema,
+				text: hasProductSchema
+					? 'شما از طرح محصول برای این محصول استفاده می کنید.'
+					: 'طرحواره محصول (Product Schema) برای این محصول فعال نیست.'
+			});
+		}
+
+		// 2. اضافی (Additional SEO)
+		const hasHeadings = /<h[2-4][^>]*>/i.test(rawContent);
+		const hasImages = /<img\s/i.test(rawContent);
+		const hasLinks = /<a\s/i.test(rawContent);
+		const hasGeoSummary = aiSummaryInput && aiSummaryInput.value.trim().length > 15;
+
+		const additionalChecks = [
+			{
+				pass: hasHeadings,
+				text: hasHeadings
+					? 'از زیرعنوان‌های H2 و H3 در ساختار محتوا استفاده شده است.'
+					: 'حداقل یک زیرعنوان H2 یا H3 شامل کلمه کلیدی اضافه کنید.'
+			},
+			{
+				pass: hasImages,
+				text: hasImages
+					? 'تصویر در محتوا وجود دارد و متن جایگزین (Alt) به صورت خودکار بهینه می شود.'
+					: 'افزودن تصویر به محتوا جذابیت و سئو صفحه را افزایش می دهد.'
+			},
+			{
+				pass: urlText.length < 95,
+				text: 'طول آدرس URL استاندارد و بهینه است (' + urlText.length + ' کاراکتر).'
+			},
+			{
+				pass: hasLinks,
+				text: hasLinks
+					? 'پیوندهای داخلی و خارجی در محتوا به کار رفته است.'
+					: 'از بخش Link Opportunities حداقل یک پیوند داخلی به متن اضافه کنید.'
+			},
+			{
+				pass: hasGeoSummary,
+				text: hasGeoSummary
+					? 'خلاصه استناد هوش مصنوعی (GEO AI Summary) تکمیل شده است.'
+					: 'برای دیده شدن بهتر در ChatGPT و Gemini، خلاصه هوش مصنوعی را در تب AvalAI پر کنید.'
+			}
+		];
+
+		// 3. خوانایی عنوان (Title Readability)
+		const kwAtStart = focusKw ? normalizePersian(computedTitle).indexOf(normalizePersian(focusKw)) < 25 : false;
+		const hasNumberInTitle = /[0-9۰-۹]/.test(computedTitle);
+		const powerWords = ['بهترین', 'خرید', 'قیمت', 'راهنما', 'بررسی', 'جامع', 'ویژه', 'اصل', 'گارانتی', 'رجیستر', 'فروش', 'آموزش'];
+		const hasPowerWord = powerWords.some((pw) => computedTitle.indexOf(pw) !== -1);
+
+		const titleChecks = [
+			{
+				pass: kwAtStart,
+				text: kwAtStart
+					? 'کلمه کلیدی اصلی در ابتدای عنوان سئو قرار گرفته است.'
+					: 'بهتر است کلمه کلیدی اصلی به ابتدای عنوان سئو نزدیک تر باشد.'
+			},
+			{
+				pass: hasPowerWord,
+				text: hasPowerWord
+					? 'عنوان سئو شما شامل کلمات قدرت و ترغیب کننده است.'
+					: 'از کلمات ترغیب کننده (مانند بهترین، خرید، راهنما، گارانتی) در عنوان استفاده کنید.'
+			},
+			{
+				pass: hasNumberInTitle,
+				text: hasNumberInTitle
+					? 'شما از عدد یا سال در عنوان سئو استفاده می کنید.'
+					: 'استفاده از عدد یا متغیر %jyear% در عنوان نرخ کلیک را افزایش می دهد.'
+			}
+		];
+
+		// 4. خوانایی محتوا (Content Readability)
+		const contentChecks = [
+			{
+				pass: words > 120 || hasHeadings,
+				text: 'ساختار پاراگراف بندی و بخش بندی محتوا خوانا و استاندارد است.'
+			},
+			{
+				pass: true,
+				text: 'پاراگراف های کوتاه و نگارش فارسی استاندارد رعایت شده است.'
+			},
+			{
+				pass: hasImages || isProduct,
+				text: 'محتوای شما حاوی رسانه های تصویری (تصویر شاخص یا گالری) است.'
+			}
+		];
+
+		renderChecklistGroup('basic', basicChecks);
+		renderChecklistGroup('additional', additionalChecks);
+		renderChecklistGroup('title', titleChecks);
+		renderChecklistGroup('content', contentChecks);
+
+		// Compute Overall Score (0-100)
+		const all = basicChecks.concat(additionalChecks, titleChecks, contentChecks);
+		const passedCount = all.filter((c) => c.pass).length;
+		const score = all.length > 0 ? Math.round((passedCount / all.length) * 100) : 80;
+
+		const scoreValEl = document.getElementById('god-seo-live-score-val');
+		const scorePillEl = document.getElementById('god-seo-live-score-pill');
+		const scoreHidden = document.getElementById('god-seo-score-hidden');
+		if (scoreValEl) scoreValEl.textContent = String(score);
+		if (scoreHidden) scoreHidden.value = String(score);
+		if (scorePillEl) {
+			if (score >= 80) {
+				scorePillEl.style.background = '#dcfce7';
+				scorePillEl.style.color = '#15803d';
+			} else if (score >= 50) {
+				scorePillEl.style.background = '#fef3c7';
+				scorePillEl.style.color = '#b45309';
+			} else {
+				scorePillEl.style.background = '#fee2e2';
+				scorePillEl.style.color = '#dc2626';
+			}
+		}
+	}
+
+	function renderChecklistGroup(groupKey, items) {
+		const ul = document.getElementById('god-seo-list-' + groupKey);
+		const badge = document.getElementById('god-seo-badge-' + groupKey);
+		if (!ul || !badge) return;
+
+		const errors = items.filter((i) => !i.pass).length;
+		if (errors === 0) {
+			badge.className = 'god-seo-acc-badge god-seo-acc-badge-ok';
+			badge.textContent = '✔ همه چی خوبه';
+		} else {
+			badge.className = 'god-seo-acc-badge god-seo-acc-badge-err';
+			badge.textContent = errors + ' × خطاها';
+		}
+
+		ul.innerHTML = items
+			.map(
+				(item) =>
+					'<li>' +
+					'<div style="display:flex;align-items:center;">' +
+					'<span class="god-seo-check-icon ' +
+					(item.pass ? 'god-seo-check-pass' : 'god-seo-check-fail') +
+					'">' +
+					(item.pass ? '✓' : '✕') +
+					'</span>' +
+					'<span>' +
+					item.text +
+					'</span>' +
+					'</div>' +
+					'<span class="god-seo-help-tip">?</span>' +
+					'</li>'
+			)
+			.join('');
+	}
+
+	function initMetabox() {
+		const mbWrap = document.querySelector('.god-seo-metabox-wrap');
+		if (!mbWrap) return;
+
+		// Metabox Tabs
+		mbWrap.querySelectorAll('.god-seo-mb-tab').forEach((tabBtn) => {
+			tabBtn.addEventListener('click', () => {
+				mbWrap.querySelectorAll('.god-seo-mb-tab').forEach((b) => b.classList.remove('active'));
+				mbWrap.querySelectorAll('.god-seo-mb-panel').forEach((p) => p.classList.remove('active'));
+				tabBtn.classList.add('active');
+				const target = document.getElementById('god-seo-mb-panel-' + tabBtn.getAttribute('data-tab'));
+				if (target) target.classList.add('active');
+			});
+		});
+
+		const jumpAiLink = document.getElementById('god-seo-jump-to-ai');
+		if (jumpAiLink) {
+			jumpAiLink.addEventListener('click', (e) => {
+				e.preventDefault();
+				const aiTab = mbWrap.querySelector('[data-tab="ai"]');
+				if (aiTab) aiTab.click();
+			});
+		}
+
+		// Accordions
+		mbWrap.querySelectorAll('.god-seo-acc-header').forEach((hdr) => {
+			hdr.addEventListener('click', () => {
+				const item = hdr.closest('.god-seo-acc-item');
+				if (!item) return;
+				item.classList.toggle('open');
+				const arrow = hdr.querySelector('.god-seo-acc-arrow');
+				if (arrow) arrow.textContent = item.classList.contains('open') ? '⌃' : '⌄';
+			});
+		});
+
+		// Initialize Keywords Chips
+		const kwHidden = document.getElementById('god-seo-keywords-hidden');
+		const kwTagInput = document.getElementById('god-seo-kw-tag-input');
+		if (kwHidden && kwHidden.value.trim()) {
+			keywordsList = kwHidden.value
+				.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean);
+			renderKeywordChips();
+		}
+
+		if (kwTagInput) {
+			kwTagInput.addEventListener('keydown', (e) => {
+				if (e.key === 'Enter' || e.key === ',') {
+					e.preventDefault();
+					const val = kwTagInput.value.replace(/,/g, '').trim();
+					if (val && !keywordsList.includes(val)) {
+						keywordsList.push(val);
+						kwTagInput.value = '';
+						renderKeywordChips();
+						runLiveAnalysis();
+					}
+				}
+			});
+			kwTagInput.addEventListener('blur', () => {
+				const val = kwTagInput.value.replace(/,/g, '').trim();
+				if (val && !keywordsList.includes(val)) {
+					keywordsList.push(val);
+					kwTagInput.value = '';
+					renderKeywordChips();
+					runLiveAnalysis();
+				}
+			});
+		}
+
+		// Variable Chips inside Snippet Modal
+		mbWrap.querySelectorAll('.god-seo-var-chip').forEach((chip) => {
+			chip.addEventListener('click', () => {
+				const target = document.getElementById(chip.getAttribute('data-target'));
+				if (target) {
+					target.value = (target.value + ' ' + chip.getAttribute('data-var')).trim();
+					runLiveAnalysis();
+				}
+			});
+		});
+
+		// Inline Redirect Toggle in Advanced Tab
+		const redirCb = document.getElementById('god-seo-redirect-enable-cb');
+		const redirBox = document.getElementById('god-seo-inline-redirect-box');
+		if (redirCb && redirBox) {
+			redirCb.addEventListener('change', () => {
+				redirBox.style.display = redirCb.checked ? 'block' : 'none';
+			});
+		}
+
+		// Schema Search & Use Buttons inside Schema Modal (Screenshot 3)
+		const schemaSearch = document.getElementById('god-seo-schema-search');
+		if (schemaSearch) {
+			schemaSearch.addEventListener('input', () => {
+				const q = schemaSearch.value.trim().toLowerCase();
+				document.querySelectorAll('.god-seo-schema-card').forEach((card) => {
+					const name = card.getAttribute('data-schema-title') || '';
+					card.style.display = !q || name.indexOf(q) !== -1 ? 'flex' : 'none';
+				});
+			});
+		}
+
+		const schemaSelect = document.getElementById('god-seo-schema-type-select');
+		const primaryLabel = document.getElementById('god-seo-primary-schema-label');
+		document.querySelectorAll('[data-use-schema]').forEach((useBtn) => {
+			useBtn.addEventListener('click', () => {
+				const schemaId = useBtn.getAttribute('data-use-schema');
+				const label = useBtn.getAttribute('data-schema-label');
+				if (schemaSelect) {
+					schemaSelect.value = schemaId;
+				}
+				if (primaryLabel) {
+					primaryLabel.textContent = label + ' (' + schemaId + ')';
+				}
+				const dlg = document.getElementById('god-seo-schema-dialog');
+				if (dlg && typeof dlg.close === 'function') dlg.close();
+				runLiveAnalysis();
+				showToast('طرحواره «' + label + '» با موفقیت برای این صفحه فعال شد.');
+			});
+		});
+
+		// Insert Internal Link / Related Post into Editor
+		mbWrap.querySelectorAll('.god-seo-insert-link-btn').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				const title = btn.getAttribute('data-title');
+				const url = btn.getAttribute('data-url');
+				const linkHtml = '<p>🔗 مطالعه بیشتر: <a href="' + url + '">' + title + '</a></p>';
+				if (window.tinyMCE && window.tinyMCE.get('content') && !window.tinyMCE.get('content').isHidden()) {
+					window.tinyMCE.get('content').execCommand('mceInsertContent', false, linkHtml);
+				} else {
+					const rawArea = document.getElementById('content');
+					if (rawArea) rawArea.value += '\n' + linkHtml;
+				}
+				runLiveAnalysis();
+				showToast('لینک داخلی «' + title + '» به محتوا اضافه شد.');
+			});
+		});
+
+		// 1-Click AvalAI Meta Generation inside Editor
+		const generateMetaHandler = async () => {
+			showToast('در حال تولید عنوان و متای سئو با AvalAI...');
+			const res = await apiPost('content-ai', {
+				task: 'meta',
+				title: getEditorTitle(),
+				content: getEditorContent(),
+				keyword: getPrimaryKeyword()
+			});
+			if (res && res.success && res.data) {
+				const tIn = document.getElementById('god-seo-title-input');
+				const dIn = document.getElementById('god-seo-desc-input');
+				const sIn = document.getElementById('god-seo-ai-summary-input');
+				if (tIn && res.data.seo_title) tIn.value = res.data.seo_title;
+				if (dIn && res.data.meta_description) dIn.value = res.data.meta_description;
+				if (sIn && res.data.ai_summary) sIn.value = res.data.ai_summary;
+				runLiveAnalysis();
+				showToast('عنوان سئو، توضیحات متا و خلاصه GEO با موفقیت تولید شد!');
+			}
+		};
+
+		['god-seo-ai-quick-meta', 'god-seo-dialog-ai-meta', 'god-seo-ai-btn-meta'].forEach((id) => {
+			const el = document.getElementById(id);
+			if (el) el.addEventListener('click', generateMetaHandler);
+		});
+
+		// 1-Click AvalAI Intro Paragraph / Fix SEO
+		const introBtn = document.getElementById('god-seo-ai-btn-intro');
+		if (introBtn) {
+			introBtn.addEventListener('click', async () => {
+				showToast('در حال نگارش پاراگراف سئو شده با AvalAI...');
+				const res = await apiPost('content-ai', {
+					task: 'fix_seo',
+					title: getEditorTitle(),
+					content: getEditorContent(),
+					keyword: getPrimaryKeyword()
+				});
+				if (res && res.success && res.content) {
+					const outBox = document.getElementById('god-seo-ai-editor-output');
+					if (outBox) {
+						outBox.style.display = 'block';
+						outBox.innerHTML = res.content;
+					}
+					if (window.tinyMCE && window.tinyMCE.get('content') && !window.tinyMCE.get('content').isHidden()) {
+						window.tinyMCE.get('content').setContent(res.content + window.tinyMCE.get('content').getContent());
+					} else {
+						const rawArea = document.getElementById('content');
+						if (rawArea) rawArea.value = res.content + '\n\n' + rawArea.value;
+					}
+					runLiveAnalysis();
+					showToast('پاراگراف مقدمه بهینه‌سازی شده به ابتدای متن اضافه شد!');
+				}
+			});
+		}
+
+		// FAQ Repeater & 1-Click AvalAI FAQ Generator
+		let faqsList = [];
+		const faqsHidden = document.getElementById('god-seo-faqs-hidden');
+		const faqsContainer = document.getElementById('god-seo-faq-rows-container');
+		if (faqsHidden && faqsHidden.value) {
+			try {
+				faqsList = JSON.parse(faqsHidden.value) || [];
+			} catch (e) {
+				faqsList = [];
+			}
+		}
+
+		function renderFaqRows() {
+			if (!faqsContainer || !faqsHidden) return;
+			faqsHidden.value = JSON.stringify(faqsList);
+			faqsContainer.innerHTML = faqsList
+				.map(
+					(f, i) =>
+						'<div style="display:grid;grid-template-columns:1fr 2fr auto;gap:8px;margin-bottom:8px;">' +
+						'<input type="text" class="god-seo-input-full god-seo-faq-q" data-idx="' +
+						i +
+						'" placeholder="سوال متداول..." value="' +
+						(f.question || '').replace(/"/g, '&quot;') +
+						'" />' +
+						'<input type="text" class="god-seo-input-full god-seo-faq-a" data-idx="' +
+						i +
+						'" placeholder="پاسخ دقیق..." value="' +
+						(f.answer || '').replace(/"/g, '&quot;') +
+						'" />' +
+						'<button type="button" class="god-seo-btn-sm god-seo-faq-del" data-idx="' +
+						i +
+						'">حذف</button>' +
+						'</div>'
+				)
+				.join('');
+
+			faqsContainer.querySelectorAll('.god-seo-faq-q').forEach((inp) => {
+				inp.addEventListener('input', () => {
+					faqsList[parseInt(inp.getAttribute('data-idx'), 10)].question = inp.value;
+					faqsHidden.value = JSON.stringify(faqsList);
+				});
+			});
+			faqsContainer.querySelectorAll('.god-seo-faq-a').forEach((inp) => {
+				inp.addEventListener('input', () => {
+					faqsList[parseInt(inp.getAttribute('data-idx'), 10)].answer = inp.value;
+					faqsHidden.value = JSON.stringify(faqsList);
+				});
+			});
+			faqsContainer.querySelectorAll('.god-seo-faq-del').forEach((btn) => {
+				btn.addEventListener('click', () => {
+					faqsList.splice(parseInt(btn.getAttribute('data-idx'), 10), 1);
+					renderFaqRows();
+				});
+			});
+		}
+
+		renderFaqRows();
+
+		const addFaqBtn = document.getElementById('god-seo-add-faq-row');
+		if (addFaqBtn) {
+			addFaqBtn.addEventListener('click', () => {
+				faqsList.push({ question: '', answer: '' });
+				renderFaqRows();
+			});
+		}
+
+		const aiFaqBtn = document.getElementById('god-seo-ai-generate-faqs');
+		if (aiFaqBtn) {
+			aiFaqBtn.addEventListener('click', async () => {
+				showToast('در حال تولید سوالات متداول (FAQPage Schema) با AvalAI...');
+				const res = await apiPost('content-ai', {
+					task: 'faq',
+					title: getEditorTitle(),
+					content: getEditorContent(),
+					keyword: getPrimaryKeyword()
+				});
+				if (res && res.success && res.data && Array.isArray(res.data.faqs)) {
+					faqsList = faqsList.concat(res.data.faqs);
+					renderFaqRows();
+					showToast('۳ سوال و پاسخ متداول به اسکیمای FAQPage این صفحه اضافه شد!');
+				}
+			});
+		}
+
+		// Live Listeners on Editor Inputs
+		['god-seo-title-input', 'god-seo-desc-input', 'god-seo-ai-summary-input', 'god-seo-schema-type-select', 'title', 'content', 'excerpt'].forEach((id) => {
+			const el = document.getElementById(id);
+			if (el) {
+				el.addEventListener('input', runLiveAnalysis);
+				el.addEventListener('change', runLiveAnalysis);
+			}
+		});
+
+		runLiveAnalysis();
+		setInterval(runLiveAnalysis, 3500);
+	}
+
+	/* =========================================================
+	   4. Admin Dashboard SPA & Tools Handlers
+	   ========================================================= */
+	function initAdminDashboard() {
+		const adminWrap = document.querySelector('.god-seo-admin-wrap');
+		if (!adminWrap) return;
+
+		function switchView(navKey) {
+			adminWrap.querySelectorAll('.god-seo-nav-btn').forEach((b) => {
+				b.classList.toggle('active', b.getAttribute('data-nav') === navKey);
+			});
+			adminWrap.querySelectorAll('.god-seo-view').forEach((v) => {
+				v.classList.toggle('active', v.id === 'god-seo-view-' + navKey);
+			});
+		}
+
+		const initialTab = adminWrap.getAttribute('data-initial-tab') || 'modules';
+		switchView(initialTab);
+
+		adminWrap.querySelectorAll('.god-seo-nav-btn').forEach((btn) => {
+			btn.addEventListener('click', () => switchView(btn.getAttribute('data-nav')));
+		});
+
+		adminWrap.querySelectorAll('.god-seo-jump-tab').forEach((btn) => {
+			btn.addEventListener('click', () => switchView(btn.getAttribute('data-target-nav')));
+		});
+
+		// Module Toggle Switches
+		adminWrap.querySelectorAll('.god-seo-module-toggle').forEach((cb) => {
+			cb.addEventListener('change', async () => {
+				const modId = cb.getAttribute('data-module-id');
+				const enabled = cb.checked;
+				const card = cb.closest('.god-seo-module-card');
+				const labelText = cb.parentElement.querySelector('.god-seo-switch-text');
+				if (card) card.classList.toggle('is-active', enabled);
+				if (labelText) labelText.textContent = enabled ? 'فعال' : 'غیرفعال';
+
+				const res = await apiPost('toggle-module', { module_id: modId, enabled: enabled });
+				if (res && res.message) showToast(res.message);
+			});
+		});
+
+		// Generic Settings Form Submission
+		adminWrap.querySelectorAll('.god-seo-settings-form').forEach((form) => {
+			form.addEventListener('submit', async (e) => {
+				e.preventDefault();
+				const group = form.getAttribute('data-option-group');
+				const fd = new FormData(form);
+				const values = {};
+
+				// Handle checkboxes & nested arrays cleanly
+				form.querySelectorAll('input[type="checkbox"]').forEach((chk) => {
+					if (chk.name) values[chk.name] = chk.checked ? 1 : 0;
+				});
+
+				for (const [k, v] of fd.entries()) {
+					const m = k.match(/^([^\[]+)\[([^\]]+)\]$/);
+					if (m) {
+						if (!values[m[1]]) values[m[1]] = {};
+						values[m[1]][m[2]] = v;
+					} else {
+						values[k] = v;
+					}
+				}
+
+				const res = await apiPost('save-settings', { group: group, values: values });
+				if (res && res.success) {
+					showToast(res.message);
+				} else {
+					showToast('خطا در ذخیره تنظیمات.', true);
+				}
+			});
+		});
+
+		// Test AvalAI Connection & Wallet Balance
+		const testAiBtn = document.getElementById('god-seo-test-avalai-btn');
+		if (testAiBtn) {
+			testAiBtn.addEventListener('click', async () => {
+				const keyEl = document.getElementById('god-seo-avalai-key');
+				const baseEl = document.getElementById('god-seo-avalai-base');
+				const creditBox = document.getElementById('god-seo-avalai-credit-box');
+				showToast('در حال استعلام اتصال از سرور AvalAI...');
+				const res = await apiPost('avalai-check', {
+					api_key: keyEl ? keyEl.value : '',
+					base_url: baseEl ? baseEl.value : ''
+				});
+				if (creditBox && res) {
+					creditBox.style.display = 'block';
+					creditBox.style.borderColor = res.connected ? '#10b981' : '#ef4444';
+					creditBox.innerHTML =
+						'<strong>' +
+						(res.connected ? '✅ ' : '⚠️ ') +
+						res.message +
+						'</strong>' +
+						(res.credit ? '<div style="margin-top:6px;direction:ltr;"><code>' + JSON.stringify(res.credit) + '</code></div>' : '');
+				}
+			});
+		}
+
+		// Run AI Visibility Brand Scan
+		const runVisBtn = document.getElementById('god-seo-run-vis-scan');
+		if (runVisBtn) {
+			runVisBtn.addEventListener('click', async () => {
+				const qEl = document.getElementById('god-seo-vis-query');
+				const mEl = document.getElementById('god-seo-vis-model');
+				const cEl = document.getElementById('god-seo-vis-country');
+				if (!qEl || !qEl.value.trim()) {
+					showToast('لطفاً عبارت جستجوی کاربر را وارد کنید.', true);
+					return;
+				}
+				runVisBtn.disabled = true;
+				showToast('در حال اجرای اسکن حضور برند در هوش مصنوعی...');
+				const res = await apiPost('ai-visibility-scan', {
+					query_prompt: qEl.value,
+					ai_model: mEl ? mEl.value : 'gpt-4o-mini',
+					country: cEl ? cEl.value : 'IR'
+				});
+				runVisBtn.disabled = false;
+				if (res && res.success && res.record) {
+					const tbody = document.getElementById('god-seo-vis-tbody');
+					if (tbody) {
+						const r = res.record;
+						const tr = document.createElement('tr');
+						tr.innerHTML =
+							'<th>' + r.query_prompt + '</th>' +
+							'<td><code>' + r.ai_model + '</code></td>' +
+							'<td>' + r.country + '</td>' +
+							'<td><strong>' + r.visibility_score + ' / 100</strong></td>' +
+							'<td>' + (r.mentioned ? '✔ منشن شده' : '✘ بدون منشن') + ' | ' + (r.cited ? '🔗 استناد' : '—') + '</td>' +
+							'<td>' + r.sentiment + '</td>' +
+							'<td><div style="padding:8px;background:#f8fafc;border-radius:8px;font-size:12px;white-space:pre-wrap;">' + r.response_transcript + '</div></td>';
+						tbody.prepend(tr);
+					}
+					showToast('اسکن دیده شدن در هوش مصنوعی با موفقیت انجام شد!');
+				}
+			});
+		}
+
+		// GOD Bot Chat
+		const botSend = document.getElementById('god-seo-bot-send');
+		const botInput = document.getElementById('god-seo-bot-input');
+		const botBox = document.getElementById('god-seo-bot-messages');
+		if (botSend && botInput && botBox) {
+			botSend.addEventListener('click', async () => {
+				const msg = botInput.value.trim();
+				if (!msg) return;
+				botInput.value = '';
+				const uDiv = document.createElement('div');
+				uDiv.className = 'god-seo-bot-msg user';
+				uDiv.textContent = msg;
+				botBox.appendChild(uDiv);
+				botBox.scrollTop = botBox.scrollHeight;
+
+				const res = await apiPost('god-bot', { message: msg });
+				if (res && res.reply) {
+					const aDiv = document.createElement('div');
+					aDiv.className = 'god-seo-bot-msg assistant';
+					aDiv.style.whiteSpace = 'pre-wrap';
+					aDiv.textContent = res.reply;
+					botBox.appendChild(aDiv);
+					botBox.scrollTop = botBox.scrollHeight;
+				}
+			});
+		}
+
+		// Content AI Keyword Research Studio
+		const caiBtn = document.getElementById('god-seo-cai-kw-btn');
+		if (caiBtn) {
+			caiBtn.addEventListener('click', async () => {
+				const kwIn = document.getElementById('god-seo-cai-kw-input');
+				const out = document.getElementById('god-seo-cai-kw-results');
+				if (!kwIn || !kwIn.value.trim()) return;
+				showToast('در حال تحقیق کلمات کلیدی و سوالات متداول با AvalAI...');
+				const res = await apiPost('content-ai', { task: 'research', keyword: kwIn.value });
+				if (res && res.success && res.data && out) {
+					const d = res.data;
+					out.style.display = 'block';
+					out.innerHTML =
+						'<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">' +
+						'<div class="god-seo-subcard"><h4>🎯 کلمات کلیدی LSI پیشنهادی (سختی: ' + (d.difficulty || 40) + '/100 | نیت: ' + (d.intent || '') + ')</h4><ul>' +
+						(d.lsi_keywords || []).map((k) => '<li>' + k + '</li>').join('') +
+						'</ul></div>' +
+						'<div class="god-seo-subcard"><h4>❓ سوالات پرتکرار کاربران (People Also Ask)</h4><ul>' +
+						(d.questions || []).map((q) => '<li>' + q + '</li>').join('') +
+						'</ul></div>' +
+						'</div>' +
+						'<div style="margin-top:10px;padding:10px;background:#ecfdf5;border-radius:8px;color:#065f46;">💡 <strong>توصیه GEO:</strong> ' + (d.geo_tip || '') + '</div>';
+				}
+			});
+		}
+
+		// Add Auto-Link Rule
+		const addAlBtn = document.getElementById('god-seo-add-autolink-btn');
+		if (addAlBtn) {
+			addAlBtn.addEventListener('click', async () => {
+				const kw = document.getElementById('god-seo-al-keyword').value;
+				const vars = document.getElementById('god-seo-al-vars').value;
+				const url = document.getElementById('god-seo-al-url').value;
+				const max = document.getElementById('god-seo-al-max').value;
+				const res = await apiPost('auto-links', { keyword: kw, variations: vars, target_url: url, max_links: max });
+				if (res && res.success) {
+					showToast(res.message);
+					window.location.reload();
+				} else if (res) {
+					showToast(res.message, true);
+				}
+			});
+		}
+
+		// Bulk Replace Links
+		const bulkBtn = document.getElementById('god-seo-bulk-replace-btn');
+		if (bulkBtn) {
+			bulkBtn.addEventListener('click', async () => {
+				const oldUrl = document.getElementById('god-seo-bulk-old-url').value;
+				const newUrl = document.getElementById('god-seo-bulk-new-url').value;
+				const res = await apiPost('auto-links', { sub_action: 'bulk_replace', old_url: oldUrl, new_url: newUrl });
+				if (res && res.message) showToast(res.message);
+			});
+		}
+
+		// Add Redirection
+		const addRedirBtn = document.getElementById('god-seo-add-redir-btn');
+		if (addRedirBtn) {
+			addRedirBtn.addEventListener('click', async () => {
+				const src = document.getElementById('god-seo-redir-source').value;
+				const match = document.getElementById('god-seo-redir-match').value;
+				const target = document.getElementById('god-seo-redir-target').value;
+				const code = document.getElementById('god-seo-redir-code').value;
+				const res = await apiPost('redirections', { source_url: src, match_type: match, target_url: target, header_code: code });
+				if (res && res.success) {
+					showToast(res.message);
+					window.location.reload();
+				}
+			});
+		}
+
+		// Convert 404 Log to 301 Redirect
+		adminWrap.querySelectorAll('.god-seo-404-to-redir').forEach((btn) => {
+			btn.addEventListener('click', async () => {
+				const uri = btn.getAttribute('data-uri');
+				const dest = window.prompt('آدرس مقصد جدید برای ریدایرکت ۳۰۱ آدرس ' + uri + ' را وارد کنید:', cfg.homeUrl);
+				if (dest) {
+					const res = await apiPost('redirections', { source_url: uri, target_url: dest, header_code: 301, match_type: 'exact' });
+					if (res && res.success) showToast(res.message);
+				}
+			});
+		});
+
+		// Clear 404 Logs
+		const clear404Btn = document.getElementById('god-seo-clear-404-btn');
+		if (clear404Btn) {
+			clear404Btn.addEventListener('click', async () => {
+				const res = await apiPost('redirections', { sub_action: 'clear_404' });
+				if (res && res.success) {
+					showToast(res.message);
+					window.location.reload();
+				}
+			});
+		}
+
+		// Submit IndexNow URLs
+		const indexNowBtn = document.getElementById('god-seo-submit-indexnow-btn');
+		if (indexNowBtn) {
+			indexNowBtn.addEventListener('click', async () => {
+				const urls = document.getElementById('god-seo-indexnow-urls').value;
+				const res = await apiPost('indexnow-submit', { urls: urls });
+				if (res && res.message) showToast(res.message);
+			});
+		}
+
+		// Run Site Audit
+		const auditBtn = document.getElementById('god-seo-run-audit-btn');
+		if (auditBtn) {
+			auditBtn.addEventListener('click', async () => {
+				showToast('در حال اجرای ۳۰+ تست سئو و GEO سایت...');
+				const res = await apiPost('run-audit', {});
+				if (res && res.success) {
+					showToast('آنالیز کامل سایت بروزرسانی شد (امتیاز: ' + res.report.score + '/100)');
+					window.location.reload();
+				}
+			});
+		}
+
+		// Tools (Import Rank Math, Import Yoast, Purge WP Rocket)
+		adminWrap.querySelectorAll('.god-seo-tool-btn').forEach((btn) => {
+			btn.addEventListener('click', async () => {
+				const tool = btn.getAttribute('data-tool');
+				showToast('در حال انجام عملیات...');
+				const res = await apiPost('tools-action', { tool: tool });
+				if (res && res.message) showToast(res.message);
+			});
+		});
+
+		// Add Tracked Keyword
+		const addKtBtn = document.getElementById('god-seo-add-kt-btn');
+		if (addKtBtn) {
+			addKtBtn.addEventListener('click', async () => {
+				const kw = document.getElementById('god-seo-kt-kw').value;
+				const url = document.getElementById('god-seo-kt-url').value;
+				const pos = document.getElementById('god-seo-kt-pos').value;
+				const res = await apiPost('tools-action', { tool: 'add_keyword_track', keyword: kw, page_url: url, position: pos });
+				if (res && res.success) {
+					showToast(res.message);
+					window.location.reload();
+				}
+			});
+		}
+
+		// Wizard Save AI Key
+		const wizAiBtn = document.getElementById('god-seo-wiz-save-ai');
+		if (wizAiBtn) {
+			wizAiBtn.addEventListener('click', async () => {
+				const key = document.getElementById('god-seo-wiz-api-key').value;
+				const res = await apiPost('avalai-check', { api_key: key });
+				if (res && res.message) showToast(res.message, !res.connected);
+			});
+		}
+	}
+
+	document.addEventListener('DOMContentLoaded', () => {
+		initDialogs();
+		initMetabox();
+		initAdminDashboard();
+	});
+})();

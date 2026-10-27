@@ -1,0 +1,974 @@
+<?php
+/**
+ * Admin Dashboard, Submenus & 5-Step Setup Wizard Controller for GOD SEO.
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class God_Seo_Admin {
+
+	/**
+	 * Constructor.
+	 */
+	public function __construct() {
+		add_action( 'admin_menu', array( $this, 'register_admin_menus' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
+		add_action( 'admin_bar_menu', array( $this, 'add_admin_bar_menu' ), 95 );
+	}
+
+	/**
+	 * Register WordPress Admin Menus.
+	 */
+	public function register_admin_menus() {
+		add_menu_page(
+			'GOD SEO — داشبورد سئو و هوش مصنوعی',
+			'GOD SEO 🚀',
+			'edit_posts',
+			'god-seo',
+			array( $this, 'render_admin_app' ),
+			'dashicons-chart-area',
+			58
+		);
+
+		$submenus = array(
+			array( 'god-seo', 'داشبورد و ماژول‌ها', 'داشبورد و ماژول‌ها', 'edit_posts' ),
+			array( 'god-seo-ai', 'دیده شدن در هوش مصنوعی و AvalAI', '🤖 هوش مصنوعی و GEO', 'edit_posts' ),
+			array( 'god-seo-titles', 'عناوین، متا، طرحواره و ووکامرس', '🛒 عناوین، اسکیما و ووکامرس', 'manage_options' ),
+			array( 'god-seo-links', 'AI Link Genius، تغییر مسیرها و ۴۰۴', '🔗 لینک‌سازی و ریدایرکت', 'edit_posts' ),
+			array( 'god-seo-audit', 'تحلیلگر سئو، آنالیتیکس و ابزارها', '📊 تحلیلگر سئو و ابزارها', 'manage_options' ),
+			array( 'god-seo-wizard', 'جادوگر راه‌اندازی سریع', '✨ جادوگر راه‌اندازی', 'manage_options' ),
+		);
+
+		foreach ( $submenus as $sub ) {
+			add_submenu_page(
+				'god-seo',
+				$sub[1],
+				$sub[2],
+				$sub[3],
+				$sub[0],
+				array( $this, 'render_admin_app' )
+			);
+		}
+	}
+
+	/**
+	 * Add quick access node to the top WordPress Admin Bar.
+	 *
+	 * @param WP_Admin_Bar $wp_admin_bar Admin bar instance.
+	 */
+	public function add_admin_bar_menu( $wp_admin_bar ) {
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return;
+		}
+
+		$wp_admin_bar->add_node(
+			array(
+				'id'    => 'god-seo-bar',
+				'title' => '🚀 GOD SEO',
+				'href'  => admin_url( 'admin.php?page=god-seo' ),
+			)
+		);
+
+		$wp_admin_bar->add_node(
+			array(
+				'id'     => 'god-seo-bar-ai',
+				'parent' => 'god-seo-bar',
+				'title'  => '🤖 دیده شدن در هوش مصنوعی (AI Visibility)',
+				'href'   => admin_url( 'admin.php?page=god-seo-ai' ),
+			)
+		);
+
+		$wp_admin_bar->add_node(
+			array(
+				'id'     => 'god-seo-bar-llms',
+				'parent' => 'god-seo-bar',
+				'title'  => '📄 مشاهده فایل /llms.txt',
+				'href'   => home_url( '/llms.txt' ),
+				'meta'   => array( 'target' => '_blank' ),
+			)
+		);
+
+		$wp_admin_bar->add_node(
+			array(
+				'id'     => 'god-seo-bar-sitemap',
+				'parent' => 'god-seo-bar',
+				'title'  => '🗺️ مشاهده نقشه سایت XML',
+				'href'   => home_url( '/sitemap_index.xml' ),
+				'meta'   => array( 'target' => '_blank' ),
+			)
+		);
+	}
+
+	/**
+	 * Enqueue Admin CSS & JS on GOD SEO pages and Post/Product Editor screens.
+	 *
+	 * @param string $hook Current admin page hook.
+	 */
+	public function enqueue_admin_assets( $hook ) {
+		$is_plugin_page = ( false !== strpos( (string) $hook, 'god-seo' ) );
+		$is_editor_page = in_array( $hook, array( 'post.php', 'post-new.php' ), true );
+
+		if ( ! $is_plugin_page && ! $is_editor_page ) {
+			return;
+		}
+
+		wp_enqueue_style(
+			'god-seo-admin-css',
+			GOD_SEO_URL . 'assets/css/admin.css',
+			array(),
+			GOD_SEO_VERSION
+		);
+
+		wp_enqueue_script(
+			'god-seo-admin-js',
+			GOD_SEO_URL . 'assets/js/admin.js',
+			array(),
+			GOD_SEO_VERSION,
+			true
+		);
+
+		$jalali = God_Seo_Helper::get_jalali_now( true );
+
+		wp_localize_script(
+			'god-seo-admin-js',
+			'GodSeoConfig',
+			array(
+				'restUrl'    => esc_url_raw( rest_url( 'god-seo/v1/' ) ),
+				'nonce'      => wp_create_nonce( 'wp_rest' ),
+				'siteName'   => get_bloginfo( 'name' ),
+				'siteDesc'   => get_bloginfo( 'description' ),
+				'homeUrl'    => home_url( '/' ),
+				'separator'  => God_Seo_Helper::get_opt( 'god_seo_options', 'separator', '|' ),
+				'jalaliYear' => $jalali['year'],
+				'jalaliDate' => $jalali['date'],
+			)
+		);
+	}
+
+	/**
+	 * Render the unified Admin SPA & Settings Hub.
+	 */
+	public function render_admin_app() {
+		global $wpdb;
+
+		$current_page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'god-seo';
+		$initial_tab  = 'modules';
+		if ( 'god-seo-ai' === $current_page ) {
+			$initial_tab = 'ai-visibility';
+		} elseif ( 'god-seo-titles' === $current_page ) {
+			$initial_tab = 'titles';
+		} elseif ( 'god-seo-links' === $current_page ) {
+			$initial_tab = 'links-redirects';
+		} elseif ( 'god-seo-audit' === $current_page ) {
+			$initial_tab = 'seo-audit';
+		} elseif ( 'god-seo-wizard' === $current_page ) {
+			$initial_tab = 'wizard';
+		}
+		if ( isset( $_GET['tab'] ) ) {
+			$initial_tab = sanitize_key( wp_unslash( $_GET['tab'] ) );
+		}
+
+		$all_modules   = god_seo()->modules->get_all_modules();
+		$module_states = get_option( 'god_seo_modules', array() );
+		$options       = get_option( 'god_seo_options', array() );
+		$titles        = get_option( 'god_seo_titles', array() );
+		$ai_settings   = god_seo()->ai->get_settings();
+		$ai_models     = god_seo()->ai->get_supported_models();
+		$local_seo     = get_option( 'god_seo_local', array() );
+		$llms_cfg      = get_option( 'god_seo_llms', array() );
+		$sitemap_cfg   = get_option( 'god_seo_sitemap', array() );
+		$indexnow_cfg  = get_option( 'god_seo_instant_indexing', array() );
+		$vis_data      = God_Seo_Ai_Visibility::get_dashboard_data();
+		$audit_report  = get_option( 'god_seo_audit_report', array() );
+		if ( empty( $audit_report ) ) {
+			$audit_report = God_Seo_Analysis::run_site_audit();
+		}
+
+		// Load Redirections, 404 logs, Auto-Links, Orphan Pages, and Tracked Keywords.
+		$t_redir    = $wpdb->prefix . 'god_seo_redirections';
+		$t_404      = $wpdb->prefix . 'god_seo_404_logs';
+		$t_autolink = $wpdb->prefix . 'god_seo_auto_links';
+		$t_analytic = $wpdb->prefix . 'god_seo_analytics';
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$redirections   = $wpdb->get_results( "SELECT * FROM {$t_redir} ORDER BY id DESC LIMIT 50", ARRAY_A );
+		$logs_404       = $wpdb->get_results( "SELECT * FROM {$t_404} ORDER BY accessed_at DESC LIMIT 50", ARRAY_A );
+		$auto_links     = $wpdb->get_results( "SELECT * FROM {$t_autolink} ORDER BY id DESC LIMIT 50", ARRAY_A );
+		$tracked_kws    = $wpdb->get_results( "SELECT * FROM {$t_analytic} ORDER BY id DESC LIMIT 50", ARRAY_A );
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$orphan_pages   = God_Seo_Link_Genius::get_orphan_pages();
+		$known_ai_bots  = God_Seo_Ai_Visibility::get_known_ai_bots();
+		$bot_policies   = isset( $options['ai_bots_policy'] ) && is_array( $options['ai_bots_policy'] ) ? $options['ai_bots_policy'] : array();
+		?>
+		<div class="god-seo-admin-wrap" dir="rtl" data-initial-tab="<?php echo esc_attr( $initial_tab ); ?>">
+
+			<!-- Top Hero Header -->
+			<header class="god-seo-hero">
+				<div class="god-seo-hero-brand">
+					<div class="god-seo-logo-badge">GOD SEO</div>
+					<div>
+						<h1>افزونه جامع سئو، هوش مصنوعی AvalAI و موتور GEO <span class="god-seo-ver">نسخه <?php echo esc_html( GOD_SEO_VERSION ); ?> PRO</span></h1>
+						<p>بهینه‌سازی شده برای زبان فارسی (نیم‌فاصله)، موتورهای هوش مصنوعی (ChatGPT, Gemini, Claude, Perplexity)، ووکامرس (ترب و ایمالز) و WP Rocket</p>
+					</div>
+				</div>
+				<div class="god-seo-hero-stats">
+					<div class="god-seo-stat-pill">
+						<span>امتیاز سلامت سئو سایت</span>
+						<strong style="color:#10b981;"><?php echo esc_html( (string) $audit_report['score'] ); ?> / 100</strong>
+					</div>
+					<div class="god-seo-stat-pill">
+						<span>امتیاز دیده شدن در AI</span>
+						<strong style="color:#818cf8;"><?php echo esc_html( (string) $vis_data['avg_score'] ); ?> / 100</strong>
+					</div>
+					<div class="god-seo-stat-pill">
+						<span>وضعیت AvalAI</span>
+						<strong id="god-seo-header-ai-status" style="color:<?php echo ! empty( $ai_settings['api_key'] ) ? '#10b981' : '#fbbf24'; ?>;">
+							<?php echo ! empty( $ai_settings['api_key'] ) ? 'متصل به AvalAI' : 'آماده اتصال API'; ?>
+						</strong>
+					</div>
+				</div>
+			</header>
+
+			<!-- Main Navigation Bar -->
+			<nav class="god-seo-main-nav" role="tablist">
+				<button type="button" class="god-seo-nav-btn" data-nav="modules">🧩 ماژول‌ها (۲۲ ماژول)</button>
+				<button type="button" class="god-seo-nav-btn" data-nav="ai-visibility">👁️ دیده شدن در هوش مصنوعی <span class="god-seo-pill-new">NEW!</span></button>
+				<button type="button" class="god-seo-nav-btn" data-nav="content-ai">🤖 هوش مصنوعی محتوا (AvalAI)</button>
+				<button type="button" class="god-seo-nav-btn" data-nav="llms-txt">📄 فایل LLMs.txt و GEO</button>
+				<button type="button" class="god-seo-nav-btn" data-nav="links-redirects">🔗 AI Link Genius، ریدایرکت و ۴۰۴</button>
+				<button type="button" class="god-seo-nav-btn" data-nav="titles">🛒 عناوین، اسکیما، ووکامرس و سئو محلی</button>
+				<button type="button" class="god-seo-nav-btn" data-nav="seo-audit">📊 تحلیلگر سئو، آنالیتیکس و ابزارها</button>
+				<button type="button" class="god-seo-nav-btn" data-nav="wizard">✨ جادوگر راه‌اندازی</button>
+			</nav>
+
+			<div id="god-seo-toast" class="god-seo-toast" role="status" aria-live="polite"></div>
+
+			<!-- =========================================================
+			     SECTION 1: ماژول‌ها (22 Rank Math Free + PRO + AI Modules)
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-modules">
+				<div class="god-seo-toolbar">
+					<div>
+						<h2>مدیریت ماژول‌های سئو، GEO و هوش مصنوعی</h2>
+						<p class="god-seo-muted">تنها ماژول‌هایی که نیاز دارید را فعال کنید؛ تمام امکانات نسخه PRO و هوش مصنوعی به صورت کامل و بدون محدودیت فعال هستند.</p>
+					</div>
+					<div class="god-seo-quick-links">
+						<a href="<?php echo esc_url( home_url( '/sitemap_index.xml' ) ); ?>" target="_blank" class="god-seo-btn-sm">🗺️ نقشه سایت XML</a>
+						<a href="<?php echo esc_url( home_url( '/llms.txt' ) ); ?>" target="_blank" class="god-seo-btn-sm">📄 فایل llms.txt</a>
+						<a href="<?php echo esc_url( home_url( '/torob-products.json' ) ); ?>" target="_blank" class="god-seo-btn-sm">🛒 فید ترب و ایمالز</a>
+					</div>
+				</div>
+
+				<div class="god-seo-modules-grid">
+					<?php foreach ( $all_modules as $mod_id => $mod ) :
+						$is_on = ! isset( $module_states[ $mod_id ] ) || ! empty( $module_states[ $mod_id ] );
+						?>
+						<div class="god-seo-module-card <?php echo $is_on ? 'is-active' : ''; ?>">
+							<div class="god-seo-module-card-top">
+								<div class="god-seo-module-icon">
+									<span class="dashicons <?php echo esc_attr( $mod['icon'] ); ?>"></span>
+								</div>
+								<div class="god-seo-module-title-wrap">
+									<h3><?php echo esc_html( $mod['title'] ); ?></h3>
+									<span class="god-seo-badge god-seo-badge-<?php echo esc_attr( $mod['badge_type'] ); ?>"><?php echo esc_html( $mod['badge'] ); ?></span>
+								</div>
+							</div>
+							<p class="god-seo-module-desc"><?php echo esc_html( $mod['description'] ); ?></p>
+							<div class="god-seo-module-footer">
+								<label class="god-seo-switch-label">
+									<input type="checkbox" class="god-seo-module-toggle" data-module-id="<?php echo esc_attr( $mod_id ); ?>" <?php checked( $is_on ); ?> />
+									<span class="god-seo-switch-slider"></span>
+									<span class="god-seo-switch-text"><?php echo $is_on ? 'فعال' : 'غیرفعال'; ?></span>
+								</label>
+								<button type="button" class="god-seo-btn-sm god-seo-jump-tab" data-target-nav="<?php echo esc_attr( $this->map_module_to_nav( $mod['settings_tab'] ) ); ?>">⚙️ تنظیمات</button>
+							</div>
+						</div>
+					<?php endforeach; ?>
+				</div>
+			</section>
+
+			<!-- =========================================================
+			     SECTION 2: دیده شدن در هوش مصنوعی (AI Visibility NEW!)
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-ai-visibility">
+				<div class="god-seo-card">
+					<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+						<div>
+							<h2>👁️ دیده شدن در هوش مصنوعی (AI Search Visibility) <span class="god-seo-pill-new">NEW!</span></h2>
+							<p class="god-seo-muted">حضور برند خود را در جستجوهای هوش مصنوعی (ChatGPT، Gemini، Claude و Perplexity) ردیابی کنید؛ منشن‌ها، استنادها (Citations) و احساسات (Sentiment) را پایش کرده و با رقبا مقایسه نمایید.</p>
+						</div>
+					</div>
+
+					<!-- KPI Metrics Row -->
+					<div class="god-seo-kpi-grid">
+						<div class="god-seo-kpi-box">
+							<span class="god-seo-kpi-label">امتیاز دیده شدن در هوش مصنوعی (AI Visibility Score)</span>
+							<strong class="god-seo-kpi-val" id="god-seo-vis-avg" style="color:#6366f1;"><?php echo esc_html( (string) $vis_data['avg_score'] ); ?>%</strong>
+						</div>
+						<div class="god-seo-kpi-box">
+							<span class="god-seo-kpi-label">نرخ منشن شدن برند (Brand Mentions)</span>
+							<strong class="god-seo-kpi-val" id="god-seo-vis-mention" style="color:#10b981;"><?php echo esc_html( (string) $vis_data['mention_rate'] ); ?>%</strong>
+						</div>
+						<div class="god-seo-kpi-box">
+							<span class="god-seo-kpi-label">نرخ استناد و لینک‌دهی (Citations)</span>
+							<strong class="god-seo-kpi-val" id="god-seo-vis-cite" style="color:#0ea5e9;"><?php echo esc_html( (string) $vis_data['citation_rate'] ); ?>%</strong>
+						</div>
+						<div class="god-seo-kpi-box">
+							<span class="god-seo-kpi-label">احساسات مثبت (Positive Sentiment)</span>
+							<strong class="god-seo-kpi-val" id="god-seo-vis-pos" style="color:#f59e0b;"><?php echo esc_html( (string) $vis_data['positive_rate'] ); ?>%</strong>
+						</div>
+					</div>
+
+					<!-- Live AI Search Brand Scanner -->
+					<div class="god-seo-subcard" style="margin-top:20px;">
+						<h3>🔍 اسکن زنده حضور برند در موتورهای هوش مصنوعی (توسط AvalAI)</h3>
+						<div style="display:grid;grid-template-columns:2fr 1fr 140px auto;gap:12px;align-items:end;">
+							<div>
+								<label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">سوال یا عبارت جستجوی کاربر در هوش مصنوعی</label>
+								<input type="text" id="god-seo-vis-query" class="god-seo-input-full" placeholder="مثال: بهترین سایت خرید گوشی موبایل با گارانتی معتبر در ایران کدام است؟" />
+							</div>
+							<div>
+								<label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">مدل هوش مصنوعی هدف</label>
+								<select id="god-seo-vis-model" class="god-seo-input-full">
+									<?php foreach ( $ai_models as $m_id => $m_label ) : ?>
+										<option value="<?php echo esc_attr( $m_id ); ?>"><?php echo esc_html( $m_label ); ?></option>
+									<?php endforeach; ?>
+								</select>
+							</div>
+							<div>
+								<label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">کشور هدف</label>
+								<select id="god-seo-vis-country" class="god-seo-input-full">
+									<option value="IR">🇮🇷 ایران (IR)</option>
+									<option value="AE">🇦🇪 امارات (AE)</option>
+									<option value="TR">🇹🇷 ترکیه (TR)</option>
+									<option value="US">🇺🇸 آمریکا (US)</option>
+									<option value="DE">🇩🇪 آلمان (DE)</option>
+								</select>
+							</div>
+							<button type="button" class="god-seo-btn-ai" id="god-seo-run-vis-scan">🚀 اجرای پایش هوش مصنوعی</button>
+						</div>
+					</div>
+
+					<!-- Transcripts Table (Modern Web Guidance responsive-table pattern) -->
+					<div style="margin-top:22px;">
+						<h3 id="god-seo-vis-table-caption">📜 تاریخچه پاسخ‌های هوش مصنوعی و تحلیل رقبا (AI Response Transcripts)</h3>
+						<div tabindex="0" role="region" aria-labelledby="god-seo-vis-table-caption" class="god-seo-table-wrapper">
+							<table class="god-seo-table" style="--label-2:'مدل AI';--label-3:'کشور';--label-4:'امتیاز';--label-5:'منشن / استناد';--label-6:'احساسات';--label-7:'پاسخ کامل AI';">
+								<thead>
+									<tr>
+										<th>عبارت بررسی شده</th>
+										<th>مدل AI</th>
+										<th>کشور</th>
+										<th>امتیاز دیده شدن</th>
+										<th>منشن / استناد</th>
+										<th>احساسات (Sentiment)</th>
+										<th>متن کامل پاسخ هوش مصنوعی</th>
+									</tr>
+								</thead>
+								<tbody id="god-seo-vis-tbody">
+									<?php if ( ! empty( $vis_data['recent_scans'] ) ) : ?>
+										<?php foreach ( $vis_data['recent_scans'] as $scan ) : ?>
+											<tr>
+												<th><?php echo esc_html( $scan['query_prompt'] ); ?></th>
+												<td><code><?php echo esc_html( $scan['ai_model'] ); ?></code></td>
+												<td><?php echo esc_html( $scan['country'] ); ?></td>
+												<td><strong><?php echo esc_html( $scan['visibility_score'] . ' / 100' ); ?></strong></td>
+												<td>
+													<?php echo $scan['mentioned'] ? '<span style="color:#10b981;">✔ منشن شده</span>' : '<span style="color:#ef4444;">✘ بدون منشن</span>'; ?>
+													|
+													<?php echo $scan['cited'] ? '<span style="color:#0ea5e9;">🔗 لینک/استناد</span>' : '—'; ?>
+												</td>
+												<td><?php echo esc_html( $scan['sentiment'] ); ?></td>
+												<td>
+													<details>
+														<summary style="cursor:pointer;color:#6366f1;font-weight:600;">مشاهده متن کامل پاسخ</summary>
+														<div style="padding:10px;background:#f8fafc;border-radius:8px;margin-top:6px;white-space:pre-wrap;font-size:12px;line-height:1.8;"><?php echo esc_html( $scan['response_transcript'] ); ?></div>
+													</details>
+												</td>
+											</tr>
+										<?php endforeach; ?>
+									<?php else : ?>
+										<tr><th colspan="7">هنوز اسکنی ثبت نشده است. اولین عبارت را در کادر بالا وارد کرده و دکمه «اجرای پایش هوش مصنوعی» را بزنید.</th></tr>
+									<?php endif; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+
+				<!-- AI Crawler / Bot Access Control in robots.txt -->
+				<div class="god-seo-card" style="margin-top:20px;">
+					<h3>🤖 مدیریت دسترسی ربات‌ها و خزنده‌های هوش مصنوعی (AI Bots Control در robots.txt و هدرها)</h3>
+					<p class="god-seo-muted">مشخص کنید کدام موتورهای جستجوی هوش مصنوعی اجازه خزش و استناد به صفحات سایت شما را دارند.</p>
+					<form class="god-seo-settings-form" data-option-group="god_seo_options">
+						<div class="god-seo-bots-grid">
+							<?php foreach ( $known_ai_bots as $bot_ua => $bot_desc ) :
+								$current_policy = isset( $bot_policies[ $bot_ua ] ) ? $bot_policies[ $bot_ua ] : 'allow';
+								?>
+								<div class="god-seo-bot-row">
+									<div>
+										<strong><code><?php echo esc_html( $bot_ua ); ?></code></strong>
+										<div class="god-seo-muted" style="font-size:12px;"><?php echo esc_html( $bot_desc ); ?></div>
+									</div>
+									<select name="ai_bots_policy[<?php echo esc_attr( $bot_ua ); ?>]" class="god-seo-input-sm">
+										<option value="allow" <?php selected( $current_policy, 'allow' ); ?>>✅ مجاز (Allow - توصیه شده برای دیده شدن)</option>
+										<option value="disallow" <?php selected( $current_policy, 'disallow' ); ?>>🚫 مسدود (Disallow + X-Robots-Tag: noai)</option>
+									</select>
+								</div>
+							<?php endforeach; ?>
+						</div>
+						<div style="margin-top:16px;">
+							<button type="submit" class="god-seo-btn-primary">💾 ذخیره قوانین ربات‌های هوش مصنوعی</button>
+						</div>
+					</form>
+				</div>
+			</section>
+
+			<!-- =========================================================
+			     SECTION 3: هوش مصنوعی محتوا (Content AI - AvalAI + GOD Bot)
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-content-ai">
+				<div class="god-seo-grid-2">
+					<!-- AvalAI API Configuration Form -->
+					<div class="god-seo-card">
+						<h2>⚡ تنظیمات API اول هوش مصنوعی (AvalAI)</h2>
+						<p class="god-seo-muted">با وارد کردن کلید API از سایت <a href="https://avalai.ir" target="_blank" rel="noopener">avalai.ir</a>، تمام قابلیت‌های هوش مصنوعی محتوا، تحقیق کلمات کلیدی و پایش برند بدون نیاز به تحریم‌شکن فعال می‌شوند.</p>
+
+						<form class="god-seo-settings-form" data-option-group="god_seo_ai">
+							<div class="god-seo-field">
+								<label for="god-seo-avalai-base"><strong>آدرس سرور API (Base URL)</strong></label>
+								<span class="god-seo-hint">فرمت استاندارد اول هوش مصنوعی: https://api.avalai.ir/v1</span>
+								<input type="url" id="god-seo-avalai-base" name="base_url" value="<?php echo esc_attr( $ai_settings['base_url'] ); ?>" required class="god-seo-input-full" dir="ltr" />
+								<div class="god-seo-error-msg">❌ لطفاً یک آدرس URL معتبر وارد کنید.</div>
+							</div>
+
+							<div class="god-seo-field" style="margin-top:14px;">
+								<label for="god-seo-avalai-key"><strong>کلید API اول هوش مصنوعی (AvalAI API Key)</strong></label>
+								<span class="god-seo-hint">کلید دریافتی از پنل کاربری avalai.ir (شروع با aa-... یا sk-...)</span>
+								<input type="password" id="god-seo-avalai-key" name="api_key" value="<?php echo esc_attr( $ai_settings['api_key'] ); ?>" minlength="8" placeholder="aa-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" class="god-seo-input-full" dir="ltr" />
+								<div class="god-seo-error-msg">❌ کلید API باید حداقل ۸ کاراکتر باشد.</div>
+							</div>
+
+							<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px;">
+								<div>
+									<label style="display:block;font-weight:700;margin-bottom:4px;">مدل پیش‌فرض تولید محتوا و متا</label>
+									<select name="default_model" class="god-seo-input-full">
+										<?php foreach ( $ai_models as $m_id => $m_label ) : ?>
+											<option value="<?php echo esc_attr( $m_id ); ?>" <?php selected( $ai_settings['default_model'], $m_id ); ?>><?php echo esc_html( $m_label ); ?></option>
+										<?php endforeach; ?>
+									</select>
+								</div>
+								<div>
+									<label style="display:block;font-weight:700;margin-bottom:4px;">نام برند شما (برای ردیابی AI)</label>
+									<input type="text" name="brand_name" value="<?php echo esc_attr( $ai_settings['brand_name'] ); ?>" class="god-seo-input-full" />
+								</div>
+							</div>
+
+							<div style="margin-top:14px;">
+								<label style="display:block;font-weight:700;margin-bottom:4px;">رقبای اصلی شما (با ویرگول جدا کنید)</label>
+								<input type="text" name="competitors" value="<?php echo esc_attr( $ai_settings['competitors'] ); ?>" placeholder="مثال: دیجی‌کالا, تکنولایف, مقداد آی‌تی" class="god-seo-input-full" />
+							</div>
+
+							<div style="margin-top:18px;display:flex;gap:10px;align-items:center;">
+								<button type="submit" class="god-seo-btn-primary">💾 ذخیره تنظیمات AvalAI</button>
+								<button type="button" class="god-seo-btn-ai" id="god-seo-test-avalai-btn">🔌 تست اتصال و استعلام اعتبار کیف پول</button>
+							</div>
+							<div id="god-seo-avalai-credit-box" style="margin-top:12px;display:none;padding:12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;font-size:13px;"></div>
+						</form>
+					</div>
+
+					<!-- GOD Bot (RankBot Equivalent) Interactive SEO Chat -->
+					<div class="god-seo-card">
+						<h2>💬 دستیار چت هوشمند GOD Bot (معادل RankBot PRO)</h2>
+						<p class="god-seo-muted">از دستیار سئو و GEO خود هر سوالی درباره استراتژی کلمات کلیدی، نگارش مقاله، اسکیما یا بهینه‌سازی ووکامرس بپرسید.</p>
+						<div id="god-seo-bot-messages" class="god-seo-bot-chatbox">
+							<div class="god-seo-bot-msg assistant">سلام! من <strong>GOD Bot</strong> هستم (متصل به AvalAI). چطور می‌توانم در سئو، انتخاب کلمات کلیدی یا بهینه‌سازی محصولات ووکامرس به شما کمک کنم؟</div>
+						</div>
+						<div style="display:flex;gap:8px;margin-top:10px;">
+							<input type="text" id="god-seo-bot-input" class="god-seo-input-full" placeholder="مثال: ۵ عنوان جذاب سئو شده برای مقاله خرید آیفون ۱۶ بنویس..." />
+							<button type="button" class="god-seo-btn-ai" id="god-seo-bot-send">ارسال ↵</button>
+						</div>
+					</div>
+				</div>
+
+				<!-- Keyword Research & LSI Studio -->
+				<div class="god-seo-card" style="margin-top:20px;">
+					<h3>🔎 آزمایشگاه تحقیق کلمات کلیدی، سوالات متداول (PAA) و استراتژی محتوا با هوش مصنوعی</h3>
+					<div style="display:flex;gap:10px;margin-bottom:16px;">
+						<input type="text" id="god-seo-cai-kw-input" class="god-seo-input-full" placeholder="کلمه کلیدی هدف را وارد کنید (مثال: خرید لپ تاپ گیمینگ)..." />
+						<button type="button" class="god-seo-btn-ai" id="god-seo-cai-kw-btn">✨ تحلیل هوشمند کلمه کلیدی</button>
+					</div>
+					<div id="god-seo-cai-kw-results" style="display:none;"></div>
+				</div>
+			</section>
+
+			<!-- =========================================================
+			     SECTION 4: فایل LLMs.txt و موتور GEO
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-llms-txt">
+				<div class="god-seo-grid-2">
+					<div class="god-seo-card">
+						<h2>📄 تنظیمات فایل استاندارد LLMs.txt و LLMs-Full.txt</h2>
+						<p class="god-seo-muted">مدل‌های زبانی بزرگ (ChatGPT, Claude, Gemini, Perplexity) از فایل <code>/llms.txt</code> در ریشه سایت برای درک سریع ساختار، مقالات و محصولات کلیدی شما استفاده می‌کنند.</p>
+
+						<form class="god-seo-settings-form" data-option-group="god_seo_llms">
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="enable_llms_txt" value="1" <?php checked( ! empty( $llms_cfg['enable_llms_txt'] ) ); ?> />
+								<span>فعال‌سازی فایل خلاصه استاندارد <a href="<?php echo esc_url( home_url( '/llms.txt' ) ); ?>" target="_blank" dir="ltr">/llms.txt</a></span>
+							</label>
+
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="enable_llms_full_txt" value="1" <?php checked( ! empty( $llms_cfg['enable_llms_full_txt'] ) ); ?> />
+								<span>فعال‌سازی فایل جامع محتوا <a href="<?php echo esc_url( home_url( '/llms-full.txt' ) ); ?>" target="_blank" dir="ltr">/llms-full.txt</a></span>
+							</label>
+
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="include_products" value="1" <?php checked( ! empty( $llms_cfg['include_products'] ) ); ?> />
+								<span>افزودن خودکار لیست محصولات ووکامرس همراه با قیمت روز به فایل LLMs.txt</span>
+							</label>
+
+							<div class="god-seo-field" style="margin-top:14px;">
+								<label><strong>معرفی و خلاصه برند شما برای هوش مصنوعی</strong></label>
+								<textarea name="site_summary" rows="2" class="god-seo-input-full"><?php echo esc_textarea( isset( $llms_cfg['site_summary'] ) ? $llms_cfg['site_summary'] : '' ); ?></textarea>
+							</div>
+
+							<div class="god-seo-field" style="margin-top:14px;">
+								<label><strong>دستورالعمل استناد (AI Citation Policy)</strong></label>
+								<textarea name="ai_citation_note" rows="2" class="god-seo-input-full"><?php echo esc_textarea( isset( $llms_cfg['ai_citation_note'] ) ? $llms_cfg['ai_citation_note'] : '' ); ?></textarea>
+							</div>
+
+							<div class="god-seo-field" style="margin-top:14px;">
+								<label><strong>متن یا واژه‌نامه سفارشی (Markdown اضافی در انتهای فایل)</strong></label>
+								<textarea name="custom_markdown" rows="4" class="god-seo-input-full" placeholder="- گارانتی طلایی: ضمانت ۱۸ ماهه تعویض بدون قید و شرط..."><?php echo esc_textarea( isset( $llms_cfg['custom_markdown'] ) ? $llms_cfg['custom_markdown'] : '' ); ?></textarea>
+							</div>
+
+							<div style="margin-top:16px;">
+								<button type="submit" class="god-seo-btn-primary">💾 ذخیره و بروزرسانی LLMs.txt</button>
+							</div>
+						</form>
+					</div>
+
+					<div class="god-seo-card">
+						<h3>👁️ پیش‌نمایش زنده خروجی <code>/llms.txt</code> سایت شما</h3>
+						<pre class="god-seo-code-preview"><?php
+						$llms_instance = new God_Seo_Llms_Txt();
+						echo esc_html( $llms_instance->build_llms_markdown( false ) );
+						?></pre>
+					</div>
+				</div>
+			</section>
+
+			<!-- =========================================================
+			     SECTION 5: AI Link Genius، تغییر مسیرها (Redirections) و مانیتور ۴۰۴
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-links-redirects">
+				<div class="god-seo-grid-2">
+					<!-- Auto-Link Keyword Variations (AI Link Genius PRO) -->
+					<div class="god-seo-card">
+						<h2>🔗 AI Link Genius: لینک‌سازی خودکار کلمات کلیدی</h2>
+						<p class="god-seo-muted">کلمات کلیدی و هم‌خانواده‌های آن‌ها را تعریف کنید تا به صورت خودکار در متن تمام مقالات و محصولات به صفحه هدف لینک شوند.</p>
+						<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+							<input type="text" id="god-seo-al-keyword" class="god-seo-input-full" placeholder="کلمه کلیدی اصلی (مثال: خرید آیفون)" />
+							<input type="text" id="god-seo-al-vars" class="god-seo-input-full" placeholder="کلمات هم‌خانواده با ویرگول (مثال: قیمت آیفون, گوشی اپل)" />
+						</div>
+						<div style="display:grid;grid-template-columns:2fr 90px auto;gap:10px;margin-top:10px;">
+							<input type="url" id="god-seo-al-url" class="god-seo-input-full" dir="ltr" placeholder="https://example.com/category/iphone/" />
+							<input type="number" id="god-seo-al-max" value="2" min="1" max="10" class="god-seo-input-full" title="حداکثر تعداد لینک در هر نوشته" />
+							<button type="button" class="god-seo-btn-primary" id="god-seo-add-autolink-btn">+ افزودن قانون لینک</button>
+						</div>
+
+						<div tabindex="0" role="region" aria-label="قوانین لینک‌سازی خودکار" class="god-seo-table-wrapper" style="margin-top:16px;">
+							<table class="god-seo-table">
+								<thead><tr><th>کلمه کلیدی و هم‌خانواده‌ها</th><th>آدرس مقصد</th><th>سقف</th><th>عملیات</th></tr></thead>
+								<tbody id="god-seo-autolink-tbody">
+									<?php if ( ! empty( $auto_links ) ) : ?>
+										<?php foreach ( $auto_links as $al ) : ?>
+											<tr data-id="<?php echo esc_attr( (string) $al['id'] ); ?>">
+												<th><?php echo esc_html( $al['keyword'] ); ?> <?php echo ! empty( $al['variations'] ) ? '<small class="god-seo-muted">(' . esc_html( $al['variations'] ) . ')</small>' : ''; ?></th>
+												<td dir="ltr"><a href="<?php echo esc_url( $al['target_url'] ); ?>" target="_blank"><?php echo esc_html( $al['target_url'] ); ?></a></td>
+												<td><?php echo esc_html( (string) $al['max_links'] ); ?></td>
+												<td><button type="button" class="god-seo-btn-sm god-seo-del-autolink" data-id="<?php echo esc_attr( (string) $al['id'] ); ?>">حذف</button></td>
+											</tr>
+										<?php endforeach; ?>
+									<?php else : ?>
+										<tr><th colspan="4">هنوز قانون لینک‌سازی خودکاری ثبت نشده است.</th></tr>
+									<?php endif; ?>
+								</tbody>
+							</table>
+						</div>
+
+						<!-- Bulk Link Replacer -->
+						<div class="god-seo-subcard" style="margin-top:16px;">
+							<h4>⚡ بروزرسانی دسته‌جمعی لینک‌ها در کل سایت (Bulk Link Updater)</h4>
+							<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;">
+								<input type="url" id="god-seo-bulk-old-url" class="god-seo-input-full" dir="ltr" placeholder="آدرس قدیمی لینک..." />
+								<input type="url" id="god-seo-bulk-new-url" class="god-seo-input-full" dir="ltr" placeholder="آدرس جدید جایگزین..." />
+								<button type="button" class="god-seo-btn-sm" id="god-seo-bulk-replace-btn">جایگزینی در کل سایت</button>
+							</div>
+						</div>
+					</div>
+
+					<!-- Redirections Manager (301/302/307/410/451 + Regex) -->
+					<div class="god-seo-card">
+						<h2>🔀 مدیریت تغییر مسیرها (Redirections PRO)</h2>
+						<p class="god-seo-muted">ایجاد ریدایرکت‌های ۳۰۱، ۳۰۲، ۳۰۷، ۴۱۰ و ۴۵۱ با پشتیبانی از تطبیق دقیق و Regex.</p>
+						<div style="display:grid;grid-template-columns:1fr 130px;gap:10px;">
+							<input type="text" id="god-seo-redir-source" class="god-seo-input-full" dir="ltr" placeholder="/old-page-url" />
+							<select id="god-seo-redir-match" class="god-seo-input-full">
+								<option value="exact">تطبیق دقیق (Exact)</option>
+								<option value="contains">شامل عبارت (Contains)</option>
+								<option value="starts_with">شروع با (Starts With)</option>
+								<option value="regex">عبارت باقاعده (Regex)</option>
+							</select>
+						</div>
+						<div style="display:grid;grid-template-columns:1fr 140px auto;gap:10px;margin-top:10px;">
+							<input type="url" id="god-seo-redir-target" class="god-seo-input-full" dir="ltr" placeholder="https://example.com/new-url/" />
+							<select id="god-seo-redir-code" class="god-seo-input-full">
+								<option value="301">301 دائمی</option>
+								<option value="302">302 موقت</option>
+								<option value="307">307 موقت</option>
+								<option value="410">410 حذف دائمی</option>
+								<option value="451">451 قانونی</option>
+							</select>
+							<button type="button" class="god-seo-btn-primary" id="god-seo-add-redir-btn">+ ثبت ریدایرکت</button>
+						</div>
+
+						<div tabindex="0" role="region" aria-label="لیست تغییر مسیرها" class="god-seo-table-wrapper" style="margin-top:16px;">
+							<table class="god-seo-table">
+								<thead><tr><th>آدرس مبدا</th><th>آدرس مقصد</th><th>کد</th><th>کلیک</th><th>عملیات</th></tr></thead>
+								<tbody id="god-seo-redir-tbody">
+									<?php if ( ! empty( $redirections ) ) : ?>
+										<?php foreach ( $redirections as $r ) : ?>
+											<tr>
+												<th dir="ltr"><code><?php echo esc_html( $r['source_url'] ); ?></code></th>
+												<td dir="ltr"><?php echo esc_html( $r['target_url'] ? $r['target_url'] : '—' ); ?></td>
+												<td><span class="god-seo-mini-tag"><?php echo esc_html( (string) $r['header_code'] ); ?></span></td>
+												<td><?php echo esc_html( (string) $r['hits'] ); ?></td>
+												<td><button type="button" class="god-seo-btn-sm god-seo-del-redir" data-id="<?php echo esc_attr( (string) $r['id'] ); ?>">حذف</button></td>
+											</tr>
+										<?php endforeach; ?>
+									<?php else : ?>
+										<tr><th colspan="5">هنوز تغییر مسیری ثبت نشده است.</th></tr>
+									<?php endif; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+
+				<!-- 404 Monitor & Orphan Pages -->
+				<div class="god-seo-grid-2" style="margin-top:20px;">
+					<div class="god-seo-card">
+						<div style="display:flex;justify-content:space-between;align-items:center;">
+							<h3>⚠️ مانیتور خطاهای ۴۰۴ (404 Monitor)</h3>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-clear-404-btn">پاکسازی کل لاگ ۴۰۴</button>
+						</div>
+						<div tabindex="0" role="region" aria-label="لاگ خطاهای ۴۰۴" class="god-seo-table-wrapper">
+							<table class="god-seo-table">
+								<thead><tr><th>آدرس خطای ۴۰۴</th><th>تعداد برخورد</th><th>آخرین زمان</th><th>تبدیل ۱ کلیکی</th></tr></thead>
+								<tbody>
+									<?php if ( ! empty( $logs_404 ) ) : ?>
+										<?php foreach ( $logs_404 as $l404 ) : ?>
+											<tr>
+												<th dir="ltr"><code><?php echo esc_html( $l404['uri'] ); ?></code></th>
+												<td><strong><?php echo esc_html( (string) $l404['hits'] ); ?></strong></td>
+												<td><?php echo esc_html( $l404['accessed_at'] ); ?></td>
+												<td><button type="button" class="god-seo-btn-sm god-seo-404-to-redir" data-uri="<?php echo esc_attr( $l404['uri'] ); ?>">↪ ریدایرکت ۳۰۱</button></td>
+											</tr>
+										<?php endforeach; ?>
+									<?php else : ?>
+										<tr><th colspan="4">هیچ خطای ۴۰۴ در سایت ثبت نشده است. عالی!</th></tr>
+									<?php endif; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+
+					<div class="god-seo-card">
+						<h3>🏝️ صفحات یتیم بدون لینک ورودی (Orphan Pages)</h3>
+						<p class="god-seo-muted">صفحاتی که هیچ لینک داخلی از سایر نوشته‌ها دریافت نکرده‌اند.</p>
+						<div tabindex="0" role="region" aria-label="صفحات یتیم" class="god-seo-table-wrapper">
+							<table class="god-seo-table">
+								<thead><tr><th>عنوان صفحه یا محصول</th><th>نوع</th><th>مشاهده / ویرایش</th></tr></thead>
+								<tbody>
+									<?php if ( ! empty( $orphan_pages ) ) : ?>
+										<?php foreach ( $orphan_pages as $op ) : ?>
+											<tr>
+												<th><?php echo esc_html( $op['post_title'] ); ?></th>
+												<td><?php echo esc_html( $op['post_type'] ); ?></td>
+												<td><a href="<?php echo esc_url( get_edit_post_link( (int) $op['ID'] ) ); ?>" class="god-seo-btn-sm">ویرایش</a></td>
+											</tr>
+										<?php endforeach; ?>
+									<?php else : ?>
+										<tr><th colspan="3">تمام صفحات دارای لینک داخلی ورودی هستند!</th></tr>
+									<?php endif; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- =========================================================
+			     SECTION 6: عناوین و متاها، ووکامرس، نقشه سایت و سئو محلی ایران
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-titles">
+				<div class="god-seo-grid-2">
+					<!-- Titles & Meta Templates -->
+					<div class="god-seo-card">
+						<h2>📝 قالب‌های پیش‌فرض عناوین، متا و اسکیما (با متغیر سال شمسی <code>%jyear%</code>)</h2>
+						<form class="god-seo-settings-form" data-option-group="god_seo_titles">
+							<div class="god-seo-field">
+								<label><strong>عنوان صفحه اصلی (Homepage Title)</strong></label>
+								<input type="text" name="home_title" value="<?php echo esc_attr( isset( $titles['home_title'] ) ? $titles['home_title'] : '' ); ?>" class="god-seo-input-full" />
+							</div>
+							<div class="god-seo-field" style="margin-top:12px;">
+								<label><strong>توضیحات متا صفحه اصلی</strong></label>
+								<textarea name="home_description" rows="2" class="god-seo-input-full"><?php echo esc_textarea( isset( $titles['home_description'] ) ? $titles['home_description'] : '' ); ?></textarea>
+							</div>
+							<div class="god-seo-field" style="margin-top:12px;">
+								<label><strong>قالب عنوان محصولات ووکامرس</strong></label>
+								<input type="text" name="product_title" value="<?php echo esc_attr( isset( $titles['product_title'] ) ? $titles['product_title'] : '' ); ?>" class="god-seo-input-full" />
+							</div>
+							<div class="god-seo-field" style="margin-top:12px;">
+								<label><strong>قالب توضیحات متای محصولات ووکامرس</strong></label>
+								<textarea name="product_description" rows="2" class="god-seo-input-full"><?php echo esc_textarea( isset( $titles['product_description'] ) ? $titles['product_description'] : '' ); ?></textarea>
+							</div>
+							<div class="god-seo-field" style="margin-top:12px;">
+								<label><strong>قالب عنوان نوشته‌ها (Posts)</strong></label>
+								<input type="text" name="post_title" value="<?php echo esc_attr( isset( $titles['post_title'] ) ? $titles['post_title'] : '' ); ?>" class="god-seo-input-full" />
+							</div>
+							<div style="margin-top:16px;">
+								<button type="submit" class="god-seo-btn-primary">💾 ذخیره قالب‌های عنوان و متا</button>
+							</div>
+						</form>
+					</div>
+
+					<!-- WooCommerce + Torob/Emalls + Image SEO + WP Rocket General Options -->
+					<div class="god-seo-card">
+						<h2>🛒 تنظیمات تخصصی ووکامرس، ترب/ایمالز، سئو تصاویر و WP Rocket</h2>
+						<form class="god-seo-settings-form" data-option-group="god_seo_options">
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="wc_fix_irr_currency" value="1" <?php checked( ! empty( $options['wc_fix_irr_currency'] ) ); ?> />
+								<span><strong>تبدیل هوشمند تومان (IRT) به ریال استاندارد (IRR) در اسکیمای محصول</strong> (رفع خطای واحد پول در سرچ کنسول گوگل)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="wc_torob_emalls_meta" value="1" <?php checked( ! empty( $options['wc_torob_emalls_meta'] ) ); ?> />
+								<span><strong>افزودن خودکار متاتگ‌های ترب (Torob) و ایمالز (Emalls)</strong> به صفحات محصول + فید <code>/torob-products.json</code></span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="wc_noindex_hidden" value="1" <?php checked( ! empty( $options['wc_noindex_hidden'] ) ); ?> />
+								<span>NoIndex خودکار محصولات مخفی از کاتالوگ فروشگاه</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="image_auto_alt" value="1" <?php checked( ! empty( $options['image_auto_alt'] ) ); ?> />
+								<span>تزریق خودکار متن جایگزین (Alt) به تصاویر فاقد Alt در کل سایت</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="auto_redirect_slug_change" value="1" <?php checked( ! empty( $options['auto_redirect_slug_change'] ) ); ?> />
+								<span>ایجاد ریدایرکت ۳۰۱ خودکار هنگام تغییر آدرس (Slug) نوشته یا محصول</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="wp_rocket_auto_purge" value="1" <?php checked( ! empty( $options['wp_rocket_auto_purge'] ) ); ?> />
+								<span>پاکسازی و پیش‌بارگذاری خودکار کش <strong>WP Rocket</strong> پس از بروزرسانی سئو</span>
+							</label>
+							<div class="god-seo-field" style="margin-top:12px;">
+								<label><strong>نام برند پیش‌فرض محصولات فروشگاه</strong></label>
+								<input type="text" name="wc_default_brand" value="<?php echo esc_attr( isset( $options['wc_default_brand'] ) ? $options['wc_default_brand'] : '' ); ?>" class="god-seo-input-full" />
+							</div>
+							<div style="margin-top:16px;">
+								<button type="submit" class="god-seo-btn-primary">💾 ذخیره تنظیمات فروشگاهی و سئو</button>
+							</div>
+						</form>
+					</div>
+				</div>
+
+				<!-- Local SEO Iran & Sitemap Settings -->
+				<div class="god-seo-grid-2" style="margin-top:20px;">
+					<div class="god-seo-card">
+						<h2>📍 سئو محلی ایران و گراف دانش (Local SEO & Knowledge Graph)</h2>
+						<form class="god-seo-settings-form" data-option-group="god_seo_local">
+							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+								<div>
+									<label style="display:block;font-weight:700;margin-bottom:4px;">نام تجاری / شرکت</label>
+									<input type="text" name="business_name" value="<?php echo esc_attr( isset( $local_seo['business_name'] ) ? $local_seo['business_name'] : '' ); ?>" class="god-seo-input-full" />
+								</div>
+								<div>
+									<label style="display:block;font-weight:700;margin-bottom:4px;">شماره تلفن پشتیبانی</label>
+									<input type="text" name="phone" value="<?php echo esc_attr( isset( $local_seo['phone'] ) ? $local_seo['phone'] : '' ); ?>" placeholder="021-88000000" class="god-seo-input-full" dir="ltr" />
+								</div>
+								<div>
+									<label style="display:block;font-weight:700;margin-bottom:4px;">استان و شهر</label>
+									<input type="text" name="city" value="<?php echo esc_attr( isset( $local_seo['city'] ) ? $local_seo['city'] : 'تهران' ); ?>" class="god-seo-input-full" />
+								</div>
+								<div>
+									<label style="display:block;font-weight:700;margin-bottom:4px;">ساعات کاری (شنبه تا پنجشنبه)</label>
+									<div style="display:flex;gap:6px;">
+										<input type="text" name="opens" value="<?php echo esc_attr( isset( $local_seo['opens'] ) ? $local_seo['opens'] : '09:00' ); ?>" class="god-seo-input-full" dir="ltr" />
+										<input type="text" name="closes" value="<?php echo esc_attr( isset( $local_seo['closes'] ) ? $local_seo['closes'] : '18:00' ); ?>" class="god-seo-input-full" dir="ltr" />
+									</div>
+								</div>
+							</div>
+							<div style="margin-top:10px;">
+								<label style="display:block;font-weight:700;margin-bottom:4px;">آدرس دقیق پستی</label>
+								<input type="text" name="street_address" value="<?php echo esc_attr( isset( $local_seo['street_address'] ) ? $local_seo['street_address'] : '' ); ?>" class="god-seo-input-full" />
+							</div>
+							<div style="margin-top:14px;">
+								<button type="submit" class="god-seo-btn-primary">💾 ذخیره گراف دانش محلی</button>
+							</div>
+						</form>
+					</div>
+
+					<div class="god-seo-card">
+						<h2>⚡ نمایه‌سازی فوری (Instant Indexing / IndexNow API)</h2>
+						<p class="god-seo-muted">ارسال آنی آدرس‌های جدید یا ویرایش‌شده به موتورهای جستجو (Bing، Yandex و IndexNow). کلید تایید اختصاصی سایت شما: <code><?php echo esc_html( isset( $indexnow_cfg['api_key'] ) ? $indexnow_cfg['api_key'] : '' ); ?></code></p>
+						<textarea id="god-seo-indexnow-urls" rows="4" class="god-seo-input-full" dir="ltr" placeholder="<?php echo esc_attr( home_url( '/' ) ); ?>&#10;https://example.com/product/sample/"></textarea>
+						<div style="margin-top:10px;">
+							<button type="button" class="god-seo-btn-primary" id="god-seo-submit-indexnow-btn">🚀 ارسال فوری آدرس‌ها به IndexNow</button>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- =========================================================
+			     SECTION 7: تحلیلگر سئو سایت، ردیاب کلمات کلیدی و ابزارها
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-seo-audit">
+				<div class="god-seo-card">
+					<div style="display:flex;justify-content:space-between;align-items:center;">
+						<div>
+							<h2>📊 تحلیلگر جامع سئو، امنیت، سرعت و آمادگی GEO</h2>
+							<p class="god-seo-muted">بررسی خودکار پیکربندی وردپرس، ووکامرس، نقشه سایت، اسکیما، فایل LLMs.txt و کش WP Rocket.</p>
+						</div>
+						<button type="button" class="god-seo-btn-primary" id="god-seo-run-audit-btn">🔄 اجرای مجدد آنالیز کامل سایت</button>
+					</div>
+
+					<div id="god-seo-audit-results-wrap" style="margin-top:16px;">
+						<?php foreach ( $audit_report['checks'] as $chk ) :
+							$icon = 'pass' === $chk['status'] ? '✅' : ( 'warn' === $chk['status'] ? '⚠️' : '❌' );
+							?>
+							<div class="god-seo-audit-row status-<?php echo esc_attr( $chk['status'] ); ?>">
+								<div class="god-seo-audit-icon"><?php echo esc_html( $icon ); ?></div>
+								<div style="flex:1;">
+									<strong><?php echo esc_html( $chk['title'] ); ?></strong>
+									<div style="font-size:13px;color:#334155;margin-top:2px;"><?php echo esc_html( $chk['message'] ); ?></div>
+									<?php if ( 'pass' !== $chk['status'] && ! empty( $chk['fix'] ) ) : ?>
+										<div style="font-size:12px;color:#6366f1;margin-top:4px;">💡 راهنمای اصلاح: <?php echo esc_html( $chk['fix'] ); ?></div>
+									<?php endif; ?>
+								</div>
+							</div>
+						<?php endforeach; ?>
+					</div>
+				</div>
+
+				<!-- Keyword Rank Tracker & Migration Tools -->
+				<div class="god-seo-grid-2" style="margin-top:20px;">
+					<div class="god-seo-card">
+						<h3>📈 ردیاب جایگاه کلمات کلیدی (Keyword Rank Tracker PRO)</h3>
+						<div style="display:grid;grid-template-columns:1fr 1fr 90px auto;gap:8px;margin-bottom:14px;">
+							<input type="text" id="god-seo-kt-kw" class="god-seo-input-full" placeholder="کلمه کلیدی..." />
+							<input type="url" id="god-seo-kt-url" class="god-seo-input-full" dir="ltr" placeholder="https://..." />
+							<input type="number" id="god-seo-kt-pos" value="3" min="1" max="100" class="god-seo-input-full" />
+							<button type="button" class="god-seo-btn-primary" id="god-seo-add-kt-btn">+ ثبت</button>
+						</div>
+						<div tabindex="0" role="region" aria-label="ردیاب کلمات کلیدی" class="god-seo-table-wrapper">
+							<table class="god-seo-table">
+								<thead><tr><th>کلمه کلیدی</th><th>جایگاه فعلی</th><th>کلیک / نمایش</th><th>CTR</th></tr></thead>
+								<tbody>
+									<?php if ( ! empty( $tracked_kws ) ) : ?>
+										<?php foreach ( $tracked_kws as $tk ) : ?>
+											<tr>
+												<th><?php echo esc_html( $tk['keyword'] ); ?></th>
+												<td><strong style="color:#10b981;">رتبه <?php echo esc_html( (string) $tk['position'] ); ?></strong></td>
+												<td><?php echo esc_html( $tk['clicks'] . ' / ' . $tk['impressions'] ); ?></td>
+												<td><?php echo esc_html( $tk['ctr'] . '%' ); ?></td>
+											</tr>
+										<?php endforeach; ?>
+									<?php else : ?>
+										<tr><th colspan="4">کلمات کلیدی مهم خود را برای پایش مستمر اضافه کنید.</th></tr>
+									<?php endif; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+
+					<div class="god-seo-card">
+						<h3>🛠️ درون‌ریزی ۱ کلیکی و همگام‌سازی کش WP Rocket</h3>
+						<p class="god-seo-muted">انتقال تمام عناوین، توضیحات متا، کلمات کلیدی کانونی، کنونیکال، اسکیما و ریدایرکت‌ها بدون افت رتبه:</p>
+						<div style="display:flex;flex-direction:column;gap:10px;">
+							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="import_rankmath">📥 درون‌ریزی ۱ کلیکی تمام داده‌ها از Rank Math SEO</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">📥 درون‌ریزی ۱ کلیکی تمام داده‌ها از Yoast SEO</button>
+							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="purge_rocket">🚀 پاکسازی کامل کش WP Rocket و پیش‌بارگذاری نقشه سایت</button>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<!-- =========================================================
+			     SECTION 8: جادوگر راه‌اندازی ۵ مرحله‌ای (Setup Wizard)
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-wizard">
+				<div class="god-seo-card" style="max-width:860px;margin:0 auto;">
+					<h2>✨ جادوگر راه‌اندازی هوشمند GOD SEO</h2>
+					<p class="god-seo-muted">در ۳ دقیقه تمام تنظیمات سئو، ووکامرس، ترب/ایمالز، هوش مصنوعی AvalAI و فایل LLMs.txt سایت خود را پیکربندی کنید.</p>
+
+					<div class="god-seo-wizard-steps">
+						<div class="god-seo-wiz-step">
+							<h4>گام ۱: انتقال اطلاعات از افزونه‌های قبلی (اختیاری)</h4>
+							<p class="god-seo-muted">اگر قبلاً از Rank Math یا Yoast استفاده می‌کردید، با یک کلیک تمام متاها و ریدایرکت‌های خود را منتقل کنید:</p>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_rankmath">درون‌ریزی از Rank Math</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">درون‌ریزی از Yoast SEO</button>
+						</div>
+
+						<div class="god-seo-wiz-step">
+							<h4>گام ۲: اتصال هوش مصنوعی AvalAI</h4>
+							<p class="god-seo-muted">کلید API اول هوش مصنوعی (<code>avalai.ir</code>) را وارد کنید تا تولید محتوا، متا و دیده شدن در هوش مصنوعی فعال شود:</p>
+							<div style="display:flex;gap:10px;">
+								<input type="password" id="god-seo-wiz-api-key" value="<?php echo esc_attr( $ai_settings['api_key'] ); ?>" placeholder="aa-xxxxxxxxxxxxxxxx" class="god-seo-input-full" dir="ltr" />
+								<button type="button" class="god-seo-btn-ai" id="god-seo-wiz-save-ai">اتصال و ذخیره کلید</button>
+							</div>
+						</div>
+
+						<div class="god-seo-wiz-step">
+							<h4>گام ۳: تکمیل و فعال‌سازی نقشه سایت، ووکامرس و WP Rocket</h4>
+							<p class="god-seo-muted">تمام ۲۲ ماژول کلیدی، نقشه سایت XML، فایل <code>/llms.txt</code> و اصلاح واحد پول ریال/تومان آماده به کار هستند.</p>
+							<button type="button" class="god-seo-btn-primary god-seo-jump-tab" data-target-nav="modules">🎉 تکمیل راه‌اندازی و ورود به داشبورد</button>
+						</div>
+					</div>
+				</div>
+			</section>
+
+		</div>
+		<?php
+	}
+
+	/**
+	 * Map a module's settings_tab slug to the top-level SPA navigation ID.
+	 *
+	 * @param string $tab Tab key.
+	 * @return string
+	 */
+	private function map_module_to_nav( $tab ) {
+		$map = array(
+			'ai-visibility'    => 'ai-visibility',
+			'content-ai'       => 'content-ai',
+			'llms-txt'         => 'llms-txt',
+			'link-genius'      => 'links-redirects',
+			'redirections'     => 'links-redirects',
+			'monitor-404'      => 'links-redirects',
+			'schema'           => 'titles',
+			'woocommerce'      => 'titles',
+			'sitemap'          => 'titles',
+			'local-seo'        => 'titles',
+			'instant-indexing' => 'titles',
+			'general'          => 'titles',
+			'seo-analysis'     => 'seo-audit',
+			'analytics'        => 'seo-audit',
+			'role-manager'     => 'seo-audit',
+			'integrations'     => 'seo-audit',
+		);
+		return isset( $map[ $tab ] ) ? $map[ $tab ] : 'modules';
+	}
+}

@@ -1,0 +1,157 @@
+<?php
+/**
+ * Module: Local SEO Iran & Knowledge Graph (سئو محلی و گراف دانش ایران).
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class God_Seo_Local_Seo {
+
+	/**
+	 * Constructor.
+	 */
+	public function __construct() {
+		add_action( 'wp_head', array( $this, 'output_geo_location_meta' ), 8 );
+		add_shortcode( 'god_seo_contact_info', array( $this, 'render_contact_shortcode' ) );
+		add_shortcode( 'god_seo_breadcrumbs', array( $this, 'render_breadcrumbs_shortcode' ) );
+	}
+
+	/**
+	 * Output Geographic Meta tags (geo.position, ICBM, geo.placename, geo.region) in <head>.
+	 */
+	public function output_geo_location_meta() {
+		$local = get_option( 'god_seo_local', array() );
+		if ( empty( $local['latitude'] ) || empty( $local['longitude'] ) ) {
+			return;
+		}
+
+		$lat  = sanitize_text_field( $local['latitude'] );
+		$lng  = sanitize_text_field( $local['longitude'] );
+		$city = ! empty( $local['city'] ) ? sanitize_text_field( $local['city'] ) : 'تهران';
+
+		echo '<meta name="geo.region" content="IR" />' . "\n";
+		echo '<meta name="geo.placename" content="' . esc_attr( $city ) . '" />' . "\n";
+		echo '<meta name="geo.position" content="' . esc_attr( $lat . ';' . $lng ) . '" />' . "\n";
+		echo '<meta name="ICBM" content="' . esc_attr( $lat . ', ' . $lng ) . '" />' . "\n";
+	}
+
+	/**
+	 * Build Organization / LocalBusiness Schema node for @graph.
+	 *
+	 * @return array
+	 */
+	public static function build_organization_node() {
+		$local = get_option( 'god_seo_local', array() );
+		$type  = ! empty( $local['business_type'] ) ? $local['business_type'] : 'LocalBusiness';
+		$name  = ! empty( $local['business_name'] ) ? $local['business_name'] : get_bloginfo( 'name' );
+
+		$same_as = array();
+		foreach ( array( 'instagram_url', 'telegram_url', 'aparat_url', 'linkedin_url', 'enamad_url', 'map_url' ) as $social_key ) {
+			if ( ! empty( $local[ $social_key ] ) ) {
+				$same_as[] = esc_url_raw( $local[ $social_key ] );
+			}
+		}
+
+		$days = ! empty( $local['opening_days'] ) ? array_map( 'trim', explode( ',', $local['opening_days'] ) ) : array( 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday' );
+
+		$node = array(
+			'@type'       => $type,
+			'@id'         => home_url( '/#organization' ),
+			'name'        => $name,
+			'url'         => home_url( '/' ),
+			'telephone'   => ! empty( $local['phone'] ) ? $local['phone'] : '',
+			'email'       => ! empty( $local['email'] ) ? $local['email'] : get_option( 'admin_email' ),
+			'priceRange'  => ! empty( $local['price_range'] ) ? $local['price_range'] : '$$',
+			'address'     => array(
+				'@type'           => 'PostalAddress',
+				'streetAddress'   => ! empty( $local['street_address'] ) ? $local['street_address'] : '',
+				'addressLocality' => ! empty( $local['city'] ) ? $local['city'] : 'تهران',
+				'addressRegion'   => ! empty( $local['province'] ) ? $local['province'] : 'تهران',
+				'postalCode'      => ! empty( $local['postal_code'] ) ? $local['postal_code'] : '',
+				'addressCountry'  => ! empty( $local['country'] ) ? $local['country'] : 'IR',
+			),
+			'openingHoursSpecification' => array(
+				array(
+					'@type'     => 'OpeningHoursSpecification',
+					'dayOfWeek' => $days,
+					'opens'     => ! empty( $local['opens'] ) ? $local['opens'] : '09:00',
+					'closes'    => ! empty( $local['closes'] ) ? $local['closes'] : '18:00',
+				),
+			),
+		);
+
+		if ( ! empty( $local['logo_url'] ) ) {
+			$node['logo']  = $local['logo_url'];
+			$node['image'] = $local['logo_url'];
+		}
+
+		if ( ! empty( $local['latitude'] ) && ! empty( $local['longitude'] ) ) {
+			$node['geo'] = array(
+				'@type'     => 'GeoCoordinates',
+				'latitude'  => (float) $local['latitude'],
+				'longitude' => (float) $local['longitude'],
+			);
+		}
+
+		if ( ! empty( $same_as ) ) {
+			$node['sameAs'] = array_values( $same_as );
+		}
+
+		return $node;
+	}
+
+	/**
+	 * Render [god_seo_contact_info] shortcode for Local SEO pages.
+	 *
+	 * @return string
+	 */
+	public function render_contact_shortcode() {
+		$local = get_option( 'god_seo_local', array() );
+		$name  = ! empty( $local['business_name'] ) ? $local['business_name'] : get_bloginfo( 'name' );
+
+		ob_start();
+		?>
+		<div class="god-seo-local-card" dir="rtl" style="padding:20px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;line-height:1.8;">
+			<h3 style="margin-top:0;"><?php echo esc_html( $name ); ?></h3>
+			<?php if ( ! empty( $local['street_address'] ) ) : ?>
+				<div><strong>آدرس:</strong> <?php echo esc_html( $local['province'] . '، ' . $local['city'] . '، ' . $local['street_address'] ); ?></div>
+			<?php endif; ?>
+			<?php if ( ! empty( $local['phone'] ) ) : ?>
+				<div><strong>تلفن تماس:</strong> <a href="tel:<?php echo esc_attr( $local['phone'] ); ?>"><?php echo esc_html( $local['phone'] ); ?></a></div>
+			<?php endif; ?>
+			<?php if ( ! empty( $local['opens'] ) && ! empty( $local['closes'] ) ) : ?>
+				<div><strong>ساعات کاری:</strong> شنبه تا پنجشنبه از <?php echo esc_html( $local['opens'] ); ?> تا <?php echo esc_html( $local['closes'] ); ?></div>
+			<?php endif; ?>
+		</div>
+		<?php
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Render [god_seo_breadcrumbs] shortcode.
+	 *
+	 * @return string
+	 */
+	public function render_breadcrumbs_shortcode() {
+		$node = God_Seo_Schema::build_breadcrumb_node();
+		if ( empty( $node['itemListElement'] ) ) {
+			return '';
+		}
+
+		$sep    = God_Seo_Helper::get_opt( 'god_seo_options', 'breadcrumbs_sep', '»' );
+		$pieces = array();
+
+		foreach ( $node['itemListElement'] as $idx => $item ) {
+			$is_last = ( $idx === count( $node['itemListElement'] ) - 1 );
+			if ( $is_last ) {
+				$pieces[] = '<span class="god-seo-bc-current" aria-current="page">' . esc_html( $item['name'] ) . '</span>';
+			} else {
+				$pieces[] = '<a href="' . esc_url( $item['item'] ) . '">' . esc_html( $item['name'] ) . '</a>';
+			}
+		}
+
+		return '<nav class="god-seo-breadcrumbs" aria-label="Breadcrumb" dir="rtl">' . implode( ' <span class="god-seo-bc-sep">' . esc_html( $sep ) . '</span> ', $pieces ) . '</nav>';
+	}
+}
