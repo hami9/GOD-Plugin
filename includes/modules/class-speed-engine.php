@@ -1,6 +1,6 @@
 <?php
 /**
- * Module: GOD Speed & Rocket Engine (موتور کامل کش، بهینه‌سازی سرعت، Core Web Vitals و پایگاه داده - معادل بومی و اوپن‌سورس WP Rocket PRO).
+ * Module: GOD Rocket Engine (موتور کامل کش، بهینه‌سازی سرعت، Core Web Vitals، CDN و پایگاه داده - معادل بومی و اوپن‌سورس WP Rocket PRO).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -73,10 +73,19 @@ class God_Seo_Speed_Engine {
 		add_action( 'wp_update_nav_menu', array( $this, 'purge_all_cache' ) );
 		add_action( 'switch_theme', array( $this, 'purge_all_cache' ) );
 		add_action( 'woocommerce_product_set_stock', array( $this, 'purge_all_cache' ) );
+
+		// 7. Scheduled Automatic Database Cleanup (WP Rocket Database Schedule).
+		add_action( 'god_rocket_scheduled_db_cleanup', array( __CLASS__, 'optimize_database' ) );
+		if ( ! empty( $this->settings['schedule_db_cleanup'] ) && 'none' !== $this->settings['schedule_db_cleanup'] ) {
+			if ( ! wp_next_scheduled( 'god_rocket_scheduled_db_cleanup' ) ) {
+				$recurrence = 'daily' === $this->settings['schedule_db_cleanup'] ? 'daily' : 'weekly';
+				wp_schedule_event( time() + HOUR_IN_SECONDS, $recurrence, 'god_rocket_scheduled_db_cleanup' );
+			}
+		}
 	}
 
 	/**
-	 * Get speed engine configuration with optimal defaults.
+	 * Get GOD Rocket configuration with optimal defaults matching WP Rocket PRO.
 	 *
 	 * @return array
 	 */
@@ -85,24 +94,31 @@ class God_Seo_Speed_Engine {
 			'enable_page_cache'           => 1,
 			'cache_mobile'                => 1,
 			'separate_mobile_cache'       => 1,
+			'cache_logged_in_users'       => 0,
 			'cache_lifespan_hours'        => 10,
 			'minify_html'                 => 1,
 			'minify_inline_css_js'        => 1,
+			'optimize_css_delivery'       => 0,
+			'rucss_safelist'              => "dashicons\nadmin-bar\nwoocommerce",
 			'defer_js'                    => 1,
+			'exclude_defer_js'            => "jquery.min.js\njquery.js",
 			'delay_js_execution'          => 1,
 			'delay_js_patterns'           => "gtag(\ngoogletagmanager.com\ngoogle-analytics.com\ncrisp.chat\nraychat.io\ngoftino.com\nyektanet.com\ntapsell.ir\nhotjar.com\nclarity.ms",
 			'delay_js_keywords'           => "gtag(\ngoogletagmanager.com\ngoogle-analytics.com\ncrisp.chat\nraychat.io\ngoftino.com\nyektanet.com\ntapsell.ir\nhotjar.com\nclarity.ms",
-			'optimize_css_delivery'       => 1,
 			'content_visibility_auto'     => 1,
 			'defer_offscreen_rendering'   => 1,
 			'critical_css'                => '',
 			'optimize_lcp_and_lazyload'   => 1,
 			'lcp_fetchpriority_high'      => 1,
 			'lazyload_images'             => 1,
+			'lazyload_bg_images'          => 1,
 			'lazyload_iframes'            => 1,
+			'youtube_aparat_facade'       => 1,
 			'add_missing_dims'            => 1,
 			'add_missing_image_dims'      => 1,
 			'webp_replace'                => 1,
+			'optimize_google_fonts'       => 1,
+			'preload_fonts'               => '',
 			'speculation_rules'           => 1,
 			'enable_speculation_rules'    => 1,
 			'speculation_eagerness'       => 'moderate',
@@ -112,9 +128,15 @@ class God_Seo_Speed_Engine {
 			'remove_query_strings'        => 1,
 			'disable_xmlrpc'              => 1,
 			'heartbeat_Freq'              => 60,
+			'heartbeat_disable_frontend'  => 0,
 			'optimize_wc_cart_fragments'  => 1,
+			'enable_cdn'                  => 0,
+			'cdn_cname'                   => '',
 			'preconnect_domains'          => "https://fonts.googleapis.com\nhttps://fonts.gstatic.com",
 			'exclude_cache_uris'          => "/cart/\n/checkout/\n/my-account/\n/llms.txt\n/sitemap",
+			'exclude_cache_cookies'       => "woocommerce_items_in_cart\nwp_woocommerce_session_",
+			'exclude_user_agents'         => '',
+			'schedule_db_cleanup'         => 'weekly',
 			'force_when_wp_rocket_active' => 0,
 		);
 
@@ -150,11 +172,19 @@ class God_Seo_Speed_Engine {
 		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return false;
 		}
+		if ( isset( $_SERVER['REQUEST_URI'] ) && false !== stripos( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), 'wp-login.php' ) ) {
+			return false;
+		}
 		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' !== strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) ) {
 			return false;
 		}
-		if ( is_user_logged_in() || is_404() || is_search() || is_feed() || is_preview() || is_robots() || is_trackback() || is_embed() ) {
+		if ( is_404() || is_search() || is_feed() || is_preview() || is_robots() || is_trackback() || is_embed() ) {
 			return false;
+		}
+		if ( is_user_logged_in() ) {
+			if ( empty( $this->settings['cache_logged_in_users'] ) || current_user_can( 'manage_options' ) ) {
+				return false;
+			}
 		}
 		if ( is_singular() && post_password_required() ) {
 			return false;
@@ -165,7 +195,7 @@ class God_Seo_Speed_Engine {
 
 		// Do not cache requests with non-tracking query parameters (e.g. ?p=123, ?add-to-cart=, filters).
 		if ( ! empty( $_GET ) ) {
-			$allowed_utm = array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid' );
+			$allowed_utm = array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'ynsrc' );
 			$other_keys  = array_diff( array_keys( $_GET ), $allowed_utm );
 			if ( ! empty( $other_keys ) ) {
 				return false;
@@ -178,6 +208,32 @@ class God_Seo_Speed_Engine {
 		}
 		if ( ! empty( $_COOKIE['woocommerce_items_in_cart'] ) && '0' !== (string) $_COOKIE['woocommerce_items_in_cart'] ) {
 			return false;
+		}
+
+		// Custom excluded cookies (WP Rocket Never Cache Cookies).
+		if ( ! empty( $this->settings['exclude_cache_cookies'] ) && ! empty( $_COOKIE ) ) {
+			$cookie_rules = array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['exclude_cache_cookies'] ) ) );
+			foreach ( array_keys( $_COOKIE ) as $c_name ) {
+				foreach ( $cookie_rules as $c_rule ) {
+					if ( 'woocommerce_items_in_cart' === $c_rule ) {
+						continue;
+					}
+					if ( '' !== $c_rule && false !== stripos( (string) $c_name, $c_rule ) ) {
+						return false;
+					}
+				}
+			}
+		}
+
+		// Custom excluded User Agents (WP Rocket Never Cache User Agents).
+		if ( ! empty( $this->settings['exclude_user_agents'] ) && ! empty( $_SERVER['HTTP_USER_AGENT'] ) ) {
+			$ua       = sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) );
+			$ua_rules = array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['exclude_user_agents'] ) ) );
+			foreach ( $ua_rules as $ua_rule ) {
+				if ( '' !== $ua_rule && false !== stripos( $ua, $ua_rule ) ) {
+					return false;
+				}
+			}
 		}
 
 		$uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
@@ -196,7 +252,7 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
-	 * Compute disk cache file path for current URL & device type.
+	 * Compute disk cache file path for current URL, device type & optional logged-in user.
 	 *
 	 * @return string
 	 */
@@ -205,7 +261,8 @@ class God_Seo_Speed_Engine {
 		$uri       = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
 		$path_only = wp_parse_url( $uri, PHP_URL_PATH );
 		$is_mobile = ( ! empty( $this->settings['separate_mobile_cache'] ) && wp_is_mobile() ) ? '-mobile' : '-desktop';
-		$hash      = md5( $host . $path_only . $is_mobile );
+		$user_key  = ( is_user_logged_in() && ! empty( $this->settings['cache_logged_in_users'] ) ) ? '-u' . get_current_user_id() : '';
+		$hash      = md5( $host . $path_only . $is_mobile . $user_key );
 
 		return $this->cache_dir . $hash . '.html';
 	}
@@ -235,7 +292,7 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
-	 * Output Buffer Callback: Optimizes HTML, CSS, JS, LCP, and writes to disk cache.
+	 * Output Buffer Callback: Optimizes HTML, CSS, JS, LCP, CDN, and writes to disk cache.
 	 *
 	 * @param string $html Raw page HTML.
 	 * @return string Optimized HTML.
@@ -245,34 +302,46 @@ class God_Seo_Speed_Engine {
 			return $html;
 		}
 
-		// 1. Delay JS Execution until user interaction (WP Rocket Delay JS feature).
+		// 1. Optimize CSS Delivery (Async Non-Critical Stylesheets — WP Rocket Optimize CSS Delivery).
+		if ( ! empty( $this->settings['optimize_css_delivery'] ) ) {
+			$html = $this->apply_async_css_delivery( $html );
+		}
+
+		// 2. Delay JS Execution until user interaction (WP Rocket Delay JS feature).
 		if ( ! empty( $this->settings['delay_js_execution'] ) ) {
 			$html = $this->apply_delay_js( $html );
 		}
 
-		// 2. Defer non-critical JavaScript files.
+		// 3. Defer non-critical JavaScript files.
 		if ( ! empty( $this->settings['defer_js'] ) ) {
 			$html = $this->apply_defer_js( $html );
 		}
 
-		// 3. Optimize Google Fonts (add display=swap if missing).
-		$html = preg_replace_callback(
-			'#https://fonts\.googleapis\.com/css2?\?[^"\'>\s]+#i',
-			function( $m ) {
-				return ( false === stripos( $m[0], 'display=' ) ) ? $m[0] . '&display=swap' : $m[0];
-			},
-			$html
-		);
+		// 4. Optimize Google Fonts (add display=swap if missing).
+		if ( ! empty( $this->settings['optimize_google_fonts'] ) ) {
+			$html = preg_replace_callback(
+				'#https://fonts\.googleapis\.com/css2?\?[^"\'>\s]+#i',
+				function( $m ) {
+					return ( false === stripos( $m[0], 'display=' ) ) ? $m[0] . '&display=swap' : $m[0];
+				},
+				$html
+			);
+		}
 
-		// 4. Minify Inline CSS & JS and HTML whitespace.
+		// 5. Rewrite static assets to CDN CNAME if enabled (ArvanCloud / Cloudflare / RocketCDN).
+		if ( ! empty( $this->settings['enable_cdn'] ) && ! empty( $this->settings['cdn_cname'] ) ) {
+			$html = $this->apply_cdn_rewrite( $html );
+		}
+
+		// 6. Minify Inline CSS & JS and HTML whitespace.
 		if ( ! empty( $this->settings['minify_html'] ) ) {
 			$html = $this->minify_html_document( $html );
 		}
 
-		$stamp = "\n<!-- Optimized & Cached by GOD SEO + Rocket Speed Engine by hami (https://hami9.ir) (" . current_time( 'mysql' ) . ") -->";
+		$stamp = "\n<!-- Cached & Optimized by GOD Rocket PRO Engine by hami (https://hami9.ir) (" . current_time( 'mysql' ) . ") -->";
 		$html .= $stamp;
 
-		// 5. Save to Disk Cache if enabled and response is HTTP 200.
+		// 7. Save to Disk Cache if enabled and response is HTTP 200.
 		$http_code = function_exists( 'http_response_code' ) ? (int) http_response_code() : 200;
 		if ( ! empty( $this->settings['enable_page_cache'] ) && ( 200 === $http_code || 0 === $http_code ) && ! is_404() ) {
 			if ( ! is_dir( $this->cache_dir ) ) {
@@ -286,6 +355,57 @@ class God_Seo_Speed_Engine {
 		}
 
 		return $html;
+	}
+
+	/**
+	 * Convert render-blocking stylesheets into non-blocking preload links with noscript fallback (WP Rocket Optimize CSS Delivery).
+	 *
+	 * @param string $html Page HTML.
+	 * @return string
+	 */
+	private function apply_async_css_delivery( $html ) {
+		$safelist = array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['rucss_safelist'] ) ) );
+		return preg_replace_callback(
+			'/<link\b([^>]*\brel=(["\'])stylesheet\2[^>]*)>/i',
+			function( $m ) use ( $safelist ) {
+				$tag = $m[0];
+				if ( false !== stripos( $tag, 'media="print"' ) || false !== stripos( $tag, 'onload=' ) ) {
+					return $tag;
+				}
+				foreach ( $safelist as $safe ) {
+					if ( '' !== $safe && false !== stripos( $tag, $safe ) ) {
+						return $tag;
+					}
+				}
+				if ( ! preg_match( '/\bhref=(["\'])([^"\']+)\1/i', $tag, $href_m ) ) {
+					return $tag;
+				}
+				$href = $href_m[2];
+				return '<link rel="preload" as="style" href="' . esc_attr( $href ) . '" onload="this.onload=null;this.rel=\'stylesheet\'">' .
+					'<noscript>' . $tag . '</noscript>';
+			},
+			$html
+		);
+	}
+
+	/**
+	 * Rewrite static wp-content/wp-includes URLs to the configured CDN CNAME.
+	 *
+	 * @param string $html Page HTML.
+	 * @return string
+	 */
+	private function apply_cdn_rewrite( $html ) {
+		$cdn_url  = rtrim( trim( (string) $this->settings['cdn_cname'] ), '/' );
+		$site_url = rtrim( site_url(), '/' );
+		if ( empty( $cdn_url ) || 0 !== strpos( $cdn_url, 'http' ) || $cdn_url === $site_url ) {
+			return $html;
+		}
+		$escaped_site = preg_quote( $site_url, '#' );
+		return preg_replace(
+			'#' . $escaped_site . '(/(?:wp-content|wp-includes)/[^"\'\s\)>]+\.(?:css|js|jpe?g|png|gif|webp|avif|svg|woff2?|ttf|eot))#i',
+			$cdn_url . '$1',
+			$html
+		);
 	}
 
 	/**
@@ -539,6 +659,17 @@ class God_Seo_Speed_Engine {
 			if ( 0 === strpos( $domain, 'http' ) ) {
 				echo '<link rel="preconnect" href="' . esc_url( $domain ) . '" crossorigin />' . "\n";
 				echo '<link rel="dns-prefetch" href="' . esc_url( $domain ) . '" />' . "\n";
+			}
+		}
+
+		// Preload Fonts (WP Rocket Preload Fonts — ideal for IRANSansX, Vazirmatn, YekanBakh .woff2).
+		if ( ! empty( $this->settings['preload_fonts'] ) ) {
+			$font_urls = array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['preload_fonts'] ) ) );
+			foreach ( $font_urls as $furl ) {
+				if ( '' !== $furl ) {
+					$full_furl = ( 0 === strpos( $furl, '/' ) && 0 !== strpos( $furl, '//' ) ) ? home_url( $furl ) : $furl;
+					echo '<link rel="preload" href="' . esc_url( $full_furl ) . '" as="font" type="font/woff2" crossorigin />' . "\n";
+				}
 			}
 		}
 

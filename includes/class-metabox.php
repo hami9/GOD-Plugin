@@ -120,22 +120,59 @@ class God_Seo_Metabox {
 		?>
 		<div class="god-seo-metabox-wrap" dir="rtl" data-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" data-post-type="<?php echo esc_attr( $post->post_type ); ?>">
 
-			<!-- Top Navigation Tabs (Exact Match to Screenshot 1 & 2) -->
+			<!-- =========================================================
+			     SEO CO-PILOT COMMAND BAR (وضعیت لحظه‌ای + چی کم دارم؟ + سئو ۱ کلیکی)
+			     ========================================================= -->
+			<div class="god-seo-copilot-bar">
+				<div class="god-seo-copilot-main">
+					<div class="god-seo-score-ring-box" id="god-seo-top-score-ring">
+						<span class="god-seo-ring-num" id="god-seo-top-score-num"><?php echo esc_html( (string) $score ); ?></span>
+						<span class="god-seo-ring-sub">از 100</span>
+					</div>
+					<div class="god-seo-copilot-info">
+						<div class="god-seo-copilot-title-row">
+							<strong>دستیار هوشمند سئو <?php echo $is_product ? 'محصول ووکامرس' : 'مقاله و صفحه'; ?></strong>
+							<span class="god-seo-status-tag" id="god-seo-top-status-tag">در حال آنالیز زنده...</span>
+						</div>
+						<div class="god-seo-live-metrics-strip">
+							<span><i class="dashicons dashicons-edit"></i> کلمات: <strong id="god-seo-metric-words">0</strong> <small>(هدف: <?php echo $is_product ? '600+' : '1200+'; ?>)</small></span>
+							<span><i class="dashicons dashicons-heading"></i> هدینگ H2/H3: <strong id="god-seo-metric-headings">0</strong></span>
+							<span><i class="dashicons dashicons-format-image"></i> تصاویر: <strong id="god-seo-metric-images">0</strong></span>
+							<span><i class="dashicons dashicons-admin-links"></i> لینک‌ها: <strong id="god-seo-metric-links">0</strong></span>
+							<span><i class="dashicons dashicons-clock"></i> مطالعه: <strong id="god-seo-metric-readtime">1 دقیقه</strong></span>
+						</div>
+						<div class="god-seo-missing-strip" id="god-seo-missing-pills">
+							<span class="god-seo-missing-label">چی کم دارم؟</span>
+							<span class="god-seo-missing-chip">در حال بررسی...</span>
+						</div>
+					</div>
+				</div>
+				<div class="god-seo-copilot-actions">
+					<button type="button" class="god-seo-btn-autopilot" id="god-seo-1click-autopilot-btn" title="تولید خودکار کلمه کلیدی، عنوان سئو، توضیحات متا، کلمات LSI، خلاصه GEO و سوالات متداول در ۱ کلیک">
+						<span class="dashicons dashicons-superhero"></span> سئو خودکار ۱ کلیکی کل صفحه
+					</button>
+					<button type="button" class="god-seo-btn-sm" id="god-seo-ai-competitor-btn" title="مقایسه صفحه شما با ۳ رتبه اول گوگل و پیدا کردن شکاف محتوایی">
+						<span class="dashicons dashicons-chart-bar"></span> آنالیز رقبا و شکاف محتوا
+					</button>
+				</div>
+			</div>
+
+			<!-- Top Navigation Tabs -->
 			<div class="god-seo-mb-tabs" role="tablist">
 				<button type="button" class="god-seo-mb-tab active" data-tab="general">
-					<span class="dashicons dashicons-admin-generic"></span> عمومی
+					<span class="dashicons dashicons-admin-generic"></span> عمومی و چک‌لیست سئو
 				</button>
 				<button type="button" class="god-seo-mb-tab" data-tab="advanced">
-					<span class="dashicons dashicons-yes-alt"></span> پیشرفته
+					<span class="dashicons dashicons-yes-alt"></span> پیشرفته و ربات‌ها
 				</button>
 				<button type="button" class="god-seo-mb-tab" data-tab="schema">
-					<span class="dashicons <?php echo $is_product ? 'dashicons-cart' : 'dashicons-editor-code'; ?>"></span> طرحواره
+					<span class="dashicons <?php echo $is_product ? 'dashicons-cart' : 'dashicons-editor-code'; ?>"></span> طرحواره و <?php echo $is_product ? 'ترب/ایمالز' : 'FAQ'; ?>
 				</button>
 				<button type="button" class="god-seo-mb-tab" data-tab="social">
 					<span class="dashicons dashicons-share"></span> شبکه‌های اجتماعی
 				</button>
 				<button type="button" class="god-seo-mb-tab god-seo-mb-tab-ai" data-tab="ai">
-					<span class="dashicons dashicons-superhero"></span> هوش مصنوعی AvalAI و GEO
+					<span class="dashicons dashicons-superhero"></span> هوش مصنوعی AvalAI، رقبا و GEO
 				</button>
 			</div>
 
@@ -147,27 +184,62 @@ class God_Seo_Metabox {
 				<!-- SERP Preview Section -->
 				<div class="god-seo-serp-section">
 					<div class="god-seo-serp-header">
-						<span class="god-seo-section-label">پیش نمایش</span>
+						<span class="god-seo-section-label">پیش‌نمایش زنده در نتایج گوگل (Google SERP)</span>
+						<div class="god-seo-serp-device-toggle">
+							<button type="button" class="god-seo-device-btn active" data-serp-device="desktop"><span class="dashicons dashicons-desktop"></span> دسکتاپ</button>
+							<button type="button" class="god-seo-device-btn" data-serp-device="mobile"><span class="dashicons dashicons-smartphone"></span> موبایل</button>
+						</div>
 					</div>
-					<div class="god-seo-serp-card">
+					<div class="god-seo-serp-card" id="god-seo-serp-preview-card">
 						<div class="god-seo-serp-url" id="god-seo-live-url"><?php echo esc_html( $permalink ); ?></div>
 						<div class="god-seo-serp-title" id="god-seo-live-title"><?php echo esc_html( $preview_title ); ?></div>
 						<div class="god-seo-serp-desc" id="god-seo-live-desc"><?php echo esc_html( $preview_desc ); ?></div>
 					</div>
 					<div class="god-seo-serp-actions">
-						<button type="button" class="god-seo-btn-primary" id="god-seo-open-snippet-modal">ویرایش Snippet</button>
-						<button type="button" class="god-seo-btn-ai" id="god-seo-ai-quick-meta">✨ تولید خودکار Snippet با AvalAI</button>
+						<button type="button" class="god-seo-btn-primary" id="god-seo-open-snippet-modal"><span class="dashicons dashicons-edit"></span> ویرایش Snippet</button>
+						<button type="button" class="god-seo-btn-ai" id="god-seo-ai-quick-meta"><span class="dashicons dashicons-superhero-alt"></span> تولید خودکار Snippet با AvalAI</button>
+						<button type="button" class="god-seo-btn-sm" id="god-seo-ai-quick-pros-cons"><span class="dashicons dashicons-editor-table"></span> درج باکس مزایا و معایب در متن</button>
 					</div>
+				</div>
+
+				<!-- Competitor Benchmark Card (مقایسه زنده با ۳ رتبه اول گوگل) -->
+				<div class="god-seo-benchmark-card">
+					<div class="god-seo-benchmark-head">
+						<div>
+							<strong><span class="dashicons dashicons-awards" style="color:#6366f1;"></span> مقایسه زنده صفحه شما با میانگین ۳ رتبه اول گوگل (SERP Benchmark)</strong>
+							<span class="god-seo-muted" style="display:block;font-size:12px;">معیارهای صفحه اول گوگل برای <?php echo $is_product ? 'صفحه محصول فروشگاهی' : 'مقاله و محتوای تخصصی'; ?></span>
+						</div>
+						<button type="button" class="god-seo-btn-sm" id="god-seo-run-gap-inline-btn"><span class="dashicons dashicons-search"></span> کشف شکاف محتوایی رقبا (AI Gap)</button>
+					</div>
+					<div class="god-seo-benchmark-grid">
+						<div class="god-seo-bench-item">
+							<div class="god-seo-bench-top"><span>حجم محتوا (کلمات)</span><strong id="god-seo-bm-words-label">0 / <?php echo $is_product ? '600' : '1200'; ?></strong></div>
+							<div class="god-seo-bench-track"><div class="god-seo-bench-fill" id="god-seo-bm-words-bar" style="width:10%;"></div></div>
+						</div>
+						<div class="god-seo-bench-item">
+							<div class="god-seo-bench-top"><span>زیرعنوان‌ها (H2/H3)</span><strong id="god-seo-bm-headings-label">0 / <?php echo $is_product ? '4' : '6'; ?></strong></div>
+							<div class="god-seo-bench-track"><div class="god-seo-bench-fill" id="god-seo-bm-headings-bar" style="width:10%;"></div></div>
+						</div>
+						<div class="god-seo-bench-item">
+							<div class="god-seo-bench-top"><span>چگالی کلمه کلیدی</span><strong id="god-seo-bm-density-label">0% (هدف: 1%–2%)</strong></div>
+							<div class="god-seo-bench-track"><div class="god-seo-bench-fill" id="god-seo-bm-density-bar" style="width:10%;"></div></div>
+						</div>
+						<div class="god-seo-bench-item">
+							<div class="god-seo-bench-top"><span>رسانه و لینک‌سازی</span><strong id="god-seo-bm-media-label">0 / 4</strong></div>
+							<div class="god-seo-bench-track"><div class="god-seo-bench-fill" id="god-seo-bm-media-bar" style="width:10%;"></div></div>
+						</div>
+					</div>
+					<div id="god-seo-competitor-gap-box" style="display:none;margin-top:12px;padding:14px;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;font-size:13px;line-height:1.8;"></div>
 				</div>
 
 				<!-- Focus Keyword Bar (کلمه کلیدی اصلی + Score Badge + Pillar Checkbox) -->
 				<div class="god-seo-kw-section">
 					<div class="god-seo-kw-header">
 						<label class="god-seo-section-label" for="god-seo-kw-tag-input">
-							کلمه کلیدی اصلی
+							کلمه کلیدی اصلی و کلمات فرعی (LSI)
 							<span class="god-seo-help-tip" title="اولین کلمه کلیدی با ستاره (★) به عنوان کلمه کلیدی اصلی در نظر گرفته می‌شود. برای افزودن کلمات کلیدی بعدی، عبارت را تایپ کرده و Enter بزنید.">?</span>
 						</label>
-						<button type="button" class="god-seo-trend-btn" id="god-seo-open-kw-research" title="تحقیق کلمات کلیدی و پیشنهادهای هوش مصنوعی AvalAI">📈</button>
+						<button type="button" class="god-seo-trend-btn" id="god-seo-open-kw-research" title="تحقیق کلمات کلیدی و پیشنهادهای هوش مصنوعی AvalAI"><span class="dashicons dashicons-chart-line"></span> پیشنهاد کلمات کلیدی LSI</button>
 					</div>
 
 					<div class="god-seo-kw-bar">
@@ -183,13 +255,12 @@ class God_Seo_Metabox {
 					</div>
 
 					<div class="god-seo-pillar-notice">
-						<span>برای کسب <strong>نمره 100/100</strong> موارد تیک نخورده در چک‌لیست زیر را کامل کنید یا از دکمه <a href="#" id="god-seo-jump-to-ai">بهینه‌ساز ۱ کلیکی AvalAI</a> استفاده نمایید.</span>
+						<span>برای کسب <strong>نمره 100/100</strong> موارد تیک نخورده در چک‌لیست زیر را کامل کنید یا روی دکمه <a href="#" id="god-seo-jump-to-ai">سئو خودکار ۱ کلیکی AvalAI</a> کلیک نمایید.</span>
 					</div>
 
 					<label class="god-seo-pillar-checkbox">
 						<input type="checkbox" name="god_seo_pillar_content" id="god-seo-pillar-content" value="1" <?php checked( $pillar ); ?> />
-						<span>این نوشته یک محتوای پایه است.</span>
-						<span class="god-seo-help-tip" title="محتوای پایه (Pillar Content) مهم‌ترین صفحات مرجع یا دسته‌بندی اصلی سایت شما هستند که پیشنهادهای لینک‌سازی داخلی اولویت بیشتری به آن‌ها می‌دهد.">?</span>
+						<span>این نوشته یک محتوای پایه (Pillar Content) است و در پیشنهادهای لینک داخلی اولویت بالایی دارد.</span>
 					</label>
 				</div>
 
@@ -507,20 +578,22 @@ class God_Seo_Metabox {
 			     ========================================================= -->
 			<div class="god-seo-mb-panel" id="god-seo-mb-panel-ai">
 				<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
-					<div style="padding:16px;background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;">
-						<h4 style="margin-top:0;color:#4f46e5;">🤖 دستیار هوشمند تولید محتوا و رفع خطای سئو (AvalAI)</h4>
-						<p style="font-size:12px;color:#475569;line-height:1.7;">با یک کلیک عنوان، متا، پاراگراف مقدمه استاندارد با کلمه کلیدی اصلی و سوالات متداول را با API اول هوش مصنوعی (AvalAI) تولید کنید.</p>
+					<div style="padding:18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
+						<h4 style="margin-top:0;color:#1e293b;display:flex;align-items:center;gap:6px;"><span class="dashicons dashicons-superhero" style="color:#4f46e5;"></span> دستیار هوشمند سئو، محتوا و تحلیل رقبا (AvalAI)</h4>
+						<p style="font-size:12.5px;color:#475569;line-height:1.7;">تمام ابزارهای تخصصی یک کارشناس ارشد سئو برای رساندن سریع صفحه به رتبه ۱ گوگل:</p>
 						<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
-							<button type="button" class="god-seo-btn-ai" id="god-seo-ai-btn-meta">✨ تولید عنوان و توضیحات متا</button>
-							<button type="button" class="god-seo-btn-primary" id="god-seo-ai-btn-intro">✍️ تولید پاراگراف مقدمه سئو شده (رفع خطا)</button>
-							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-kw">🔍 پیشنهاد کلمات کلیدی LSI و سوالات</button>
+							<button type="button" class="god-seo-btn-ai" id="god-seo-ai-btn-meta"><span class="dashicons dashicons-edit"></span> تولید عنوان و توضیحات متا</button>
+							<button type="button" class="god-seo-btn-primary" id="god-seo-ai-btn-intro"><span class="dashicons dashicons-welcome-write-blog"></span> تولید پاراگراف مقدمه سئو شده</button>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-pros-cons"><span class="dashicons dashicons-editor-table"></span> تولید باکس مزایا و معایب در متن</button>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-gap"><span class="dashicons dashicons-chart-bar"></span> آنالیز شکاف محتوای رقبا (Content Gap)</button>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-kw"><span class="dashicons dashicons-tag"></span> پیشنهاد کلمات کلیدی LSI و سوالات</button>
 						</div>
-						<div id="god-seo-ai-editor-output" style="margin-top:12px;display:none;padding:12px;background:#fff;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;line-height:1.8;"></div>
+						<div id="god-seo-ai-editor-output" style="margin-top:12px;display:none;padding:14px;background:#fff;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;line-height:1.8;"></div>
 					</div>
 
-					<div style="padding:16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;">
-						<h4 style="margin-top:0;color:#047857;">🌐 خلاصه استناد موتورهای هوش مصنوعی (GEO AI Summary)</h4>
-						<p style="font-size:12px;color:#475569;line-height:1.7;">این خلاصه به صورت مستقیم در متاتگ <code>ai:summary</code> و فایل <code>/llms.txt</code> قرار می‌گیرد تا ChatGPT، Gemini و Perplexity دقیقاً به این صفحه استناد کنند.</p>
+					<div style="padding:18px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;">
+						<h4 style="margin-top:0;color:#047857;display:flex;align-items:center;gap:6px;"><span class="dashicons dashicons-admin-site-alt3" style="color:#059669;"></span> خلاصه استناد موتورهای هوش مصنوعی (GEO AI Summary)</h4>
+						<p style="font-size:12.5px;color:#475569;line-height:1.7;">این خلاصه به صورت مستقیم در متاتگ <code>ai:summary</code> و فایل <code>/llms.txt</code> قرار می‌گیرد تا ChatGPT، Gemini و Perplexity دقیقاً به این صفحه استناد کنند.</p>
 						<textarea name="god_seo_ai_summary" id="god-seo-ai-summary-input" rows="4" class="god-seo-input-full" placeholder="خلاصه ۲ جمله‌ای دقیق از محصول یا مقاله برای ربات‌های هوش مصنوعی..."><?php echo esc_textarea( $ai_summary ); ?></textarea>
 					</div>
 				</div>

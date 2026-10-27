@@ -195,12 +195,12 @@ class God_Seo_Module_Manager {
 			),
 			'wp-rocket'        => array(
 				'id'          => 'wp-rocket',
-				'title'       => 'موتور سرعت و کش بومی (WP Rocket PRO Engine)',
-				'badge'       => 'ROCKET PRO',
+				'title'       => 'پکیج سرعت و کش بومی (GOD Rocket PRO)',
+				'badge'       => 'GOD ROCKET',
 				'badge_type'  => 'iran',
 				'icon'        => 'dashicons-performance',
 				'category'    => 'integrations',
-				'description' => 'موتور کامل کش صفحات HTML و موبایل، تاخیر جاوااسکریپت (Delay JS)، فشرده‌سازی HTML/CSS/JS، بهینه‌سازی LCP با fetchpriority، Speculation Rules API و پاکسازی دیتابیس.',
+				'description' => 'موتور کامل کش صفحات HTML و موبایل، تاخیر جاوااسکریپت (Delay JS)، حذف CSS بلااستفاده/بارگذاری غیرهمزمان، بهینه‌سازی LCP با fetchpriority، پیش‌نمایش آپارات/یوتیوب، Speculation Rules API، شبکه CDN (آروان/کلودفلر) و پاکسازی دیتابیس.',
 				'settings_tab'=> 'speed',
 			),
 			'acf'              => array(
@@ -266,6 +266,10 @@ class God_Seo_Module_Manager {
 		$states = get_option( 'god_seo_modules', array() );
 		if ( ! is_array( $states ) ) {
 			return true;
+		}
+		if ( ! isset( $states[ $module_id ] ) ) {
+			$off_by_default = array( 'amp', 'bbpress', 'buddypress', 'web-stories', 'podcast', 'news-sitemap' );
+			return ! in_array( $module_id, $off_by_default, true );
 		}
 		return ! empty( $states[ $module_id ] );
 	}

@@ -182,10 +182,14 @@ class God_Seo_Installer {
 			'buddypress'       => false,
 			'web-stories'      => false,
 			'podcast'          => false,
+			'pro-extensions'   => true,
 		);
 
-		if ( false === get_option( 'god_seo_modules' ) ) {
+		$existing_modules = get_option( 'god_seo_modules' );
+		if ( false === $existing_modules || ! is_array( $existing_modules ) ) {
 			update_option( 'god_seo_modules', $default_modules );
+		} else {
+			update_option( 'god_seo_modules', wp_parse_args( $existing_modules, $default_modules ) );
 		}
 
 		$default_options = array(

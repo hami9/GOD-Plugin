@@ -372,6 +372,91 @@
 				scorePillEl.style.color = '#dc2626';
 			}
 		}
+
+		// Update Top Co-Pilot Command Bar & Live Metrics
+		const topRing = document.getElementById('god-seo-top-score-ring');
+		const topNum = document.getElementById('god-seo-top-score-num');
+		const topStatus = document.getElementById('god-seo-top-status-tag');
+		if (topNum) topNum.textContent = String(score);
+		if (topRing) {
+			topRing.classList.remove('score-warn', 'score-bad');
+			if (score < 50) topRing.classList.add('score-bad');
+			else if (score < 80) topRing.classList.add('score-warn');
+		}
+		if (topStatus) {
+			topStatus.textContent = score >= 80 ? 'عالی — آماده رتبه ۱ گوگل' : (score >= 50 ? 'متوسط — قابل ارتقا با ۱ کلیک' : 'نیازمند بهینه‌سازی فوری');
+		}
+
+		const headingMatches = rawContent.match(/<h[2-4]\b[^>]*>/gi) || [];
+		const imgMatches = rawContent.match(/<img\b[^>]*>/gi) || [];
+		const linkMatches = rawContent.match(/<a\b[^>]*>/gi) || [];
+		const readMins = Math.max(1, Math.ceil(words / 200));
+
+		const mWords = document.getElementById('god-seo-metric-words');
+		const mHeadings = document.getElementById('god-seo-metric-headings');
+		const mImages = document.getElementById('god-seo-metric-images');
+		const mLinks = document.getElementById('god-seo-metric-links');
+		const mRead = document.getElementById('god-seo-metric-readtime');
+		if (mWords) mWords.textContent = String(words);
+		if (mHeadings) mHeadings.textContent = String(headingMatches.length);
+		if (mImages) mImages.textContent = String(imgMatches.length);
+		if (mLinks) mLinks.textContent = String(linkMatches.length);
+		if (mRead) mRead.textContent = readMins + ' دقیقه';
+
+		// Update "چی کم دارم؟" (Missing Items Strip)
+		const missingPillsEl = document.getElementById('god-seo-missing-pills');
+		if (missingPillsEl) {
+			const missing = [];
+			if (!focusKw) missing.push('کلمه کلیدی اصلی وارد نشده');
+			if (focusKw && !kwInTitle) missing.push('کلمه کلیدی در عنوان سئو نیست');
+			if (focusKw && !kwInDesc) missing.push('کلمه کلیدی در متا نیست');
+			if (!goodLength) missing.push('کوتاه بودن متن (' + words + '/' + minWords + ' کلمه)');
+			if (!hasHeadings) missing.push('نداشتن زیرعنوان H2/H3');
+			if (!hasLinks) missing.push('نداشتن لینک داخلی');
+			if (!hasGeoSummary) missing.push('خلاصه GEO خالی است');
+
+			if (missing.length === 0) {
+				missingPillsEl.innerHTML = '<span class="god-seo-missing-label">وضعیت صفحه:</span><span class="god-seo-missing-chip is-ok">✓ تمام فاکتورهای کلیدی سئو و GEO رعایت شده‌اند!</span>';
+			} else {
+				missingPillsEl.innerHTML =
+					'<span class="god-seo-missing-label">چی کم دارم؟</span>' +
+					missing.slice(0, 4).map((m) => '<span class="god-seo-missing-chip">⚠ ' + escHtml(m) + '</span>').join('');
+			}
+		}
+
+		// Update Competitor SERP Benchmark Progress Bars
+		const targetWords = isProduct ? 600 : 1200;
+		const targetHeadings = isProduct ? 4 : 6;
+		const targetMedia = 4;
+		let kwCount = 0;
+		if (focusKw) {
+			const normKw = normalizePersian(focusKw);
+			const normContent = normalizePersian(plainContent);
+			if (normKw && normContent) {
+				kwCount = normContent.split(normKw).length - 1;
+			}
+		}
+		const kwWordsCount = focusKw ? countWords(focusKw) : 1;
+		const density = words > 0 ? Math.min(5, +(((kwCount * kwWordsCount) / words) * 100).toFixed(1)) : 0;
+
+		const bmWordsLbl = document.getElementById('god-seo-bm-words-label');
+		const bmWordsBar = document.getElementById('god-seo-bm-words-bar');
+		const bmHeadLbl = document.getElementById('god-seo-bm-headings-label');
+		const bmHeadBar = document.getElementById('god-seo-bm-headings-bar');
+		const bmDensLbl = document.getElementById('god-seo-bm-density-label');
+		const bmDensBar = document.getElementById('god-seo-bm-density-bar');
+		const bmMedLbl = document.getElementById('god-seo-bm-media-label');
+		const bmMedBar = document.getElementById('god-seo-bm-media-bar');
+
+		if (bmWordsLbl) bmWordsLbl.textContent = words + ' / ' + targetWords;
+		if (bmWordsBar) bmWordsBar.style.width = Math.min(100, Math.max(6, Math.round((words / targetWords) * 100))) + '%';
+		if (bmHeadLbl) bmHeadLbl.textContent = headingMatches.length + ' / ' + targetHeadings;
+		if (bmHeadBar) bmHeadBar.style.width = Math.min(100, Math.max(6, Math.round((headingMatches.length / targetHeadings) * 100))) + '%';
+		if (bmDensLbl) bmDensLbl.textContent = density + '% (هدف: 1%–2%)';
+		if (bmDensBar) bmDensBar.style.width = Math.min(100, Math.max(6, Math.round((density / 1.8) * 100))) + '%';
+		const mediaTotal = imgMatches.length + linkMatches.length;
+		if (bmMedLbl) bmMedLbl.textContent = mediaTotal + ' / ' + targetMedia;
+		if (bmMedBar) bmMedBar.style.width = Math.min(100, Math.max(6, Math.round((mediaTotal / targetMedia) * 100))) + '%';
 	}
 
 	function renderChecklistGroup(groupKey, items) {
@@ -741,6 +826,179 @@
 				}
 			});
 		}
+
+		// SERP Desktop / Mobile Preview Toggle
+		const serpCard = document.getElementById('god-seo-serp-preview-card');
+		mbWrap.querySelectorAll('.god-seo-device-btn').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				mbWrap.querySelectorAll('.god-seo-device-btn').forEach((b) => b.classList.remove('active'));
+				btn.classList.add('active');
+				if (serpCard) {
+					serpCard.classList.toggle('is-mobile', btn.getAttribute('data-serp-device') === 'mobile');
+				}
+			});
+		});
+
+		// Helper to insert HTML block into Classic Editor or Gutenberg
+		const insertHtmlIntoEditor = (htmlSnippet, prepend) => {
+			if (window.tinyMCE && window.tinyMCE.get('content') && !window.tinyMCE.get('content').isHidden()) {
+				const ed = window.tinyMCE.get('content');
+				ed.setContent(prepend ? (htmlSnippet + '\n' + ed.getContent()) : (ed.getContent() + '\n' + htmlSnippet));
+			} else if (window.wp && window.wp.data && window.wp.blocks && window.wp.data.dispatch('core/block-editor')) {
+				const parsed = window.wp.blocks.rawHandler ? window.wp.blocks.rawHandler({ HTML: htmlSnippet }) : [window.wp.blocks.createBlock('core/html', { content: htmlSnippet })];
+				window.wp.data.dispatch('core/block-editor').insertBlocks(parsed, prepend ? 0 : undefined);
+			} else {
+				const rawArea = document.getElementById('content');
+				if (rawArea) {
+					rawArea.value = prepend ? (htmlSnippet + '\n\n' + rawArea.value) : (rawArea.value + '\n\n' + htmlSnippet);
+				}
+			}
+		};
+
+		// 1-Click Full-Page SEO Autopilot (سئو خودکار ۱ کلیکی کل صفحه)
+		const autopilotBtn = document.getElementById('god-seo-1click-autopilot-btn');
+		if (autopilotBtn) {
+			autopilotBtn.addEventListener('click', async () => {
+				const postTitle = getEditorTitle();
+				if (!postTitle && !getPrimaryKeyword()) {
+					showToast('لطفاً ابتدا عنوان نوشته یا محصول را در بالای صفحه وارد کنید.', true);
+					return;
+				}
+				autopilotBtn.disabled = true;
+				showToast('در حال اجرای سئو خودکار ۱ کلیکی کل صفحه با AvalAI...');
+				const res = await apiPost('content-ai', {
+					task: 'autopilot',
+					title: postTitle,
+					content: getEditorContent(),
+					keyword: getPrimaryKeyword() || postTitle
+				});
+				autopilotBtn.disabled = false;
+				if (res && res.success && res.data) {
+					const d = res.data;
+					if (d.focus_keyword && !keywordsList.includes(d.focus_keyword)) {
+						keywordsList.unshift(d.focus_keyword);
+					}
+					if (Array.isArray(d.secondary_keywords)) {
+						d.secondary_keywords.forEach((sk) => {
+							if (sk && !keywordsList.includes(sk)) keywordsList.push(sk);
+						});
+					}
+					renderKeywordChips();
+
+					const tIn = document.getElementById('god-seo-title-input');
+					const dIn = document.getElementById('god-seo-desc-input');
+					const sIn = document.getElementById('god-seo-ai-summary-input');
+					if (tIn && d.seo_title) tIn.value = d.seo_title;
+					if (dIn && d.meta_description) dIn.value = d.meta_description;
+					if (sIn && d.ai_summary) sIn.value = d.ai_summary;
+
+					if (Array.isArray(d.faqs) && d.faqs.length > 0 && faqsList.length === 0) {
+						faqsList = d.faqs;
+						renderFaqRows();
+					}
+
+					runLiveAnalysis();
+					showToast('سئو خودکار ۱ کلیکی انجام شد: کلمه کلیدی، عنوان، متا، کلمات LSI، خلاصه GEO و سوالات متداول تکمیل شدند!');
+				}
+			});
+		}
+
+		// 1-Click Pros & Cons Box Generator (درج باکس مزایا و معایب در متن)
+		const runProsConsGenerator = async () => {
+			const postTitle = getEditorTitle() || getPrimaryKeyword();
+			if (!postTitle) {
+				showToast('لطفاً ابتدا عنوان نوشته یا محصول را وارد کنید.', true);
+				return;
+			}
+			showToast('در حال تولید باکس مزایا، معایب و ارزش خرید با AvalAI...');
+			const res = await apiPost('content-ai', {
+				task: 'pros_cons',
+				title: postTitle,
+				content: getEditorContent(),
+				keyword: getPrimaryKeyword() || postTitle
+			});
+			if (res && res.success && res.content) {
+				insertHtmlIntoEditor(res.content, false);
+				const outBox = document.getElementById('god-seo-ai-editor-output');
+				if (outBox) {
+					outBox.style.display = 'block';
+					outBox.innerHTML = res.content;
+				}
+				runLiveAnalysis();
+				showToast('باکس مزایا، معایب و ارزش خرید به متن صفحه اضافه شد!');
+			}
+		};
+
+		['god-seo-ai-quick-pros-cons', 'god-seo-ai-btn-pros-cons'].forEach((id) => {
+			const el = document.getElementById(id);
+			if (el) el.addEventListener('click', runProsConsGenerator);
+		});
+
+		// 1-Click Competitor SERP & Content Gap Analyzer (آنالیز رقبا و شکاف محتوا)
+		const runCompetitorGapAnalyzer = async () => {
+			const kw = getPrimaryKeyword() || getEditorTitle();
+			if (!kw) {
+				showToast('لطفاً ابتدا عنوان یا کلمه کلیدی اصلی را وارد کنید.', true);
+				return;
+			}
+			showToast('در حال آنالیز رقبای صفحه اول گوگل و کشف شکاف محتوایی با AvalAI...');
+			const res = await apiPost('content-ai', {
+				task: 'competitor_gap',
+				title: getEditorTitle(),
+				content: getEditorContent(),
+				keyword: kw
+			});
+			if (res && res.success && res.data) {
+				const d = res.data;
+				const gapBox = document.getElementById('god-seo-competitor-gap-box');
+				const aiOut = document.getElementById('god-seo-ai-editor-output');
+				const html =
+					'<div style="margin-bottom:8px;"><strong>🏆 استراتژی رقبای رتبه ۱ تا ۳ گوگل:</strong> ' + escHtml(d.serp_strategy || '') + '</div>' +
+					'<div style="margin-bottom:8px;"><strong>📌 زیرعنوان‌های (H2) موجود در صفحات رقبا که در صفحه شما کم است:</strong>' +
+					'<ul style="margin:6px 0;padding-right:18px;">' +
+					(d.missing_headings || []).map((h) => '<li>' + escHtml(h) + '</li>').join('') +
+					'</ul>' +
+					'<button type="button" class="god-seo-btn-primary god-seo-insert-gap-headings" style="margin-top:4px;">+ درج مستقیم این زیرعنوان‌ها (H2) در ادیتور</button>' +
+					'</div>' +
+					'<div style="margin-top:10px;"><strong>🧠 عبارات معنایی رقبا (NLP Terms — برای افزودن کلیک کنید):</strong>' +
+					'<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">' +
+					(d.nlp_terms || []).map((t) => '<button type="button" class="god-seo-btn-sm god-seo-add-nlp-chip" data-kw="' + escHtml(t) + '">+ ' + escHtml(t) + '</button>').join('') +
+					'</div></div>' +
+					(d.conversion_tip ? '<div style="margin-top:10px;padding:8px 12px;background:#ecfdf5;border-radius:8px;color:#065f46;">💡 <strong>تکنیک برتری در نرخ کلیک (CTR):</strong> ' + escHtml(d.conversion_tip) + '</div>' : '');
+
+				[gapBox, aiOut].forEach((box) => {
+					if (!box) return;
+					box.style.display = 'block';
+					box.innerHTML = html;
+					const insBtn = box.querySelector('.god-seo-insert-gap-headings');
+					if (insBtn) {
+						insBtn.addEventListener('click', () => {
+							const headingsHtml = (d.missing_headings || []).map((h) => '<h2>' + escHtml(h) + '</h2>\n<p>توضیحات این بخش را اینجا بنویسید...</p>').join('\n\n');
+							insertHtmlIntoEditor(headingsHtml, false);
+							runLiveAnalysis();
+							showToast('اسکلت زیرعنوان‌های رقبا (H2) به ادیتور اضافه شد!');
+						});
+					}
+					box.querySelectorAll('.god-seo-add-nlp-chip').forEach((chip) => {
+						chip.addEventListener('click', () => {
+							const term = chip.getAttribute('data-kw');
+							if (term && !keywordsList.includes(term)) {
+								keywordsList.push(term);
+								renderKeywordChips();
+								runLiveAnalysis();
+								showToast('عبارت «' + term + '» به کلمات کلیدی صفحه اضافه شد.');
+							}
+						});
+					});
+				});
+				showToast('آنالیز شکاف محتوای رقبا آماده شد!');
+			}
+		};
+
+		['god-seo-ai-competitor-btn', 'god-seo-run-gap-inline-btn', 'god-seo-ai-btn-gap'].forEach((id) => {
+			const el = document.getElementById(id);
+			if (el) el.addEventListener('click', runCompetitorGapAnalyzer);
+		});
 
 		// Live Listeners on Editor Inputs
 		['god-seo-title-input', 'god-seo-desc-input', 'god-seo-ai-summary-input', 'god-seo-schema-type-select', 'title', 'content', 'excerpt'].forEach((id) => {
@@ -1126,7 +1384,18 @@
 		}
 	}
 
+	function stripBrokenWpEmojiImages() {
+		if (window.wp && window.wp.emoji) {
+			window.wp.emoji.parse = function (el) { return el; };
+		}
+		document.querySelectorAll('.god-seo-admin-wrap img.emoji, .god-seo-metabox-wrap img.emoji, img[src*="s.w.org/images/core/emoji"]').forEach((img) => {
+			const alt = img.getAttribute('alt') || '';
+			img.replaceWith(document.createTextNode(alt));
+		});
+	}
+
 	document.addEventListener('DOMContentLoaded', () => {
+		stripBrokenWpEmojiImages();
 		initDialogs();
 		initMetabox();
 		initAdminDashboard();

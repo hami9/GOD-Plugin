@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       GOD SEO & Speed – Persian AI SEO, GEO & WP Rocket Suite
+ * Plugin Name:       GOD SEO & GOD Rocket – Persian AI SEO, GEO & Speed Suite
  * Plugin URI:        https://hami9.ir/
- * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش (معادل کامل Rank Math PRO + WP Rocket PRO) بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
- * Version:           2.0.0
+ * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket (معادل کامل Rank Math PRO + WP Rocket PRO) بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
+ * Version:           2.1.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.0.0' );
+define( 'GOD_SEO_VERSION', '2.1.0' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -118,6 +118,10 @@ final class God_Seo_Main {
 	public function boot() {
 		God_Seo_Installer::maybe_upgrade();
 
+		// Prevent WordPress s.w.org Twemoji script from turning Unicode emojis into broken <img> icons in Iran.
+		$this->disable_broken_wp_emojis();
+		add_action( 'init', array( $this, 'disable_broken_wp_emojis' ), 1 );
+
 		$this->ai      = new God_Seo_Avalai_Client();
 		$this->modules = new God_Seo_Module_Manager();
 		$this->modules->boot_active_modules();
@@ -132,6 +136,28 @@ final class God_Seo_Main {
 	}
 
 	/**
+	 * Remove WordPress s.w.org emoji scripts/styles so native OS/browser emojis render cleanly without broken images.
+	 */
+	public function disable_broken_wp_emojis() {
+		remove_action( 'wp_head', 'print_emoji_detection_script', 7 );
+		remove_action( 'admin_print_scripts', 'print_emoji_detection_script' );
+		remove_action( 'wp_print_styles', 'print_emoji_styles' );
+		remove_action( 'admin_print_styles', 'print_emoji_styles' );
+		remove_action( 'wp_enqueue_scripts', 'wp_enqueue_emoji_styles' );
+		remove_action( 'admin_enqueue_scripts', 'wp_enqueue_emoji_styles' );
+		remove_filter( 'the_content_feed', 'wp_staticize_emoji' );
+		remove_filter( 'comment_text_rss', 'wp_staticize_emoji' );
+		remove_filter( 'wp_mail', 'wp_staticize_emoji_for_email' );
+		add_filter( 'emoji_svg_url', '__return_false' );
+		add_filter(
+			'tiny_mce_plugins',
+			function ( $plugins ) {
+				return is_array( $plugins ) ? array_diff( $plugins, array( 'wpemoji' ) ) : array();
+			}
+		);
+	}
+
+	/**
 	 * Add quick action links on the WordPress plugins screen.
 	 *
 	 * @param array $links Existing links.
@@ -140,7 +166,7 @@ final class God_Seo_Main {
 	public function plugin_action_links( $links ) {
 		$custom = array(
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo' ) ) . '" style="font-weight:700;color:#6366f1;">' . esc_html__( 'داشبورد سئو', 'god-seo' ) . '</a>',
-			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-wizard' ) ) . '" style="color:#10b981;">' . esc_html__( 'جادوگر راه‌اندازی', 'god-seo' ) . '</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ) . '" style="font-weight:700;color:#f59e0b;">' . esc_html__( 'پکیج سرعت GOD Rocket', 'god-seo' ) . '</a>',
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-ai' ) ) . '">' . esc_html__( 'هوش مصنوعی AvalAI', 'god-seo' ) . '</a>',
 		);
 		return array_merge( $custom, $links );

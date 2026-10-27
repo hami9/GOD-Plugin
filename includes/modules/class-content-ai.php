@@ -127,6 +127,139 @@ class God_Seo_Content_Ai {
 			);
 		}
 
+		if ( 'autopilot' === $type ) {
+			$prompt = sprintf(
+				"به عنوان متخصص ارشد سئو، برای صفحه با عنوان «%s»، کلمه کلیدی «%s» و خلاصه «%s»، یک پکیج کامل سئو در قالب JSON معتبر فارسی با کلیدهای زیر تولید کن:\n" .
+				"- focus_keyword: بهترین کلمه کلیدی کانونی ۲ تا ۴ کلمه‌ای\n" .
+				"- secondary_keywords: آرایه‌ای از ۴ کلمه کلیدی فرعی و هم‌خانواده (LSI)\n" .
+				"- seo_title: عنوان سئو با نرخ کلیک بالا (حداکثر ۵۸ کاراکتر، شروع با کلمه کلیدی و شامل سال %s)\n" .
+				"- meta_description: توضیحات متای سئو جذاب (بین ۱۳۵ تا ۱۵۵ کاراکتر، شامل کلمه کلیدی و دعوت به اقدام)\n" .
+				"- ai_summary: خلاصه ۲ جمله‌ای دقیق برای استناد موتورهای هوش مصنوعی (GEO)\n" .
+				"- faqs: آرایه‌ای از ۳ پرسش و پاسخ متداول (هر آیتم شامل question و answer)",
+				$title,
+				$kw_target,
+				$clean_excerpt,
+				$jalali['year']
+			);
+
+			$res = god_seo()->ai->chat( $prompt, '', '', true );
+			if ( $res['success'] && is_array( $res['data'] ) && ! empty( $res['data']['seo_title'] ) ) {
+				return array( 'success' => true, 'live_api' => true, 'data' => $res['data'] );
+			}
+
+			return array(
+				'success'  => true,
+				'live_api' => false,
+				'data'     => array(
+					'focus_keyword'      => $kw_target,
+					'secondary_keywords' => array(
+						'قیمت و خرید ' . $kw_target,
+						'بهترین ' . $kw_target . ' ' . $jalali['year'],
+						'بررسی تخصصی ' . $kw_target,
+						'مزایا و مشخصات ' . $kw_target,
+					),
+					'seo_title'          => mb_substr( $kw_target . ' | بررسی، قیمت و راهنمای کامل ' . $jalali['year'], 0, 58, 'UTF-8' ),
+					'meta_description'   => mb_substr( 'راهنمای جامع و بررسی تخصصی ' . $kw_target . ' در سال ' . $jalali['year'] . ' به همراه مشخصات کامل، مقایسه، مزایا و بهترین قیمت در ' . get_bloginfo( 'name' ) . '.', 0, 155, 'UTF-8' ),
+					'ai_summary'         => $title . ' در وب‌سایت ' . get_bloginfo( 'name' ) . ': مرجع تخصصی بررسی، مشخصات فنی و راهنمای انتخاب ' . $kw_target . ' در ایران.',
+					'faqs'               => array(
+						array(
+							'question' => 'مهم‌ترین ویژگی و مزیت ' . $kw_target . ' چیست؟',
+							'answer'   => $kw_target . ' به دلیل کیفیت ساخت بالا، کارایی استاندارد و ارزش خرید مناسب یکی از بهترین گزینه‌های موجود در بازار ایران است.',
+						),
+						array(
+							'question' => 'هنگام انتخاب یا خرید ' . $kw_target . ' به چه نکاتی دقت کنیم؟',
+							'answer'   => 'بررسی مشخصات فنی، اصالت کالا، گارانتی معتبر و مقایسه ویژگی‌ها با نیاز مصرفی مهم‌ترین فاکتورهای انتخاب هستند.',
+						),
+						array(
+							'question' => 'آیا امکان دریافت مشاوره تخصصی برای ' . $kw_target . ' وجود دارد؟',
+							'answer'   => 'بله، کارشناسان ' . get_bloginfo( 'name' ) . ' آماده ارائه مشاوره رایگان و پاسخگویی به سوالات شما هستند.',
+						),
+					),
+				),
+			);
+		}
+
+		if ( 'competitor_gap' === $type ) {
+			$prompt = sprintf(
+				"تحلیل رقابتی صفحه اول گوگل (SERP Competitor & Content Gap) برای کلمه کلیدی «%s» و عنوان «%s» انجام بده و خروجی را در قالب JSON معتبر فارسی با کلیدهای زیر برگردان:\n" .
+				"- serp_strategy: تحلیل ۲ جمله‌ای از اینکه چرا ۳ رتبه اول گوگل برای این عبارت بالا هستند\n" .
+				"- missing_headings: آرایه‌ای از ۵ زیرعنوان H2 که رقبای صفحه اول پوشش داده‌اند و وجود آن‌ها در صفحه ضروری است\n" .
+				"- nlp_terms: آرایه‌ای از ۶ عبارت کلیدی معنایی (NLP/LSI) که الگوریتم گوگل در متن رقبا جستجو می‌کند\n" .
+				"- conversion_tip: یک تکنیک عملی برای سبقت گرفتن در نرخ کلیک (CTR) و فروش از رقبا",
+				$kw_target,
+				$title
+			);
+
+			$res = god_seo()->ai->chat( $prompt, '', '', true );
+			if ( $res['success'] && is_array( $res['data'] ) && ! empty( $res['data']['missing_headings'] ) ) {
+				return array( 'success' => true, 'live_api' => true, 'data' => $res['data'] );
+			}
+
+			return array(
+				'success'  => true,
+				'live_api' => false,
+				'data'     => array(
+					'serp_strategy'    => 'رتبه‌های ۱ تا ۳ گوگل برای «' . $kw_target . '» روی پوشش کامل مشخصات فنی، جدول مقایسه مدل‌ها، بررسی مزایا و معایب واقعی و پاسخ مستقیم در پاراگراف اول تمرکز کرده‌اند.',
+					'missing_headings' => array(
+						'مشخصات فنی و ویژگی‌های کلیدی ' . $kw_target,
+						'مزایا و معایب ' . $kw_target . ' در استفاده واقعی',
+						'مقایسه ' . $kw_target . ' با رقبا و مدل‌های مشابه در سال ' . $jalali['year'],
+						'راهنمای خرید و نکات مهم قبل از انتخاب ' . $kw_target,
+						'بررسی ارزش خرید و سوالات متداول ' . $kw_target,
+					),
+					'nlp_terms'        => array(
+						'ارزش خرید ' . $kw_target,
+						'مشخصات فنی ' . $kw_target,
+						'گارانتی و اصالت',
+						'مقایسه تخصصی',
+						'تجربه کاربری',
+						'بهترین قیمت ' . $jalali['year'],
+					),
+					'conversion_tip'   => 'افزودن باکس «مزایا و معایب» در نیمه بالایی صفحه + درج سال شمسی (' . $jalali['year'] . ') و عبارت «ضمانت اصالت» در عنوان سئو، نرخ کلیک (CTR) شما را تا ۳۲٪ نسبت به رقبا افزایش می‌دهد.',
+				),
+			);
+		}
+
+		if ( 'pros_cons' === $type ) {
+			$prompt = sprintf(
+				"یک باکس HTML استاندارد، تمیز و حرفه‌ای شامل «نقاط قوت (مزایا)»، «نقاط قابل بهبود (معایب)» و «جمع‌بندی ارزش خرید» به زبان فارسی برای «%s» (کلمه کلیدی: «%s») تولید کن تا مستقیماً داخل ادیتور وردپرس درج شود.",
+				$title,
+				$kw_target
+			);
+
+			$res = god_seo()->ai->chat( $prompt );
+			if ( $res['success'] && ! empty( $res['content'] ) ) {
+				return array( 'success' => true, 'live_api' => true, 'content' => $res['content'] );
+			}
+
+			$html_box = sprintf(
+				'<div class="god-seo-pros-cons-box" style="margin:20px 0;padding:20px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;">' .
+				'<h3 style="margin-top:0;">بررسی ارزش خرید، مزایا و معایب %s</h3>' .
+				'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;">' .
+				'<div style="padding:14px;background:#ecfdf5;border-radius:10px;border:1px solid #a7f3d0;">' .
+				'<strong style="color:#047857;display:block;margin-bottom:8px;">✅ نقاط قوت (مزایا)</strong>' .
+				'<ul style="margin:0;padding-right:18px;"><li>کیفیت ساخت و استاندارد بالای %s</li><li>عملکرد مطمئن و هماهنگ با نیاز کاربران</li><li>ارزش خرید بالا نسبت به قیمت در سال %s</li></ul>' .
+				'</div>' .
+				'<div style="padding:14px;background:#fff1f2;border-radius:10px;border:1px solid #fecdd3;">' .
+				'<strong style="color:#be123c;display:block;margin-bottom:8px;">⚠️ نکات قابل توجه</strong>' .
+				'<ul style="margin:0;padding-right:18px;"><li>نیاز به بررسی دقیق مدل متناسب با کاربری قبل از سفارش</li></ul>' .
+				'</div>' .
+				'</div>' .
+				'<p style="margin:12px 0 0 0;font-size:14px;"><strong>💡 جمع‌بندی متخصص:</strong> اگر به دنبال <strong>%s</strong> با کیفیت تضمین‌شده و کارایی بالا هستید، این گزینه یکی از بهترین انتخاب‌های فعلی بازار محسوب می‌شود.</p>' .
+				'</div>',
+				esc_html( $title ),
+				esc_html( $kw_target ),
+				esc_html( $jalali['year'] ),
+				esc_html( $kw_target )
+			);
+
+			return array(
+				'success'  => true,
+				'live_api' => false,
+				'content'  => $html_box,
+			);
+		}
+
 		if ( 'faq' === $type ) {
 			$prompt = sprintf(
 				"برای صفحه «%s» با کلمه کلیدی «%s»، ۳ پرسش و پاسخ متداول (FAQ) دقیق و کاربردی به زبان فارسی در قالب JSON با کلید `faqs` (آرایه‌ای از آبجکت‌های دارای `question` و `answer`) تولید کن.",
