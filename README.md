@@ -1,35 +1,123 @@
 # GOD-SEO-GEO-SPEED-plugin
 
-Open-source WordPress SEO, GEO (Generative Engine Optimization), AvalAI Content AI, AI Visibility, and GOD Rocket Speed & Cache Suite built for the Iranian ecosystem and WooCommerce by [hami](https://hami9.ir/).
+All-in-one open-source WordPress SEO, Generative Engine Optimization (GEO), AvalAI Content AI, and GOD Rocket Speed & Cache Suite built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
+
+![License](https://img.shields.io/badge/license-GPLv2-blue.svg)
+![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
+![PHP](https://img.shields.io/badge/PHP-7.4+-777bb4.svg)
+![Release](https://img.shields.io/github/v/release/hami9/GOD-SEO-GEO-SPEED-plugin?color=green)
+
+---
+
+## Overview
+
+**GOD SEO & GOD Rocket** combines the complete feature sets of commercial SEO plugins (Rank Math PRO / Yoast PRO) and premium caching engines (WP Rocket PRO) into a unified, lightweight, and open-source suite.
+
+Designed specifically for Iranian e-commerce and content publishers, it includes native integrations for **AvalAI**, **Torob**, **Emalls**, **Aparat**, **Shamsi (Jalali) dates**, and real-time **Generative Engine Optimization (GEO)** tracking across ChatGPT, Gemini, Claude, and Perplexity.
+
+![GOD SEO Dashboard](assets/images/dashboard.png)
+
+---
+
+## Features
+
+### 1. Comprehensive SEO & Schema Engine (Rank Math PRO Parity)
+- **Modular Architecture**: 22 independent modules that can be toggled without bloat.
+- **Dynamic XML Sitemaps**: Fast, responsive XML sitemaps with custom XSLT styling (`/sitemap_index.xml`), dedicated Google News sitemaps, and Aparat/YouTube video sitemaps.
+- **Rich Schema Generator (Schema PRO)**: Automated JSON-LD schemas for Article, Product, FAQ, Local Business, HowTo, Course, Recipe, and Speakable markup.
+- **Advanced Redirections**: 301, 302, 307, 410, and 451 redirect manager with Regex support and automatic 301 redirection on slug changes.
+- **404 Error Monitor**: Logs live 404 hits with user-agent details and 1-click redirect creation.
+- **AI Link Genius**: Automated internal link building with custom Persian anchor keywords, orphaned content detector, and inbound/outbound link counters.
+- **Keyword Rank Tracker**: Track target keyword positions, impressions, and CTR inside WordPress with 1-click migration from Yoast and Rank Math.
+
+---
+
+### 2. Generative Engine Optimization & AI Search Visibility
+Optimize and audit how AI search engines (ChatGPT Search, Perplexity, Google Gemini, and Claude) discover, understand, and cite your website.
+
+![AI Search Visibility](assets/images/ai-visibility.png)
+
+- **AI Search Visibility Tracker**: Live audits measuring Brand Mentions, Citation & Link Rate, and Positive Sentiment score against top competitors.
+- **Public GEO Endpoints**: Automated, ultra-fast generation of `/llms.txt` and `/llms-full.txt` to feed large language models with clean, structured website knowledge.
+- **Native AvalAI Content Copilot**: Direct API connectivity with Iranian AI provider AvalAI (`gpt-4o-mini`, `gemini-1.5-flash`, `deepseek-chat`) for generating high-CTR SEO titles, meta descriptions, FAQ schemas, and competitor content gap analysis.
+
+---
+
+### 3. GOD Rocket PRO Speed & Caching Engine (WP Rocket PRO Parity)
+A full-fledged caching and asset optimization engine engineered to hit 95+ scores on Google PageSpeed Insights and Core Web Vitals (LCP, INP, CLS).
+
+![GOD Rocket Speed Engine](assets/images/speed-engine.png)
+
+- **Full-Page Disk HTML Cache**: Zero-PHP execution cache delivery with separate mobile caching and dedicated logged-in user cache.
+- **Delay JavaScript Execution**: Defers non-critical JavaScript (`gtag`, `google-analytics`, chat widgets, Yektanet, Raychat, Goftino) until first user interaction (touch, mouse scroll, keydown).
+- **Defer JavaScript**: Safely defers scripts while preserving core jQuery dependencies.
+- **Asynchronous CSS Delivery**: Removes render-blocking CSS stylesheets and inlines critical path styles.
+- **Automatic LCP Optimization**: Eliminates lazy loading on hero images and injects `fetchpriority="high"` directly into WooCommerce product gallery thumbnails.
+- **Speculation Rules API**: Uses native Chromium Speculation Rules for instant sub-second page prerendering on link hover.
+- **Database Optimization**: Scheduled or 1-click MySQL database maintenance (transients, revisions, spam comments, and table overhead).
+
+---
+
+### 4. Persian Web & WooCommerce Optimization
+- **Torob & Emalls Engine**: Automated product feed generation (`/torob-products.json`), Rial-to-Toman schema conversion, and brand/MPN/GTIN metadata injection.
+- **Shamsi (Jalali) SEO Variables**: Native support for `%jyear%`, `%jmonth%`, `%jday%` in SEO title and meta description templates.
+- **Zero Broken Emojis**: Complete suppression of blocked `s.w.org` external Twemoji scripts, preventing broken image icons across all Iranian ISPs.
+- **WooCommerce Cart Fragments**: Automatically disables `wc-cart-fragments` AJAX overhead when the cart is empty, drastically reducing server load.
+
+---
+
+## Comparison
+
+| Feature | Rank Math PRO ($79/yr) | WP Rocket PRO ($59/yr) | GOD SEO & GOD Rocket (Free) |
+| :--- | :---: | :---: | :---: |
+| **Comprehensive SEO & Schema** | Yes | No | **Yes (Full Parity)** |
+| **Full-Page Disk Cache** | No | Yes | **Yes (Fast Disk Cache)** |
+| **Delay JS & Asynchronous CSS** | No | Yes | **Yes (Native)** |
+| **GEO & LLMs.txt Endpoints** | No | No | **Yes (`/llms.txt`)** |
+| **AvalAI Persian AI Copilot** | No | No | **Yes (Integrated)** |
+| **AI Visibility & Sentiment Audit** | No | No | **Yes (Live Tracker)** |
+| **Torob & Emalls Integration** | No | No | **Yes (`/torob-products.json`)** |
+| **Speculation Rules Instant Prerender** | No | No | **Yes (Native API)** |
+| **WordPress Emoji Fix for Iran** | No | No | **Yes (Zero s.w.org requests)** |
+
+---
 
 ## Install
 
-1. Upload `god-seo.zip` in **WordPress Admin > Plugins > Add New > Upload Plugin**, or copy the plugin folder to `wp-content/plugins/god-seo-pro`.
-2. Activate **GOD SEO & GOD Rocket**.
-3. Open **GOD SEO > هوش مصنوعی و GEO** and enter your AvalAI API key (`aa-...` from `https://avalai.ir`).
-4. Open **GOD Rocket** to configure Full-Page Disk Cache, Delay JS Execution, LCP `fetchpriority="high"`, and Speculation Rules API.
+1. Download [`god-seo.zip`](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases/latest) from the [Releases](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases) page.
+2. In your WordPress dashboard, navigate to **Plugins > Add New > Upload Plugin**.
+3. Select `god-seo.zip`, click **Install Now**, and then **Activate Plugin**.
+4. Access **GOD SEO** and **GOD Rocket** from the WordPress sidebar or the top Admin Bar.
+
+---
 
 ## Usage
 
-Configure global SEO, AI Visibility, LLMs.txt, Speed Engine, and WooCommerce settings via WP-CLI or the Admin Dashboard:
+### Managing with WP-CLI
 
 ```bash
-# Activate the plugin via WP-CLI
+# Activate the plugin
 wp plugin activate god-seo-pro
 
-# Verify public GEO, Sitemap, and Torob endpoints
+# Clear GOD Rocket cache
+wp cache flush
+
+# Verify public endpoints
 curl -I https://example.com/llms.txt
-curl -I https://example.com/llms-full.txt
 curl -I https://example.com/sitemap_index.xml
 curl -I https://example.com/torob-products.json
 ```
 
-Use Shamsi and WooCommerce dynamic variables in SEO title and meta templates:
+### Dynamic SEO Variables
+
+Use standard and Persian dynamic tags in titles and meta descriptions:
 
 ```text
 %title% %sep% خرید با بهترین قیمت در %jyear% %sep% %sitename%
 ```
 
+---
+
 ## License
 
-GPLv2 or later — Created by [hami](https://hami9.ir/)
+Released under the [GNU General Public License v2.0 or later](LICENSE). Developed and maintained by [hami](https://hami9.ir/).
