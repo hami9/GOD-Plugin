@@ -3,7 +3,7 @@
  * Plugin Name:       GOD SEO & GOD Rocket – Persian AI SEO, GEO & Speed Suite
  * Plugin URI:        https://hami9.ir/
  * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket (معادل کامل Rank Math PRO + WP Rocket PRO) بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
- * Version:           2.1.2
+ * Version:           2.1.3
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -17,63 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Self-heal stray backslash-named files and broken legacy /god-seo/ folder in WP_PLUGIN_DIR.
-if ( defined( 'WP_PLUGIN_DIR' ) && is_dir( WP_PLUGIN_DIR ) ) {
-	$god_seo_cleaned_any = false;
-
-	// 1. Remove backslash-named files/dirs (god-seo\...) created by Windows Compress-Archive on Linux.
-	$god_seo_dir_entries = @scandir( WP_PLUGIN_DIR );
-	if ( is_array( $god_seo_dir_entries ) ) {
-		usort(
-			$god_seo_dir_entries,
-			function ( $a, $b ) {
-				return strlen( $b ) - strlen( $a );
-			}
-		);
-		foreach ( $god_seo_dir_entries as $god_seo_entry ) {
-			if ( 0 === strpos( $god_seo_entry, 'god-seo\\' ) ) {
-				$god_seo_bad_path = WP_PLUGIN_DIR . '/' . $god_seo_entry;
-				if ( is_file( $god_seo_bad_path ) || is_link( $god_seo_bad_path ) ) {
-					@unlink( $god_seo_bad_path );
-					$god_seo_cleaned_any = true;
-				} elseif ( is_dir( $god_seo_bad_path ) ) {
-					@rmdir( $god_seo_bad_path );
-					$god_seo_cleaned_any = true;
-				}
-			}
-		}
-	}
-
-	// 2. If running from god-seo-pro/, recursively remove the stuck legacy /wp-content/plugins/god-seo/ folder.
-	$god_seo_legacy_dir = WP_PLUGIN_DIR . '/god-seo';
-	if ( basename( __DIR__ ) === 'god-seo-pro' && is_dir( $god_seo_legacy_dir ) ) {
-		try {
-			$god_seo_it    = new RecursiveDirectoryIterator( $god_seo_legacy_dir, RecursiveDirectoryIterator::SKIP_DOTS );
-			$god_seo_files = new RecursiveIteratorIterator( $god_seo_it, RecursiveIteratorIterator::CHILD_FIRST );
-			foreach ( $god_seo_files as $god_seo_file ) {
-				if ( $god_seo_file->isDir() ) {
-					@rmdir( $god_seo_file->getRealPath() );
-				} else {
-					@unlink( $god_seo_file->getRealPath() );
-				}
-			}
-			@rmdir( $god_seo_legacy_dir );
-			$god_seo_cleaned_any = true;
-		} catch ( Exception $e ) {
-			// Ignore filesystem errors during legacy folder cleanup.
-		}
-	}
-
-	if ( $god_seo_cleaned_any && function_exists( 'wp_clean_plugins_cache' ) ) {
-		wp_clean_plugins_cache( true );
-	}
-}
-
-if ( class_exists( 'God_Seo_Main' ) || ! file_exists( plugin_dir_path( __FILE__ ) . 'includes/class-helper.php' ) ) {
-	return;
-}
-
-define( 'GOD_SEO_VERSION', '2.1.2' );
+define( 'GOD_SEO_VERSION', '2.1.3' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
