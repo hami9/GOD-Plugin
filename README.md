@@ -1,5 +1,9 @@
 # GOD-SEO-GEO-SPEED-plugin
 
+<p align="center">
+  <img src="assets/images/logo.png" alt="GOD SEO Official Logo" width="360" />
+</p>
+
 All-in-one open-source WordPress SEO, Generative Engine Optimization (GEO), AvalAI Content AI, and GOD Rocket Speed & Cache Suite built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
 ![License](https://img.shields.io/badge/license-GPLv2-blue.svg)

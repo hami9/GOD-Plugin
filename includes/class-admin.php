@@ -84,13 +84,14 @@ class God_Seo_Admin {
 	 * Register WordPress Admin Menus (Clean text without Unicode emojis to prevent broken s.w.org images).
 	 */
 	public function register_admin_menus() {
+		$menu_svg = 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#00bfa5" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c4.84 0 8.87-3.44 9.8-8h-6.3v3h2.85c-.78 1.76-2.54 3-4.6 3-2.76 0-5-2.24-5-5s2.24-5 5-5c1.38 0 2.63.56 3.54 1.46L17.4 6.3C15.96 4.88 14.08 4 12 4zm2 5l2.29 2.29-4.88 4.88-2-2L5 18.59 6.41 20l3-3 2 2 6.29-6.29L20 15V7h-6z"/></svg>' );
 		add_menu_page(
 			'GOD SEO — داشبورد سئو و هوش مصنوعی',
 			'GOD SEO',
 			'edit_posts',
 			'god-seo',
 			array( $this, 'render_admin_app' ),
-			'dashicons-chart-bar',
+			$menu_svg,
 			58
 		);
 
@@ -393,7 +394,9 @@ class God_Seo_Admin {
 			<!-- Top Hero Header -->
 			<header class="god-seo-hero">
 				<div class="god-seo-hero-brand">
-					<div class="god-seo-logo-badge">GOD SEO</div>
+					<div style="background:#ffffff;padding:6px 12px;border-radius:12px;display:inline-flex;align-items:center;box-shadow:0 4px 12px rgba(0,0,0,0.18);flex-shrink:0;">
+						<img src="<?php echo esc_url( GOD_SEO_URL . 'assets/images/logo.png' ); ?>" alt="GOD SEO" style="height:44px;width:auto;display:block;" />
+					</div>
 					<div>
 						<h1>پکیج جامع سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده GOD Rocket <span class="god-seo-ver">نسخه <?php echo esc_html( GOD_SEO_VERSION ); ?> PRO</span></h1>
 						<p>بهینه‌سازی شده برای زبان فارسی (نیم‌فاصله)، موتورهای هوش مصنوعی (ChatGPT, Gemini, Claude, Perplexity)، ووکامرس (ترب و ایمالز) و GOD Rocket — سازنده: <a href="https://hami9.ir/" target="_blank" rel="noopener" style="color:#38bdf8;font-weight:700;text-decoration:none;">hami (hami9.ir)</a></p>
@@ -1760,9 +1763,8 @@ class God_Seo_Admin {
 
 					<!-- Top Brand & 6-Step Progress Bar (شروع به کار -> سایت شما -> آنالیتیکس -> نقشه‌های سایت -> بهینه‌سازی -> آماده) -->
 					<div style="text-align:center;margin-bottom:24px;">
-						<div style="display:inline-flex;align-items:center;gap:10px;margin-bottom:18px;">
-							<span style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font-weight:900;font-size:15px;">GS</span>
-							<strong style="font-size:22px;color:#1e293b;letter-spacing:-0.5px;">GOD SEO &amp; GOD Rocket</strong>
+						<div style="display:inline-flex;align-items:center;justify-content:center;margin-bottom:18px;background:#ffffff;padding:8px 18px;border-radius:14px;border:1px solid #e2e8f0;box-shadow:0 2px 8px rgba(15,23,42,0.05);">
+							<img src="<?php echo esc_url( GOD_SEO_URL . 'assets/images/logo.png' ); ?>" alt="GOD SEO" style="height:52px;width:auto;display:block;" />
 						</div>
 
 						<div class="god-seo-wiz-stepper" style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;position:relative;padding:10px 0;">
