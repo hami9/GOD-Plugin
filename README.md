@@ -28,6 +28,18 @@ Designed specifically for Iranian e-commerce and content publishers, it includes
 ### 1. Comprehensive SEO & Schema Engine (Rank Math PRO Parity)
 - **Modular Architecture**: 23 independent modules that can be toggled without bloat, paired with 17 dedicated WordPress sidebar submenus for 1-click access.
 - **6-Step Interactive Setup Wizard**: Guided onboarding (`Getting Started` -> `Your Site` -> `Analytics & AI` -> `Sitemaps` -> `Optimization` -> `Ready`) with **Easy**, **Advanced**, and **Custom JSON Mode** plus automatic server compatibility verification.
+- **Rank Math Exact Snippet Editor Modal («پیش نمایش اسنیپت ویرایشگر»)**:
+  - Sub-tabs for **General (عمومی)** and **Social (شبکه‌های اجتماعی)**.
+  - Live Google SERP preview with desktop and mobile viewports.
+  - 3 individual field boxes with 5-segment colored progress meters and live character & pixel counters:
+    - **Title**: `60 / len (580px / px)` meter, variable dropdown (`⌄`), and guidance.
+    - **Permalink (Slug)**: `75 / len` meter, directly editing the WordPress post slug (`post_name`).
+    - **Description**: `160 / len (920px / px)` meter, variable dropdown (`⌄`), and guidance.
+  - Variable dropdown menu for 1-click insertion of `%title%`, `%sep%`, `%sitename%`, `%jyear%`, and `%focuskw%`.
+- **Link Suggestions Side Metabox («پیشنهادات پیوند»)**: Contextual internal link suggestions to pillar content with 1-click editor insertion.
+
+![GOD SEO Snippet Editor](assets/images/snippet-editor.png)
+
 - **Dynamic XML Sitemaps**: Fast, responsive XML sitemaps with custom XSLT styling (`/sitemap_index.xml`), dedicated Google News sitemaps, and Aparat/YouTube video sitemaps.
 - **Rich Schema Generator & Schema Templates PRO**: Automated JSON-LD schemas for 20+ schema types plus reusable global **Schema Templates** with display conditions (`all_products`, `all_posts`, `all_pages`, `entire_site`).
 - **Advanced Redirections**: 301, 302, 307, 410, and 451 redirect manager with Regex support and automatic 301 redirection on slug changes.
@@ -56,6 +68,13 @@ A full-fledged caching and asset optimization engine engineered to hit 95+ score
 ![GOD Rocket Speed Engine](assets/images/speed-engine.png)
 
 - **Full-Page Disk HTML Cache**: Zero-PHP execution cache delivery with separate mobile caching and dedicated logged-in user cache.
+- **Per-Post & Per-Product Optimization Metabox («تنظیمات GOD Rocket»)**:
+  - Per-item cache bypass toggle (`_god_rocket_never_cache`).
+  - 9 granular per-post toggles: Minify CSS, Remove Unused CSS (RUCSS), Async CSS, Minify JS, Defer JS, Delay JS, LazyLoad Images, LazyLoad Iframes, and LazyLoad Background CSS.
+  - **Post-Specific Critical Path CSS (CPCSS)**: 1-click generation or revert of page-specific Critical Path CSS for instant rendering.
+
+![GOD Rocket Post Settings](assets/images/god-rocket-post-settings.png)
+
 - **Delay JavaScript Execution**: Defers non-critical JavaScript (`gtag`, `google-analytics`, chat widgets, Yektanet, Raychat, Goftino) until first user interaction (touch, mouse scroll, keydown).
 - **Defer JavaScript**: Safely defers scripts while preserving core jQuery dependencies.
 - **Asynchronous CSS Delivery**: Removes render-blocking CSS stylesheets and inlines critical path styles.
