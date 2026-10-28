@@ -86,12 +86,16 @@ class God_Seo_Installer {
 			anchor varchar(255) DEFAULT '',
 			link_type varchar(20) NOT NULL DEFAULT 'internal',
 			is_nofollow tinyint(1) unsigned NOT NULL DEFAULT 0,
-			status_code smallint(4) unsigned NOT NULL DEFAULT 200,
+			is_safe tinyint(1) unsigned NOT NULL DEFAULT 0,
+			robots_blocked tinyint(1) unsigned NOT NULL DEFAULT 0,
+			status_code smallint(4) unsigned NOT NULL DEFAULT 0,
+			checked_at datetime DEFAULT NULL,
 			updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
 			PRIMARY KEY  (id),
 			KEY post_id (post_id),
 			KEY target_post_id (target_post_id),
-			KEY link_type (link_type)
+			KEY link_type (link_type),
+			KEY status_code (status_code)
 		) $charset_collate;";
 
 		$sql_auto_links = "CREATE TABLE {$wpdb->prefix}god_seo_auto_links (

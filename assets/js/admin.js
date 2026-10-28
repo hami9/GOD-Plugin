@@ -1030,14 +1030,29 @@
 		}
 
 		const initialTab = adminWrap.getAttribute('data-initial-tab') || 'modules';
+		const initialSubfocus = adminWrap.getAttribute('data-initial-subfocus') || '';
 		switchView(initialTab);
+
+		if (initialSubfocus) {
+			setTimeout(() => {
+				const targetCard = document.getElementById(initialSubfocus);
+				if (targetCard) {
+					targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+					targetCard.style.boxShadow = '0 0 0 3px #6366f1';
+					setTimeout(() => { targetCard.style.boxShadow = ''; }, 2400);
+				}
+			}, 180);
+		}
 
 		adminWrap.querySelectorAll('.god-seo-nav-btn').forEach((btn) => {
 			btn.addEventListener('click', () => switchView(btn.getAttribute('data-nav')));
 		});
 
 		adminWrap.querySelectorAll('.god-seo-jump-tab').forEach((btn) => {
-			btn.addEventListener('click', () => switchView(btn.getAttribute('data-target-nav')));
+			btn.addEventListener('click', (e) => {
+				e.preventDefault();
+				switchView(btn.getAttribute('data-target-nav'));
+			});
 		});
 
 		// Module Toggle Switches
@@ -1340,7 +1355,200 @@
 					document.body.removeChild(a);
 					URL.revokeObjectURL(dlUrl);
 				}
+				if (res && res.json) {
+					const blob = new Blob([res.json], { type: 'application/json;charset=utf-8;' });
+					const dlUrl = URL.createObjectURL(blob);
+					const a = document.createElement('a');
+					a.href = dlUrl;
+					a.download = 'god-seo-settings.json';
+					document.body.appendChild(a);
+					a.click();
+					document.body.removeChild(a);
+					URL.revokeObjectURL(dlUrl);
+				}
 			});
+		});
+
+		// AI Link Genius 2.0 Sub-Tabs (Overview | Crawl | Posts | Links | Bulk Update | Keyword Maps)
+		adminWrap.querySelectorAll('.god-seo-lg-tab-btn').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				const tab = btn.getAttribute('data-lg-tab');
+				adminWrap.querySelectorAll('.god-seo-lg-tab-btn').forEach((b) => {
+					b.classList.toggle('is-active', b === btn);
+				});
+				adminWrap.querySelectorAll('.god-seo-lg-pane').forEach((p) => {
+					p.style.display = p.id === 'god-seo-lg-pane-' + tab ? 'block' : 'none';
+				});
+			});
+		});
+
+		// AI Link Genius Link Health Filter Buttons (Broken | Redirects | Unchecked | Top Linked | Marked Safe)
+		adminWrap.querySelectorAll('.god-seo-lh-filter-btn').forEach((btn) => {
+			btn.addEventListener('click', () => {
+				const filter = btn.getAttribute('data-lh-filter');
+				adminWrap.querySelectorAll('.god-seo-lh-filter-btn').forEach((b) => {
+					b.classList.toggle('is-active', b === btn);
+				});
+				adminWrap.querySelectorAll('.god-seo-lh-list').forEach((list) => {
+					list.style.display = list.id === 'god-seo-lh-list-' + filter ? 'block' : 'none';
+				});
+			});
+		});
+
+		// Run AI Link Genius Full Site Crawl & HTTP Status Audit
+		adminWrap.querySelectorAll('.god-seo-run-lg-audit-btn').forEach((btn) => {
+			btn.addEventListener('click', async () => {
+				btn.disabled = true;
+				showToast('در حال خزش نوشته‌ها و بررسی وضعیت HTTP لینک‌ها...');
+				const res = await apiPost('auto-links', { sub_action: 'crawl_and_audit' });
+				btn.disabled = false;
+				if (res && res.success) {
+					showToast(res.message);
+					setTimeout(() => window.location.reload(), 900);
+				}
+			});
+		});
+
+		// Single Link Actions in AI Link Genius (Edit URL / Mark Safe / Delete Link)
+		adminWrap.querySelectorAll('.god-seo-lg-link-action').forEach((btn) => {
+			btn.addEventListener('click', async () => {
+				const action = btn.getAttribute('data-action');
+				const linkId = btn.getAttribute('data-id');
+				let newUrl = '';
+				if (action === 'edit_link') {
+					const currentUrl = btn.getAttribute('data-url') || '';
+					const input = window.prompt('آدرس جدید لینک را وارد کنید:', currentUrl);
+					if (!input || input === currentUrl) return;
+					newUrl = input;
+				}
+				const res = await apiPost('auto-links', { sub_action: action, link_id: linkId, new_url: newUrl });
+				if (res && res.success) {
+					showToast(res.message);
+					const item = btn.closest('.god-seo-lh-item') || btn.closest('tr');
+					if (item && (action === 'delete_link' || action === 'mark_safe')) {
+						item.remove();
+					} else if (action === 'edit_link') {
+						window.location.reload();
+					}
+				} else if (res) {
+					showToast(res.message, true);
+				}
+			});
+		});
+
+		// Schema Templates Builder (Add / Delete Template)
+		const addSchemaTplBtn = document.getElementById('god-seo-add-schema-tpl-btn');
+		if (addSchemaTplBtn) {
+			addSchemaTplBtn.addEventListener('click', async () => {
+				const nameEl = document.getElementById('god-seo-st-name');
+				const typeEl = document.getElementById('god-seo-st-type');
+				const condEl = document.getElementById('god-seo-st-cond');
+				if (!nameEl || !nameEl.value.trim()) {
+					showToast('نام الگوی اسکیما را وارد کنید.', true);
+					return;
+				}
+				const res = await apiPost('tools-action', {
+					tool: 'add_schema_template',
+					name: nameEl.value,
+					schema_type: typeEl ? typeEl.value : 'Product',
+					condition: condEl ? condEl.value : 'all_products'
+				});
+				if (res && res.success) {
+					showToast(res.message);
+					window.location.reload();
+				}
+			});
+		}
+
+		adminWrap.querySelectorAll('.god-seo-del-schema-tpl').forEach((btn) => {
+			btn.addEventListener('click', async () => {
+				const id = btn.getAttribute('data-id');
+				const res = await apiPost('tools-action', { tool: 'delete_schema_template', id: id });
+				if (res && res.success) {
+					showToast(res.message);
+					const tr = btn.closest('tr');
+					if (tr) tr.remove();
+				}
+			});
+		});
+
+		// 6-Step Interactive Setup Wizard (شروع به کار -> سایت شما -> آنالیتیکس -> نقشه‌های سایت -> بهینه‌سازی -> آماده)
+		function switchWizardStep(stepNum) {
+			adminWrap.querySelectorAll('.god-seo-wiz-step-tab').forEach((b) => {
+				b.classList.toggle('is-active', b.getAttribute('data-wiz-step') === String(stepNum));
+			});
+			adminWrap.querySelectorAll('.god-seo-wiz-pane').forEach((p) => {
+				p.style.display = p.id === 'god-seo-wiz-pane-' + stepNum ? 'block' : 'none';
+			});
+		}
+
+		adminWrap.querySelectorAll('.god-seo-wiz-step-tab').forEach((btn) => {
+			btn.addEventListener('click', () => switchWizardStep(btn.getAttribute('data-wiz-step')));
+		});
+
+		adminWrap.querySelectorAll('.god-seo-wiz-next').forEach((btn) => {
+			btn.addEventListener('click', () => switchWizardStep(btn.getAttribute('data-next')));
+		});
+
+		adminWrap.querySelectorAll('.god-seo-wiz-prev').forEach((btn) => {
+			btn.addEventListener('click', () => switchWizardStep(btn.getAttribute('data-prev')));
+		});
+
+		// Wizard Mode Radio Cards (آسان / پیشرفته / Custom Mode)
+		adminWrap.querySelectorAll('.god-seo-wiz-mode-card').forEach((card) => {
+			card.addEventListener('click', () => {
+				adminWrap.querySelectorAll('.god-seo-wiz-mode-card').forEach((c) => c.classList.remove('is-selected'));
+				card.classList.add('is-selected');
+				const radio = card.querySelector('input[type="radio"]');
+				if (radio) radio.checked = true;
+				const customBox = document.getElementById('god-seo-wiz-custom-box');
+				if (customBox) {
+					customBox.style.display = card.getAttribute('data-mode') === 'custom' ? 'block' : 'none';
+				}
+			});
+		});
+
+		// Wizard Compatibility Details Toggle
+		const compatToggle = document.getElementById('god-seo-wiz-compat-toggle');
+		const compatDetails = document.getElementById('god-seo-wiz-compat-details');
+		if (compatToggle && compatDetails) {
+			compatToggle.addEventListener('click', () => {
+				const open = compatDetails.style.display === 'block';
+				compatDetails.style.display = open ? 'none' : 'block';
+				compatToggle.textContent = open ? 'بیشتر ⌄' : 'بستن ⌃';
+			});
+		}
+
+		// Wizard Custom Mode JSON Settings Import
+		const importJsonBtn = document.getElementById('god-seo-wiz-import-json-btn');
+		const jsonFileInput = document.getElementById('god-seo-wiz-json-file');
+		if (importJsonBtn && jsonFileInput) {
+			importJsonBtn.addEventListener('click', () => {
+				if (!jsonFileInput.files || !jsonFileInput.files[0]) {
+					showToast('لطفاً ابتدا فایل JSON تنظیمات را انتخاب کنید.', true);
+					return;
+				}
+				const reader = new FileReader();
+				reader.onload = async (ev) => {
+					const res = await apiPost('tools-action', { tool: 'import_settings_json', json_data: ev.target.result });
+					if (res && res.message) showToast(res.message, !res.success);
+				};
+				reader.readAsText(jsonFileInput.files[0]);
+			});
+		}
+
+		// Sync aria-invalid with CSS :user-invalid state (Modern Web Guidance: validate-input-after-interaction)
+		const syncAria = (el) => {
+			if (!el || typeof el.matches !== 'function') return;
+			try {
+				if (typeof CSS !== 'undefined' && CSS.supports && CSS.supports('selector(:user-invalid)')) {
+					el.setAttribute('aria-invalid', el.matches(':user-invalid') ? 'true' : 'false');
+				}
+			} catch (err) {}
+		};
+		adminWrap.addEventListener('blur', (e) => syncAria(e.target), true);
+		adminWrap.addEventListener('input', (e) => {
+			if (e.target && e.target.hasAttribute && e.target.hasAttribute('aria-invalid')) syncAria(e.target);
 		});
 
 		// Add Tracked Keyword

@@ -298,6 +298,30 @@ class God_Seo_Schema {
 						$graph[] = $decoded;
 					}
 				}
+
+				// Global Schema Templates (الگوهای اسکیما) matching current post type.
+				$global_templates = get_option( 'god_seo_schema_templates', array() );
+				if ( is_array( $global_templates ) ) {
+					foreach ( $global_templates as $gt ) {
+						$cond = isset( $gt['condition'] ) ? $gt['condition'] : '';
+						$match = ( 'entire_site' === $cond )
+							|| ( 'all_products' === $cond && 'product' === $post->post_type )
+							|| ( 'all_posts' === $cond && 'post' === $post->post_type )
+							|| ( 'all_pages' === $cond && 'page' === $post->post_type );
+						if ( $match && ! empty( $gt['schema_type'] ) ) {
+							$tpl_node = $this->build_extra_schema_node(
+								$post,
+								array(
+									'type' => $gt['schema_type'],
+									'name' => ! empty( $gt['name'] ) ? $gt['name'] : get_the_title( $post ),
+								)
+							);
+							if ( ! empty( $tpl_node ) ) {
+								$graph[] = $tpl_node;
+							}
+						}
+					}
+				}
 			}
 		}
 

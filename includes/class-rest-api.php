@@ -190,6 +190,7 @@ class God_Seo_Rest_Api {
 			'god_seo_llms',
 			'god_seo_instant_indexing',
 			'god_seo_speed',
+			'god_seo_schema_templates',
 		);
 
 		if ( ! in_array( $group, $allowed_groups, true ) || ! is_array( $values ) ) {
@@ -403,6 +404,23 @@ class God_Seo_Rest_Api {
 			return rest_ensure_response( array( 'success' => true, 'message' => 'قانون لینک‌سازی خودکار حذف شد.' ) );
 		}
 
+		if ( 'crawl_and_audit' === $sub_action ) {
+			$res = God_Seo_Link_Genius::crawl_and_audit_all( 40 );
+			return rest_ensure_response(
+				array(
+					'success'   => true,
+					'data'      => $res,
+					'message'   => sprintf( 'خزش و بررسی سلامت لینک‌ها کامل شد (%d نوشته اسکن و %d لینک بررسی شد).', $res['scanned_posts'], $res['audited_links'] ),
+				)
+			);
+		}
+
+		if ( in_array( $sub_action, array( 'mark_safe', 'delete_link', 'edit_link' ), true ) ) {
+			$link_id = (int) $request->get_param( 'link_id' );
+			$new_url = (string) $request->get_param( 'new_url' );
+			return rest_ensure_response( God_Seo_Link_Genius::mutate_single_link( $sub_action, $link_id, $new_url ) );
+		}
+
 		if ( 'bulk_replace' === $sub_action ) {
 			$old_url = esc_url_raw( (string) $request->get_param( 'old_url' ) );
 			$new_url = esc_url_raw( (string) $request->get_param( 'new_url' ) );
@@ -542,6 +560,99 @@ class God_Seo_Rest_Api {
 			$pos = (float) $request->get_param( 'position' );
 			God_Seo_Analytics::add_tracked_keyword( $kw, $url, $pos ? $pos : 4.0 );
 			return rest_ensure_response( array( 'success' => true, 'message' => 'کلمه کلیدی به جدول ردیاب رتبه اضافه شد.' ) );
+		}
+
+		if ( 'add_schema_template' === $tool ) {
+			$tpl_name = sanitize_text_field( (string) $request->get_param( 'name' ) );
+			$tpl_type = sanitize_text_field( (string) $request->get_param( 'schema_type' ) );
+			$tpl_cond = sanitize_text_field( (string) $request->get_param( 'condition' ) );
+			if ( empty( $tpl_name ) ) {
+				return rest_ensure_response( array( 'success' => false, 'message' => 'نام الگوی اسکیما الزامی است.' ) );
+			}
+			$templates = get_option( 'god_seo_schema_templates', array() );
+			if ( ! is_array( $templates ) ) {
+				$templates = array();
+			}
+			$templates[] = array(
+				'id'          => uniqid( 'schema_' ),
+				'name'        => $tpl_name,
+				'schema_type' => $tpl_type ? $tpl_type : 'Product',
+				'condition'   => $tpl_cond ? $tpl_cond : 'all_products',
+				'created_at'  => current_time( 'Y-m-d' ),
+			);
+			update_option( 'god_seo_schema_templates', $templates );
+			return rest_ensure_response( array( 'success' => true, 'message' => 'الگوی اسکیما با موفقیت ذخیره و فعال شد.' ) );
+		}
+
+		if ( 'delete_schema_template' === $tool ) {
+			$tpl_id    = sanitize_text_field( (string) $request->get_param( 'id' ) );
+			$templates = get_option( 'god_seo_schema_templates', array() );
+			if ( is_array( $templates ) ) {
+				$templates = array_values(
+					array_filter(
+						$templates,
+						function( $item ) use ( $tpl_id ) {
+							return isset( $item['id'] ) && $item['id'] !== $tpl_id;
+						}
+					)
+				);
+				update_option( 'god_seo_schema_templates', $templates );
+			}
+			return rest_ensure_response( array( 'success' => true, 'message' => 'الگوی اسکیما حذف شد.' ) );
+		}
+
+		if ( 'export_settings_json' === $tool ) {
+			$export_data = array(
+				'plugin'                   => 'GOD SEO & GOD Rocket PRO',
+				'version'                  => GOD_SEO_VERSION,
+				'exported_at'              => current_time( 'mysql' ),
+				'god_seo_modules'          => get_option( 'god_seo_modules', array() ),
+				'god_seo_options'          => get_option( 'god_seo_options', array() ),
+				'god_seo_titles'           => get_option( 'god_seo_titles', array() ),
+				'god_seo_sitemap'          => get_option( 'god_seo_sitemap', array() ),
+				'god_seo_local'            => get_option( 'god_seo_local', array() ),
+				'god_seo_llms'             => get_option( 'god_seo_llms', array() ),
+				'god_seo_speed'            => get_option( 'god_seo_speed', array() ),
+				'god_seo_schema_templates' => get_option( 'god_seo_schema_templates', array() ),
+			);
+			return rest_ensure_response(
+				array(
+					'success' => true,
+					'json'    => wp_json_encode( $export_data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE ),
+					'message' => 'فایل پشتیبان تنظیمات JSON آماده دانلود شد.',
+				)
+			);
+		}
+
+		if ( 'import_settings_json' === $tool ) {
+			$raw_json = (string) $request->get_param( 'json_data' );
+			$decoded  = json_decode( $raw_json, true );
+			if ( ! is_array( $decoded ) ) {
+				return rest_ensure_response( array( 'success' => false, 'message' => 'فایل JSON معتبر نیست.' ) );
+			}
+			$keys = array(
+				'god_seo_modules',
+				'god_seo_options',
+				'god_seo_titles',
+				'god_seo_sitemap',
+				'god_seo_local',
+				'god_seo_llms',
+				'god_seo_speed',
+				'god_seo_schema_templates',
+			);
+			$imported = 0;
+			foreach ( $keys as $k ) {
+				if ( isset( $decoded[ $k ] ) && is_array( $decoded[ $k ] ) ) {
+					update_option( $k, $decoded[ $k ] );
+					$imported++;
+				}
+			}
+			return rest_ensure_response(
+				array(
+					'success' => true,
+					'message' => sprintf( 'تنظیمات سفارشی (%d بخش) با موفقیت از فایل JSON درون‌ریزی و اعمال شد.', $imported ),
+				)
+			);
 		}
 
 		return rest_ensure_response( array( 'success' => false, 'message' => 'عملیات نامعتبر است.' ) );

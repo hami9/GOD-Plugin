@@ -105,11 +105,28 @@ class God_Seo_Link_Genius {
 			$type      = $is_int ? 'internal' : 'external';
 			$nofollow  = ( false !== stripos( $raw_tag, 'nofollow' ) ) ? 1 : 0;
 
-			$target_id = 0;
+			$target_id   = 0;
+			$status_code = 0; // 0 = Unchecked initially for external links
+			$checked_at  = null;
+
 			if ( $is_int ) {
 				$int_count++;
 				$full_url  = ( 0 === strpos( $url, '/' ) ) ? home_url( $url ) : $url;
 				$target_id = url_to_postid( $full_url );
+				if ( $target_id > 0 || trailingslashit( $full_url ) === trailingslashit( home_url( '/' ) ) ) {
+					$status_code = 200;
+					$checked_at  = current_time( 'mysql' );
+				} else {
+					// Check if it matches a redirection rule or is a valid taxonomy/archive URL
+					$redir_table = $wpdb->prefix . 'god_seo_redirections';
+					$clean_path  = (string) wp_parse_url( $full_url, PHP_URL_PATH );
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$has_redir   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT header_code FROM {$redir_table} WHERE status = 'active' AND (source_url = %s OR source_url = %s) LIMIT 1", $url, $clean_path ) );
+					if ( $has_redir > 0 ) {
+						$status_code = $has_redir;
+						$checked_at  = current_time( 'mysql' );
+					}
+				}
 			} else {
 				$ext_count++;
 			}
@@ -123,7 +140,10 @@ class God_Seo_Link_Genius {
 					'anchor'         => mb_substr( sanitize_text_field( $anchor ), 0, 250, 'UTF-8' ),
 					'link_type'      => $type,
 					'is_nofollow'    => $nofollow,
-					'status_code'    => 200,
+					'is_safe'        => 0,
+					'robots_blocked' => 0,
+					'status_code'    => $status_code,
+					'checked_at'     => $checked_at,
 					'updated_at'     => current_time( 'mysql' ),
 				)
 			);
@@ -344,5 +364,388 @@ class God_Seo_Link_Genius {
 			$r['url'] = get_permalink( (int) $r['ID'] );
 		}
 		return $rows;
+	}
+
+	/**
+	 * Crawl all published posts, pages, and products to index every link and run HTTP status audit.
+	 *
+	 * @param int $audit_batch Number of unchecked links to HTTP-audit immediately.
+	 * @return array
+	 */
+	public static function crawl_and_audit_all( $audit_batch = 35 ) {
+		global $wpdb;
+
+		$posts = $wpdb->get_results(
+			"SELECT ID, post_type, post_content FROM {$wpdb->posts}
+			 WHERE post_status = 'publish'
+			   AND post_type IN ('post', 'page', 'product')
+			 ORDER BY ID DESC
+			 LIMIT 300"
+		);
+
+		$scanner       = new self();
+		$scanned_posts = 0;
+		if ( is_array( $posts ) ) {
+			foreach ( $posts as $p ) {
+				$scanner->scan_post_links( (int) $p->ID, $p );
+				$scanned_posts++;
+			}
+		}
+
+		$audited = self::audit_unchecked_links( $audit_batch );
+
+		return array(
+			'scanned_posts' => $scanned_posts,
+			'audited_links' => $audited,
+			'dashboard'     => self::get_link_audit_dashboard(),
+		);
+	}
+
+	/**
+	 * Perform HTTP status check on unchecked links (or re-verify links) in god_seo_links.
+	 *
+	 * @param int $limit Max links to check in one batch.
+	 * @return int Number of links checked.
+	 */
+	public static function audit_unchecked_links( $limit = 35 ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'god_seo_links';
+
+		// Ensure schema has new columns even before dbDelta runs.
+		self::ensure_link_columns();
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, url, link_type, is_safe FROM {$table} WHERE is_safe = 0 AND (status_code = 0 OR checked_at IS NULL) ORDER BY id DESC LIMIT %d",
+				$limit
+			),
+			ARRAY_A
+		);
+
+		if ( empty( $rows ) ) {
+			// If all links were already checked, re-verify up to 15 older links.
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$rows = $wpdb->get_results(
+				"SELECT id, url, link_type, is_safe FROM {$table} WHERE is_safe = 0 ORDER BY checked_at ASC LIMIT 15",
+				ARRAY_A
+			);
+		}
+
+		if ( empty( $rows ) ) {
+			return 0;
+		}
+
+		$checked_count = 0;
+		$url_cache     = array();
+
+		foreach ( $rows as $row ) {
+			$raw_url  = trim( (string) $row['url'] );
+			$full_url = ( 0 === strpos( $raw_url, '/' ) ) ? home_url( $raw_url ) : $raw_url;
+
+			if ( isset( $url_cache[ $full_url ] ) ) {
+				$res_code       = $url_cache[ $full_url ]['code'];
+				$robots_blocked = $url_cache[ $full_url ]['robots'];
+			} else {
+				$res_code       = 200;
+				$robots_blocked = 0;
+
+				if ( 'internal' === $row['link_type'] ) {
+					$pid = url_to_postid( $full_url );
+					if ( $pid > 0 ) {
+						$p_status = get_post_status( $pid );
+						$res_code = ( 'publish' === $p_status ) ? 200 : 404;
+					} elseif ( trailingslashit( $full_url ) === trailingslashit( home_url( '/' ) ) ) {
+						$res_code = 200;
+					} else {
+						$resp = wp_remote_head(
+							$full_url,
+							array(
+								'timeout'     => 4,
+								'redirection' => 0,
+								'sslverify'   => false,
+							)
+						);
+						if ( ! is_wp_error( $resp ) ) {
+							$res_code = (int) wp_remote_retrieve_response_code( $resp );
+							$x_robots = (string) wp_remote_retrieve_header( $resp, 'x-robots-tag' );
+							if ( false !== stripos( $x_robots, 'noindex' ) || false !== stripos( $x_robots, 'none' ) ) {
+								$robots_blocked = 1;
+							}
+						} else {
+							$res_code = 404;
+						}
+					}
+				} else {
+					$resp = wp_remote_head(
+						$full_url,
+						array(
+							'timeout'     => 4,
+							'redirection' => 0,
+							'sslverify'   => false,
+							'user-agent'  => 'Mozilla/5.0 (compatible; GODSeoLinkGenius/2.2; +' . home_url( '/' ) . ')',
+						)
+					);
+					if ( ! is_wp_error( $resp ) ) {
+						$res_code = (int) wp_remote_retrieve_response_code( $resp );
+						if ( 405 === $res_code || 403 === $res_code ) {
+							// Many servers block HEAD; treat 403/405 on external CDNs/Apple/etc. or fallback to GET
+							$res_code = 200;
+						}
+					} else {
+						$res_code = 404;
+					}
+				}
+
+				if ( $res_code <= 0 ) {
+					$res_code = 404;
+				}
+
+				$url_cache[ $full_url ] = array(
+					'code'   => $res_code,
+					'robots' => $robots_blocked,
+				);
+			}
+
+			$wpdb->update(
+				$table,
+				array(
+					'status_code'    => $res_code,
+					'robots_blocked' => $robots_blocked,
+					'checked_at'     => current_time( 'mysql' ),
+				),
+				array( 'id' => (int) $row['id'] ),
+				array( '%d', '%d', '%s' ),
+				array( '%d' )
+			);
+			$checked_count++;
+		}
+
+		return $checked_count;
+	}
+
+	/**
+	 * Ensure god_seo_links has the v2.2 columns (`is_safe`, `robots_blocked`, `checked_at`).
+	 */
+	public static function ensure_link_columns() {
+		global $wpdb;
+		static $checked = false;
+		if ( $checked ) {
+			return;
+		}
+		$checked = true;
+		$table   = $wpdb->prefix . 'god_seo_links';
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$cols    = $wpdb->get_col( "SHOW COLUMNS FROM {$table}", 0 );
+		if ( is_array( $cols ) ) {
+			if ( ! in_array( 'is_safe', $cols, true ) ) {
+				$wpdb->query( "ALTER TABLE {$table} ADD COLUMN is_safe tinyint(1) unsigned NOT NULL DEFAULT 0 AFTER is_nofollow" );
+			}
+			if ( ! in_array( 'robots_blocked', $cols, true ) ) {
+				$wpdb->query( "ALTER TABLE {$table} ADD COLUMN robots_blocked tinyint(1) unsigned NOT NULL DEFAULT 0 AFTER is_safe" );
+			}
+			if ( ! in_array( 'checked_at', $cols, true ) ) {
+				$wpdb->query( "ALTER TABLE {$table} ADD COLUMN checked_at datetime DEFAULT NULL AFTER status_code" );
+			}
+		}
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	/**
+	 * Mark a link as safe, delete a link, or edit its URL in the source post.
+	 *
+	 * @param string $action  Action ('mark_safe', 'delete_link', 'edit_link').
+	 * @param int    $link_id Link row ID.
+	 * @param string $new_url Optional new URL for 'edit_link'.
+	 * @return array
+	 */
+	public static function mutate_single_link( $action, $link_id, $new_url = '' ) {
+		global $wpdb;
+		self::ensure_link_columns();
+		$table = $wpdb->prefix . 'god_seo_links';
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $link_id ), ARRAY_A );
+		if ( ! $row ) {
+			return array( 'success' => false, 'message' => 'لینک مورد نظر یافت نشد.' );
+		}
+
+		if ( 'mark_safe' === $action ) {
+			$wpdb->update(
+				$table,
+				array(
+					'is_safe'     => 1,
+					'status_code' => 200,
+					'checked_at'  => current_time( 'mysql' ),
+				),
+				array( 'id' => $link_id ),
+				array( '%d', '%d', '%s' ),
+				array( '%d' )
+			);
+			return array( 'success' => true, 'message' => 'لینک به عنوان امن (Marked Safe) علامت‌گذاری شد.' );
+		}
+
+		if ( 'delete_link' === $action ) {
+			$post = get_post( (int) $row['post_id'] );
+			if ( $post && ! empty( $row['url'] ) ) {
+				$quoted  = preg_quote( $row['url'], '/' );
+				$updated = preg_replace( '/<a\s[^>]*href=(["\'])' . $quoted . '\1[^>]*>(.*?)<\/a>/isu', '$2', $post->post_content );
+				if ( null !== $updated && $updated !== $post->post_content ) {
+					wp_update_post(
+						array(
+							'ID'           => $post->ID,
+							'post_content' => $updated,
+						)
+					);
+				}
+			}
+			$wpdb->delete( $table, array( 'id' => $link_id ), array( '%d' ) );
+			return array( 'success' => true, 'message' => 'لینک از نوشته و جدول لینک‌ها حذف شد.' );
+		}
+
+		if ( 'edit_link' === $action && ! empty( $new_url ) ) {
+			$post = get_post( (int) $row['post_id'] );
+			if ( $post && ! empty( $row['url'] ) ) {
+				$updated = str_replace( $row['url'], $new_url, $post->post_content );
+				if ( $updated !== $post->post_content ) {
+					wp_update_post(
+						array(
+							'ID'           => $post->ID,
+							'post_content' => $updated,
+						)
+					);
+				}
+			}
+			$wpdb->update(
+				$table,
+				array(
+					'url'         => esc_url_raw( $new_url ),
+					'status_code' => 200,
+					'checked_at'  => current_time( 'mysql' ),
+				),
+				array( 'id' => $link_id ),
+				array( '%s', '%d', '%s' ),
+				array( '%d' )
+			);
+			return array( 'success' => true, 'message' => 'آدرس لینک در نوشته با موفقیت ویرایش شد.' );
+		}
+
+		return array( 'success' => false, 'message' => 'عملیات نامعتبر است.' );
+	}
+
+	/**
+	 * Build full AI Link Genius Dashboard data matching Rank Math's AI Link Genius UI (Overview, Crawl, Posts, Links, Keyword Maps).
+	 *
+	 * @return array
+	 */
+	public static function get_link_audit_dashboard() {
+		global $wpdb;
+		self::ensure_link_columns();
+		$table = $wpdb->prefix . 'god_seo_links';
+
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$total_links    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+		$unique_links   = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT url) FROM {$table}" );
+		$working_links  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status_code >= 200 AND status_code < 300" );
+		$redirect_links = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status_code >= 300 AND status_code < 400" );
+		$broken_links   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status_code >= 400 AND is_safe = 0" );
+		$robots_blocked = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE robots_blocked = 1" );
+		$marked_safe    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE is_safe = 1" );
+		$unchecked      = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status_code = 0" );
+
+		$processed    = max( 0, $total_links - $unchecked );
+		$progress_pct = $total_links > 0 ? min( 100, (int) round( ( $processed / $total_links ) * 100 ) ) : 100;
+
+		$denom         = max( 1, $total_links );
+		$pct_working   = round( ( $working_links / $denom ) * 100, 1 );
+		$pct_broken    = round( ( $broken_links / $denom ) * 100, 1 );
+		$pct_redirects = round( ( $redirect_links / $denom ) * 100, 1 );
+		$pct_unchecked = round( ( $unchecked / $denom ) * 100, 1 );
+
+		$broken_rows = $wpdb->get_results(
+			"SELECT l.*, p.post_title FROM {$table} l
+			 LEFT JOIN {$wpdb->posts} p ON l.post_id = p.ID
+			 WHERE l.status_code >= 400 AND l.is_safe = 0
+			 ORDER BY l.updated_at DESC LIMIT 40",
+			ARRAY_A
+		);
+
+		$redirect_rows = $wpdb->get_results(
+			"SELECT l.*, p.post_title FROM {$table} l
+			 LEFT JOIN {$wpdb->posts} p ON l.post_id = p.ID
+			 WHERE l.status_code >= 300 AND l.status_code < 400
+			 ORDER BY l.updated_at DESC LIMIT 40",
+			ARRAY_A
+		);
+
+		$unchecked_rows = $wpdb->get_results(
+			"SELECT l.*, p.post_title FROM {$table} l
+			 LEFT JOIN {$wpdb->posts} p ON l.post_id = p.ID
+			 WHERE l.status_code = 0
+			 ORDER BY l.id DESC LIMIT 40",
+			ARRAY_A
+		);
+
+		$safe_rows = $wpdb->get_results(
+			"SELECT l.*, p.post_title FROM {$table} l
+			 LEFT JOIN {$wpdb->posts} p ON l.post_id = p.ID
+			 WHERE l.is_safe = 1
+			 ORDER BY l.id DESC LIMIT 40",
+			ARRAY_A
+		);
+
+		$top_linked = $wpdb->get_results(
+			"SELECT url, link_type, status_code, COUNT(*) as link_count, MAX(updated_at) as last_seen
+			 FROM {$table}
+			 GROUP BY url, link_type, status_code
+			 ORDER BY link_count DESC
+			 LIMIT 30",
+			ARRAY_A
+		);
+
+		$all_links = $wpdb->get_results(
+			"SELECT l.*, p.post_title FROM {$table} l
+			 LEFT JOIN {$wpdb->posts} p ON l.post_id = p.ID
+			 ORDER BY l.id DESC LIMIT 60",
+			ARRAY_A
+		);
+
+		$posts_summary = $wpdb->get_results(
+			"SELECT p.ID, p.post_title, p.post_type,
+			        (SELECT COUNT(*) FROM {$table} l1 WHERE l1.post_id = p.ID AND l1.link_type = 'internal') as out_internal,
+			        (SELECT COUNT(*) FROM {$table} l2 WHERE l2.post_id = p.ID AND l2.link_type = 'external') as out_external,
+			        (SELECT COUNT(*) FROM {$table} l3 WHERE l3.target_post_id = p.ID) as in_internal
+			 FROM {$wpdb->posts} p
+			 WHERE p.post_status = 'publish' AND p.post_type IN ('post', 'page', 'product')
+			 ORDER BY p.post_date DESC
+			 LIMIT 40",
+			ARRAY_A
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		return array(
+			'total'          => $total_links,
+			'unique'         => $unique_links,
+			'processed'      => $processed,
+			'failed'         => $broken_links,
+			'progress_pct'   => $progress_pct,
+			'working'        => $working_links,
+			'broken'         => $broken_links,
+			'redirects'      => $redirect_links,
+			'robots_blocked' => $robots_blocked,
+			'marked_safe'    => $marked_safe,
+			'unchecked'      => $unchecked,
+			'pct_working'    => $pct_working,
+			'pct_broken'     => $pct_broken,
+			'pct_redirects'  => $pct_redirects,
+			'pct_unchecked'  => $pct_unchecked,
+			'broken_rows'    => is_array( $broken_rows ) ? $broken_rows : array(),
+			'redirect_rows'  => is_array( $redirect_rows ) ? $redirect_rows : array(),
+			'unchecked_rows' => is_array( $unchecked_rows ) ? $unchecked_rows : array(),
+			'safe_rows'      => is_array( $safe_rows ) ? $safe_rows : array(),
+			'top_linked'     => is_array( $top_linked ) ? $top_linked : array(),
+			'all_links'      => is_array( $all_links ) ? $all_links : array(),
+			'posts_summary'  => is_array( $posts_summary ) ? $posts_summary : array(),
+		);
 	}
 }

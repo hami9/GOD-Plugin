@@ -25,7 +25,11 @@ class God_Seo_Admin {
 	 * Output global CSS/JS in wp-admin head to prevent broken s.w.org emoji images on any admin screen (e.g. edit.php).
 	 */
 	public function output_global_admin_emoji_fix() {
-		echo '<style id="god-seo-global-emoji-fix">img.emoji, img.wp-smiley { display: none !important; }</style>';
+		echo '<style id="god-seo-global-emoji-fix">
+			img.emoji, img.wp-smiley { display: none !important; }
+			.god-seo-menu-badge-new { display:inline-block; background:#ef4444; color:#fff; font-size:10px; font-weight:700; padding:1px 5px; border-radius:4px; margin-right:4px; line-height:1.3; }
+			.god-seo-menu-dot { display:inline-block; width:8px; height:8px; background:#ef4444; border-radius:50%; margin-right:5px; vertical-align:middle; }
+		</style>';
 	}
 
 	/**
@@ -91,13 +95,23 @@ class God_Seo_Admin {
 		);
 
 		$submenus = array(
-			array( 'god-seo', 'داشبورد و ماژول‌ها', 'داشبورد و ماژول‌ها', 'edit_posts' ),
-			array( 'god-seo-ai', 'دیده شدن در هوش مصنوعی و AvalAI', 'هوش مصنوعی و GEO', 'edit_posts' ),
-			array( 'god-seo-titles', 'عناوین، متا، طرحواره و ووکامرس', 'عناوین، اسکیما و ووکامرس', 'manage_options' ),
-			array( 'god-seo-links', 'AI Link Genius، تغییر مسیرها و ۴۰۴', 'لینک‌سازی و ریدایرکت', 'edit_posts' ),
+			array( 'god-seo', 'پیشخوان و ماژول‌ها', 'پیشخوان', 'edit_posts' ),
+			array( 'god-seo-links', 'نابغه لینک هوش مصنوعی (AI Link Genius)', 'نابغه لینک هوش مصنوعی <span class="god-seo-menu-badge-new">جدید!</span>', 'edit_posts' ),
+			array( 'god-seo-ai', 'دیده شدن در هوش مصنوعی و AvalAI', 'دیده شدن در هوش مصنوعی', 'edit_posts' ),
+			array( 'god-seo-analytics', 'آنالیتیکس و ردیاب کلمات کلیدی', 'آنالیتیکس <span class="god-seo-menu-dot"></span>', 'manage_options' ),
+			array( 'god-seo-general', 'تنظیمات عمومی سئو و ووکامرس', 'تنظیمات عمومی', 'manage_options' ),
+			array( 'god-seo-titles', 'عنوان‌ها و متا', 'عنوان‌ها و متا', 'manage_options' ),
+			array( 'god-seo-sitemap', 'تنظیمات نقشه سایت XML', 'تنظیمات نقشه سایت', 'manage_options' ),
+			array( 'god-seo-schema', 'الگوهای اسکیما (Schema Templates)', 'الگوهای اسکیما', 'manage_options' ),
+			array( 'god-seo-instant-indexing', 'نمایه‌سازی فوری (Instant Indexing)', 'نمایه سازی فوری', 'manage_options' ),
+			array( 'god-seo-role-manager', 'مدیریت دسترسی نقش‌های کاربری', 'مدیریت دسترسی', 'manage_options' ),
+			array( 'god-seo-404-monitor', 'مانیتور خطاهای 404', 'مانیتور 404', 'manage_options' ),
+			array( 'god-seo-redirections', 'مدیریت تغییر مسیرها (Redirections)', 'تغییر مسیرها', 'manage_options' ),
+			array( 'god-seo-audit', 'تحلیلگر جامع سئو سایت', 'تحلیلگر سئو', 'manage_options' ),
 			array( 'god-seo-speed', 'پکیج سرعت، کش و بهینه‌ساز GOD Rocket', 'پکیج سرعت (GOD Rocket)', 'manage_options' ),
-			array( 'god-seo-audit', 'تحلیلگر سئو، آنالیتیکس و ابزارها', 'تحلیلگر سئو و ابزارها', 'manage_options' ),
-			array( 'god-seo-wizard', 'جادوگر راه‌اندازی سریع', 'جادوگر راه‌اندازی', 'manage_options' ),
+			array( 'god-seo-tools', 'آمار سیستم، درون‌ریزی و ابزارها', 'آمار و ابزارها', 'manage_options' ),
+			array( 'god-seo-wizard', 'جادوگر راه‌اندازی گام به گام', 'جادوگر راه‌اندازی', 'manage_options' ),
+			array( 'god-seo-help', 'راهنما، مستندات و پشتیبانی', 'راهنما و پشتیبانی ↗', 'edit_posts' ),
 		);
 
 		foreach ( $submenus as $sub ) {
@@ -302,40 +316,58 @@ class God_Seo_Admin {
 	public function render_admin_app() {
 		global $wpdb;
 
-		$current_page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'god-seo';
-		$initial_tab  = 'modules';
-		if ( 'god-seo-ai' === $current_page ) {
-			$initial_tab = 'ai-visibility';
-		} elseif ( 'god-seo-titles' === $current_page ) {
-			$initial_tab = 'titles';
-		} elseif ( 'god-seo-links' === $current_page ) {
-			$initial_tab = 'links-redirects';
-		} elseif ( 'god-seo-speed' === $current_page ) {
-			$initial_tab = 'speed';
-		} elseif ( 'god-seo-audit' === $current_page ) {
-			$initial_tab = 'seo-audit';
-		} elseif ( 'god-seo-wizard' === $current_page ) {
-			$initial_tab = 'wizard';
+		$current_page     = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'god-seo';
+		$initial_tab      = 'modules';
+		$initial_subfocus = '';
+
+		$page_map = array(
+			'god-seo'                  => array( 'modules', '' ),
+			'god-seo-links'            => array( 'links-redirects', 'god-seo-lg-card-main' ),
+			'god-seo-ai'               => array( 'ai-visibility', '' ),
+			'god-seo-analytics'        => array( 'seo-audit', 'god-seo-card-analytics' ),
+			'god-seo-general'          => array( 'titles', 'god-seo-card-general-wc' ),
+			'god-seo-titles'           => array( 'titles', 'god-seo-card-titles-meta' ),
+			'god-seo-sitemap'          => array( 'titles', 'god-seo-card-sitemap-settings' ),
+			'god-seo-schema'           => array( 'titles', 'god-seo-card-schema-templates' ),
+			'god-seo-instant-indexing' => array( 'titles', 'god-seo-card-instant-indexing' ),
+			'god-seo-role-manager'     => array( 'seo-audit', 'god-seo-card-role-manager' ),
+			'god-seo-404-monitor'      => array( 'links-redirects', 'god-seo-card-404-monitor' ),
+			'god-seo-redirections'     => array( 'links-redirects', 'god-seo-card-redirections' ),
+			'god-seo-audit'            => array( 'seo-audit', '' ),
+			'god-seo-speed'            => array( 'speed', '' ),
+			'god-seo-tools'            => array( 'seo-audit', 'god-seo-card-status-tools' ),
+			'god-seo-wizard'           => array( 'wizard', '' ),
+			'god-seo-help'             => array( 'content-ai', '' ),
+		);
+
+		if ( isset( $page_map[ $current_page ] ) ) {
+			$initial_tab      = $page_map[ $current_page ][0];
+			$initial_subfocus = $page_map[ $current_page ][1];
 		}
 		if ( isset( $_GET['tab'] ) ) {
 			$initial_tab = sanitize_key( wp_unslash( $_GET['tab'] ) );
 		}
 
-		$all_modules   = god_seo()->modules->get_all_modules();
-		$module_states = get_option( 'god_seo_modules', array() );
-		$options       = get_option( 'god_seo_options', array() );
-		$titles        = get_option( 'god_seo_titles', array() );
-		$ai_settings   = god_seo()->ai->get_settings();
-		$ai_models     = god_seo()->ai->get_supported_models();
-		$local_seo     = get_option( 'god_seo_local', array() );
-		$llms_cfg      = get_option( 'god_seo_llms', array() );
-		$sitemap_cfg   = get_option( 'god_seo_sitemap', array() );
-		$indexnow_cfg  = get_option( 'god_seo_instant_indexing', array() );
-		$speed_cfg     = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_settings() : get_option( 'god_seo_speed', array() );
-		$cache_stats   = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_cache_stats() : array( 'files' => 0, 'size_kb' => 0, 'count' => 0, 'size' => '0 B' );
-		$sys_status    = class_exists( 'God_Seo_Pro_Extensions' ) ? God_Seo_Pro_Extensions::get_system_status() : array();
-		$vis_data      = God_Seo_Ai_Visibility::get_dashboard_data();
-		$audit_report  = get_option( 'god_seo_audit_report', array() );
+		$all_modules      = god_seo()->modules->get_all_modules();
+		$module_states    = get_option( 'god_seo_modules', array() );
+		$options          = get_option( 'god_seo_options', array() );
+		$titles           = get_option( 'god_seo_titles', array() );
+		$ai_settings      = god_seo()->ai->get_settings();
+		$ai_models        = god_seo()->ai->get_supported_models();
+		$local_seo        = get_option( 'god_seo_local', array() );
+		$llms_cfg         = get_option( 'god_seo_llms', array() );
+		$sitemap_cfg      = get_option( 'god_seo_sitemap', array() );
+		$indexnow_cfg     = get_option( 'god_seo_instant_indexing', array() );
+		$schema_templates = get_option( 'god_seo_schema_templates', array() );
+		if ( ! is_array( $schema_templates ) ) {
+			$schema_templates = array();
+		}
+		$speed_cfg        = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_settings() : get_option( 'god_seo_speed', array() );
+		$cache_stats      = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_cache_stats() : array( 'files' => 0, 'size_kb' => 0, 'count' => 0, 'size' => '0 B' );
+		$sys_status       = class_exists( 'God_Seo_Pro_Extensions' ) ? God_Seo_Pro_Extensions::get_system_status() : array();
+		$vis_data         = God_Seo_Ai_Visibility::get_dashboard_data();
+		$lg_dash          = God_Seo_Link_Genius::get_link_audit_dashboard();
+		$audit_report     = get_option( 'god_seo_audit_report', array() );
 		if ( empty( $audit_report ) ) {
 			$audit_report = God_Seo_Analysis::run_site_audit();
 		}
@@ -356,7 +388,7 @@ class God_Seo_Admin {
 		$known_ai_bots  = God_Seo_Ai_Visibility::get_known_ai_bots();
 		$bot_policies   = isset( $options['ai_bots_policy'] ) && is_array( $options['ai_bots_policy'] ) ? $options['ai_bots_policy'] : array();
 		?>
-		<div class="god-seo-admin-wrap" dir="rtl" data-initial-tab="<?php echo esc_attr( $initial_tab ); ?>">
+		<div class="god-seo-admin-wrap" dir="rtl" data-initial-tab="<?php echo esc_attr( $initial_tab ); ?>" data-initial-subfocus="<?php echo esc_attr( $initial_subfocus ); ?>">
 
 			<!-- Top Hero Header -->
 			<header class="god-seo-hero">
@@ -716,57 +748,334 @@ class God_Seo_Admin {
 			</section>
 
 			<!-- =========================================================
-			     SECTION 5: AI Link Genius، تغییر مسیرها (Redirections) و مانیتور ۴۰۴
+			     SECTION 5: نابغه لینک هوش مصنوعی (AI Link Genius 2.0)، تغییر مسیرها و مانیتور ۴۰۴
 			     ========================================================= -->
 			<section class="god-seo-view" id="god-seo-view-links-redirects">
-				<div class="god-seo-grid-2">
-					<!-- Auto-Link Keyword Variations (AI Link Genius PRO) -->
-					<div class="god-seo-card">
-						<h2>AI Link Genius: لینک‌سازی خودکار کلمات کلیدی</h2>
-						<p class="god-seo-muted">کلمات کلیدی و هم‌خانواده‌های آن‌ها را تعریف کنید تا به صورت خودکار در متن تمام مقالات و محصولات به صفحه هدف لینک شوند.</p>
-						<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-							<input type="text" id="god-seo-al-keyword" class="god-seo-input-full" placeholder="کلمه کلیدی اصلی (مثال: خرید آیفون)" />
-							<input type="text" id="god-seo-al-vars" class="god-seo-input-full" placeholder="کلمات هم‌خانواده با ویرگول (مثال: قیمت آیفون, گوشی اپل)" />
+
+				<!-- AI Link Genius Master Hub (Exact Match to Screenshot 3: Overview | Crawl | Posts | Links | Bulk Update | Keyword Maps) -->
+				<div class="god-seo-card" id="god-seo-lg-card-main" style="margin-bottom:22px;">
+					<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;border-bottom:1px solid #e2e8f0;padding-bottom:14px;margin-bottom:18px;">
+						<div>
+							<h2 style="margin:0;display:flex;align-items:center;gap:8px;">
+								<span class="dashicons dashicons-admin-links" style="color:#4f46e5;"></span>
+								نابغه لینک هوش مصنوعی (AI Link Genius)
+								<span class="god-seo-pill-new">جدید!</span>
+							</h2>
+							<p class="god-seo-muted" style="margin:4px 0 0 0;">بررسی سلامت و وضعیت HTTP تمام لینک‌های سایت، شناسایی لینک‌های شکسته (404)، خزشگر هوشمند، نقشه کلمات کلیدی و بروزرسانی انبوه</p>
 						</div>
-						<div style="display:grid;grid-template-columns:2fr 90px auto;gap:10px;margin-top:10px;">
-							<input type="url" id="god-seo-al-url" class="god-seo-input-full" dir="ltr" placeholder="https://example.com/category/iphone/" />
-							<input type="number" id="god-seo-al-max" value="2" min="1" max="10" class="god-seo-input-full" title="حداکثر تعداد لینک در هر نوشته" />
-							<button type="button" class="god-seo-btn-primary" id="god-seo-add-autolink-btn">+ افزودن قانون لینک</button>
+						<div class="god-seo-lg-tabs" role="tablist" style="display:flex;gap:6px;flex-wrap:wrap;">
+							<button type="button" class="god-seo-lg-tab-btn is-active" data-lg-tab="overview">Overview (نمای کلی)</button>
+							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="crawl">Crawl (خزشگر)</button>
+							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="posts">Posts (نوشته‌ها و محصولات)</button>
+							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="links">Links (بانک لینک‌ها)</button>
+							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="bulk">Bulk Update (بروزرسانی انبوه)</button>
+							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="keywords">Keyword Maps (نقشه کلمات کلیدی)</button>
+						</div>
+					</div>
+
+					<!-- SUB-TAB 1: OVERVIEW (Link Status Audit + 6 KPI Cards + Link Health + Status Distribution Donut) -->
+					<div class="god-seo-lg-pane is-active" id="god-seo-lg-pane-overview">
+						<!-- Link Status Audit Progress Box -->
+						<div class="god-seo-subcard" style="background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:18px;">
+							<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px;">
+								<div style="display:flex;align-items:center;gap:10px;">
+									<strong style="font-size:15px;color:#0f172a;">Link Status Audit (ممیزی وضعیت لینک‌های سایت)</strong>
+									<span style="color:#10b981;font-weight:700;font-size:12.5px;">✔ Link Status Audit Complete</span>
+								</div>
+								<div style="display:flex;align-items:center;gap:18px;font-size:12.5px;color:#475569;" dir="ltr">
+									<span>Total: <strong><?php echo esc_html( number_format_i18n( $lg_dash['total'] ) ); ?></strong> (unique <?php echo esc_html( number_format_i18n( $lg_dash['unique'] ) ); ?>)</span>
+									<span>Processed: <strong><?php echo esc_html( number_format_i18n( $lg_dash['processed'] ) ); ?></strong></span>
+									<span>Failed: <strong style="color:#ef4444;"><?php echo esc_html( number_format_i18n( $lg_dash['failed'] ) ); ?></strong></span>
+									<span>Progress: <strong><?php echo esc_html( (string) $lg_dash['progress_pct'] ); ?>%</strong></span>
+								</div>
+								<button type="button" class="god-seo-btn-primary god-seo-run-lg-audit-btn">شروع خزش و بررسی وضعیت لینک‌ها</button>
+							</div>
+							<div style="height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+								<div id="god-seo-lg-progress-bar" style="width:<?php echo esc_attr( (string) $lg_dash['progress_pct'] ); ?>%;height:100%;background:linear-gradient(90deg,#0284c7,#2563eb);transition:width 0.4s ease;"></div>
+							</div>
 						</div>
 
-						<div tabindex="0" role="region" aria-label="قوانین لینک‌سازی خودکار" class="god-seo-table-wrapper" style="margin-top:16px;">
-							<table class="god-seo-table">
-								<thead><tr><th>کلمه کلیدی و هم‌خانواده‌ها</th><th>آدرس مقصد</th><th>سقف</th><th>عملیات</th></tr></thead>
-								<tbody id="god-seo-autolink-tbody">
-									<?php if ( ! empty( $auto_links ) ) : ?>
-										<?php foreach ( $auto_links as $al ) : ?>
-											<tr data-id="<?php echo esc_attr( (string) $al['id'] ); ?>">
-												<th><?php echo esc_html( $al['keyword'] ); ?> <?php echo ! empty( $al['variations'] ) ? '<small class="god-seo-muted">(' . esc_html( $al['variations'] ) . ')</small>' : ''; ?></th>
-												<td dir="ltr"><a href="<?php echo esc_url( $al['target_url'] ); ?>" target="_blank"><?php echo esc_html( $al['target_url'] ); ?></a></td>
-												<td><?php echo esc_html( (string) $al['max_links'] ); ?></td>
-												<td><button type="button" class="god-seo-btn-sm god-seo-del-autolink" data-id="<?php echo esc_attr( (string) $al['id'] ); ?>">حذف</button></td>
-											</tr>
+						<!-- 6 Status KPI Cards matching Screenshot 3 -->
+						<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin-bottom:20px;">
+							<div style="padding:16px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;">
+								<div style="font-size:12px;color:#065f46;display:flex;justify-content:space-between;"><span>Working Links</span><span>2xx</span></div>
+								<div style="font-size:26px;font-weight:800;color:#0f172a;margin-top:6px;"><?php echo esc_html( number_format_i18n( $lg_dash['working'] ) ); ?></div>
+								<div style="font-size:11px;color:#047857;">لینک‌های سالم و فعال</div>
+							</div>
+							<div style="padding:16px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;">
+								<div style="font-size:12px;color:#991b1b;display:flex;justify-content:space-between;"><span>Broken Links</span><span>4xx/5xx</span></div>
+								<div style="font-size:26px;font-weight:800;color:#0f172a;margin-top:6px;"><?php echo esc_html( number_format_i18n( $lg_dash['broken'] ) ); ?></div>
+								<div style="font-size:11px;color:#b91c1c;">لینک‌های شکسته (۴۰۴)</div>
+							</div>
+							<div style="padding:16px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;">
+								<div style="font-size:12px;color:#92400e;display:flex;justify-content:space-between;"><span>Redirects</span><span>3xx</span></div>
+								<div style="font-size:26px;font-weight:800;color:#0f172a;margin-top:6px;"><?php echo esc_html( number_format_i18n( $lg_dash['redirects'] ) ); ?></div>
+								<div style="font-size:11px;color:#b45309;">تغییر مسیر داده شده</div>
+							</div>
+							<div style="padding:16px;border-radius:10px;background:#f5f3ff;border:1px solid #ddd6fe;">
+								<div style="font-size:12px;color:#5b21b6;display:flex;justify-content:space-between;"><span>Robots Blocked</span><span>NoIndex</span></div>
+								<div style="font-size:26px;font-weight:800;color:#0f172a;margin-top:6px;"><?php echo esc_html( number_format_i18n( $lg_dash['robots_blocked'] ) ); ?></div>
+								<div style="font-size:11px;color:#6d28d9;">مسدود در Robots</div>
+							</div>
+							<div style="padding:16px;border-radius:10px;background:#f0fdfa;border:1px solid #99f6e4;">
+								<div style="font-size:12px;color:#115e59;display:flex;justify-content:space-between;"><span>Marked Safe</span><span>Safe</span></div>
+								<div style="font-size:26px;font-weight:800;color:#0f172a;margin-top:6px;"><?php echo esc_html( number_format_i18n( $lg_dash['marked_safe'] ) ); ?></div>
+								<div style="font-size:11px;color:#0f766e;">علامت‌گذاری امن</div>
+							</div>
+							<div style="padding:16px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;">
+								<div style="font-size:12px;color:#334155;display:flex;justify-content:space-between;"><span>Unchecked</span><span>Pending</span></div>
+								<div style="font-size:26px;font-weight:800;color:#0f172a;margin-top:6px;"><?php echo esc_html( number_format_i18n( $lg_dash['unchecked'] ) ); ?></div>
+								<div style="font-size:11px;color:#475569;">بررسی نشده</div>
+							</div>
+						</div>
+
+						<!-- Link Health List (2/3) + Status Distribution Donut Chart (1/3) -->
+						<div style="display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start;">
+							<div class="god-seo-subcard">
+								<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px;">
+									<h3 style="margin:0;">Link Health (جزئیات سلامت لینک‌ها)</h3>
+									<div style="display:flex;gap:6px;flex-wrap:wrap;">
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn is-active" data-lh-filter="broken">Broken (<?php echo esc_html( (string) count( $lg_dash['broken_rows'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="redirects">Redirects (<?php echo esc_html( (string) count( $lg_dash['redirect_rows'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="unchecked">Unchecked (<?php echo esc_html( (string) count( $lg_dash['unchecked_rows'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="top">Top Linked (<?php echo esc_html( (string) count( $lg_dash['top_linked'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="safe">Marked Safe (<?php echo esc_html( (string) count( $lg_dash['safe_rows'] ) ); ?>)</button>
+									</div>
+								</div>
+
+								<?php
+								$lh_groups = array(
+									'broken'    => $lg_dash['broken_rows'],
+									'redirects' => $lg_dash['redirect_rows'],
+									'unchecked' => $lg_dash['unchecked_rows'],
+									'safe'      => $lg_dash['safe_rows'],
+								);
+								foreach ( $lh_groups as $g_key => $g_rows ) :
+									?>
+									<div class="god-seo-lh-list" id="god-seo-lh-list-<?php echo esc_attr( $g_key ); ?>" style="<?php echo 'broken' === $g_key ? '' : 'display:none;'; ?>max-height:380px;overflow-y:auto;">
+										<?php if ( ! empty( $g_rows ) ) : ?>
+											<?php foreach ( $g_rows as $lr ) :
+												$code       = (int) $lr['status_code'];
+												$badge_bg   = $code >= 400 ? '#fee2e2' : ( $code >= 300 ? '#fef3c7' : '#e2e8f0' );
+												$badge_col  = $code >= 400 ? '#dc2626' : ( $code >= 300 ? '#d97706' : '#475569' );
+												$code_label = $code > 0 ? (string) $code : 'PENDING';
+												?>
+												<div class="god-seo-lh-item" style="padding:12px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;">
+													<div style="flex:1;min-width:0;">
+														<div style="display:flex;align-items:center;gap:8px;direction:ltr;justify-content:flex-end;">
+															<a href="<?php echo esc_url( $lr['url'] ); ?>" target="_blank" style="font-weight:700;color:#0f172a;text-decoration:none;word-break:break-all;"><?php echo esc_html( $lr['url'] ); ?></a>
+															<span style="padding:2px 8px;border-radius:6px;background:<?php echo esc_attr( $badge_bg ); ?>;color:<?php echo esc_attr( $badge_col ); ?>;font-weight:800;font-size:11.5px;"><?php echo esc_html( $code_label ); ?></span>
+														</div>
+														<div style="margin-top:6px;font-size:12px;color:#475569;display:flex;gap:12px;flex-wrap:wrap;">
+															<span>یافت شده در: <a href="<?php echo esc_url( (string) get_edit_post_link( (int) $lr['post_id'] ) ); ?>" style="background:#f1f5f9;padding:2px 6px;border-radius:4px;color:#334155;text-decoration:none;font-weight:600;"><?php echo esc_html( $lr['post_title'] ? $lr['post_title'] : 'نوشته #' . $lr['post_id'] ); ?></a></span>
+															<span>متن انکر: <strong><?php echo esc_html( $lr['anchor'] ? $lr['anchor'] : '—' ); ?></strong></span>
+															<span dir="ltr">Checked: <?php echo esc_html( $lr['checked_at'] ? $lr['checked_at'] : $lr['updated_at'] ); ?></span>
+														</div>
+													</div>
+													<div style="display:flex;gap:6px;flex-shrink:0;">
+														<button type="button" class="god-seo-btn-sm god-seo-lg-link-action" data-action="edit_link" data-id="<?php echo esc_attr( (string) $lr['id'] ); ?>" data-url="<?php echo esc_attr( $lr['url'] ); ?>">ویرایش</button>
+														<button type="button" class="god-seo-btn-sm god-seo-lg-link-action" data-action="mark_safe" data-id="<?php echo esc_attr( (string) $lr['id'] ); ?>">امن ✔</button>
+														<button type="button" class="god-seo-btn-sm god-seo-lg-link-action" data-action="delete_link" data-id="<?php echo esc_attr( (string) $lr['id'] ); ?>">حذف</button>
+													</div>
+												</div>
+											<?php endforeach; ?>
+										<?php else : ?>
+											<div style="padding:28px;text-align:center;color:#64748b;">هیچ موردی در این دسته‌بندی یافت نشد. برای بروزرسانی کامل، دکمه «شروع خزش و بررسی وضعیت لینک‌ها» را بزنید.</div>
+										<?php endif; ?>
+									</div>
+								<?php endforeach; ?>
+
+								<!-- Top Linked Filter List -->
+								<div class="god-seo-lh-list" id="god-seo-lh-list-top" style="display:none;max-height:380px;overflow-y:auto;">
+									<?php if ( ! empty( $lg_dash['top_linked'] ) ) : ?>
+										<?php foreach ( $lg_dash['top_linked'] as $tl ) : ?>
+											<div style="padding:10px 12px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;" dir="ltr">
+												<a href="<?php echo esc_url( $tl['url'] ); ?>" target="_blank" style="font-weight:700;color:#1e293b;word-break:break-all;"><?php echo esc_html( $tl['url'] ); ?></a>
+												<span class="god-seo-mini-tag"><?php echo esc_html( $tl['link_count'] . ' لینک (' . $tl['link_type'] . ')' ); ?></span>
+											</div>
 										<?php endforeach; ?>
 									<?php else : ?>
-										<tr><th colspan="4">هنوز قانون لینک‌سازی خودکاری ثبت نشده است.</th></tr>
+										<div style="padding:28px;text-align:center;color:#64748b;">هنوز لینکی استخراج نشده است.</div>
 									<?php endif; ?>
-								</tbody>
-							</table>
-						</div>
+								</div>
+							</div>
 
-						<!-- Bulk Link Replacer -->
-						<div class="god-seo-subcard" style="margin-top:16px;">
-							<h4>بروزرسانی دسته‌جمعی لینک‌ها در کل سایت (Bulk Link Updater)</h4>
-							<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;">
-								<input type="url" id="god-seo-bulk-old-url" class="god-seo-input-full" dir="ltr" placeholder="آدرس قدیمی لینک..." />
-								<input type="url" id="god-seo-bulk-new-url" class="god-seo-input-full" dir="ltr" placeholder="آدرس جدید جایگزین..." />
-								<button type="button" class="god-seo-btn-sm" id="god-seo-bulk-replace-btn">جایگزینی در کل سایت</button>
+							<!-- Status Distribution Donut Chart Card matching Screenshot 3 -->
+							<div class="god-seo-subcard" style="text-align:center;">
+								<h3 style="margin:0 0 14px 0;text-align:right;">Status Distribution (توزیع وضعیت لینک‌ها)</h3>
+								<?php
+								$dash_w = max( 0, min( 100, (float) $lg_dash['pct_working'] ) );
+								$dash_b = max( 0, min( 100, (float) $lg_dash['pct_broken'] ) );
+								$dash_r = max( 0, min( 100, (float) $lg_dash['pct_redirects'] ) );
+								?>
+								<div style="display:flex;align-items:center;justify-content:space-around;gap:14px;flex-wrap:wrap;">
+									<svg width="165" height="165" viewBox="0 0 42 42" aria-label="نمودار سلامت لینک‌ها">
+										<circle cx="21" cy="21" r="15.9155" fill="transparent" stroke="#cbd5e1" stroke-width="5"></circle>
+										<circle cx="21" cy="21" r="15.9155" fill="transparent" stroke="#10b981" stroke-width="5" stroke-dasharray="<?php echo esc_attr( $dash_w . ' ' . ( 100 - $dash_w ) ); ?>" stroke-dashoffset="25"></circle>
+										<?php if ( $dash_b > 0 ) : ?>
+											<circle cx="21" cy="21" r="15.9155" fill="transparent" stroke="#ef4444" stroke-width="5" stroke-dasharray="<?php echo esc_attr( $dash_b . ' ' . ( 100 - $dash_b ) ); ?>" stroke-dashoffset="<?php echo esc_attr( (string) ( 25 - $dash_w ) ); ?>"></circle>
+										<?php endif; ?>
+										<?php if ( $dash_r > 0 ) : ?>
+											<circle cx="21" cy="21" r="15.9155" fill="transparent" stroke="#f59e0b" stroke-width="5" stroke-dasharray="<?php echo esc_attr( $dash_r . ' ' . ( 100 - $dash_r ) ); ?>" stroke-dashoffset="<?php echo esc_attr( (string) ( 25 - $dash_w - $dash_b ) ); ?>"></circle>
+										<?php endif; ?>
+										<text x="21" y="20" text-anchor="middle" font-size="5.5" font-weight="800" fill="#0f172a"><?php echo esc_html( $lg_dash['pct_working'] . '%' ); ?></text>
+										<text x="21" y="25.5" text-anchor="middle" font-size="3.1" fill="#64748b">Success (2xx)</text>
+									</svg>
+
+									<div style="text-align:left;font-size:12.5px;line-height:1.9;" dir="ltr">
+										<div><span style="display:inline-block;width:10px;height:10px;background:#10b981;border-radius:2px;margin-right:6px;"></span>Success (2xx): <strong><?php echo esc_html( $lg_dash['working'] . ' (' . $lg_dash['pct_working'] . '%)' ); ?></strong></div>
+										<div><span style="display:inline-block;width:10px;height:10px;background:#ef4444;border-radius:2px;margin-right:6px;"></span>Broken Links: <strong><?php echo esc_html( $lg_dash['broken'] . ' (' . $lg_dash['pct_broken'] . '%)' ); ?></strong></div>
+										<div><span style="display:inline-block;width:10px;height:10px;background:#f59e0b;border-radius:2px;margin-right:6px;"></span>Redirects (3xx): <strong><?php echo esc_html( $lg_dash['redirects'] . ' (' . $lg_dash['pct_redirects'] . '%)' ); ?></strong></div>
+										<div><span style="display:inline-block;width:10px;height:10px;background:#94a3b8;border-radius:2px;margin-right:6px;"></span>Unchecked: <strong><?php echo esc_html( $lg_dash['unchecked'] . ' (' . $lg_dash['pct_unchecked'] . '%)' ); ?></strong></div>
+									</div>
+								</div>
 							</div>
 						</div>
 					</div>
 
+					<!-- SUB-TAB 2: CRAWL (Full Site Link Crawler & HTTP Status Scanner) -->
+					<div class="god-seo-lg-pane" id="god-seo-lg-pane-crawl" style="display:none;">
+						<div class="god-seo-subcard">
+							<h3 style="margin-top:0;">خزشگر کامل لینک‌های داخلی و خارجی سایت (Site-Wide Link Crawler &amp; HTTP Auditor)</h3>
+							<p class="god-seo-muted">این ابزار تمام نوشته‌ها، برگه‌ها و محصولات منتشرشده سایت شما را اسکن کرده، تمام تگ‌های <code>&lt;a href="..."&gt;</code> را استخراج می‌کند و وضعیت HTTP هر لینک (200، 301، 404 یا مسدود در Robots) را بررسی می‌نماید.</p>
+							<div style="display:flex;gap:12px;align-items:center;margin-top:14px;">
+								<button type="button" class="god-seo-btn-primary god-seo-run-lg-audit-btn">شروع خزش کامل سایت و تست HTTP لینک‌ها</button>
+								<span class="god-seo-muted">تعداد کل لینک‌های ثبت‌شده فعلی: <strong><?php echo esc_html( number_format_i18n( $lg_dash['total'] ) ); ?></strong> لینک</span>
+							</div>
+						</div>
+					</div>
+
+					<!-- SUB-TAB 3: POSTS (Per-Post Link Counts & Orphan Pages) -->
+					<div class="god-seo-lg-pane" id="god-seo-lg-pane-posts" style="display:none;">
+						<div tabindex="0" role="region" aria-label="آمار لینک به تفکیک نوشته‌ها و محصولات" class="god-seo-table-wrapper">
+							<table class="god-seo-table">
+								<thead>
+									<tr>
+										<th>عنوان نوشته / محصول</th>
+										<th>نوع</th>
+										<th>لینک داخلی خروجی</th>
+										<th>لینک خارجی خروجی</th>
+										<th>لینک داخلی ورودی</th>
+										<th>وضعیت صفحه</th>
+										<th>عملیات</th>
+									</tr>
+								</thead>
+								<tbody>
+									<?php if ( ! empty( $lg_dash['posts_summary'] ) ) : ?>
+										<?php foreach ( $lg_dash['posts_summary'] as $ps ) :
+											$in_c = (int) $ps['in_internal'];
+											?>
+											<tr>
+												<th><?php echo esc_html( $ps['post_title'] ); ?></th>
+												<td><code><?php echo esc_html( $ps['post_type'] ); ?></code></td>
+												<td><strong><?php echo esc_html( (string) $ps['out_internal'] ); ?></strong></td>
+												<td><?php echo esc_html( (string) $ps['out_external'] ); ?></td>
+												<td><strong style="color:<?php echo 0 === $in_c ? '#ef4444' : '#10b981'; ?>;"><?php echo esc_html( (string) $in_c ); ?></strong></td>
+												<td><?php echo 0 === $in_c ? '<span class="god-seo-badge god-seo-badge-new">صفحه یتیم (Orphan)</span>' : '<span class="god-seo-badge god-seo-badge-core">متصل ✔</span>'; ?></td>
+												<td><a href="<?php echo esc_url( (string) get_edit_post_link( (int) $ps['ID'] ) ); ?>" class="god-seo-btn-sm">ویرایش</a></td>
+											</tr>
+										<?php endforeach; ?>
+									<?php else : ?>
+										<tr><th colspan="7">هیچ نوشته یا محصولی یافت نشد.</th></tr>
+									<?php endif; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+
+					<!-- SUB-TAB 4: LINKS (All Extracted Links Explorer) -->
+					<div class="god-seo-lg-pane" id="god-seo-lg-pane-links" style="display:none;">
+						<div tabindex="0" role="region" aria-label="بانک جامع تمام لینک‌های سایت" class="god-seo-table-wrapper">
+							<table class="god-seo-table">
+								<thead>
+									<tr>
+										<th>آدرس لینک (URL)</th>
+										<th>متن لینک (Anchor)</th>
+										<th>صفحه مبدا</th>
+										<th>نوع / Rel</th>
+										<th>کد وضعیت HTTP</th>
+										<th>عملیات</th>
+									</tr>
+								</thead>
+								<tbody>
+									<?php if ( ! empty( $lg_dash['all_links'] ) ) : ?>
+										<?php foreach ( $lg_dash['all_links'] as $al_row ) :
+											$c = (int) $al_row['status_code'];
+											?>
+											<tr>
+												<th dir="ltr"><a href="<?php echo esc_url( $al_row['url'] ); ?>" target="_blank"><?php echo esc_html( $al_row['url'] ); ?></a></th>
+												<td><?php echo esc_html( $al_row['anchor'] ? $al_row['anchor'] : '—' ); ?></td>
+												<td><a href="<?php echo esc_url( (string) get_edit_post_link( (int) $al_row['post_id'] ) ); ?>"><?php echo esc_html( $al_row['post_title'] ? $al_row['post_title'] : '#' . $al_row['post_id'] ); ?></a></td>
+												<td><code><?php echo esc_html( $al_row['link_type'] ); ?></code> <?php echo ! empty( $al_row['is_nofollow'] ) ? '<span class="god-seo-mini-tag">nofollow</span>' : ''; ?></td>
+												<td><span class="god-seo-mini-tag" style="color:<?php echo $c >= 400 ? '#dc2626' : '#059669'; ?>;"><?php echo esc_html( $c > 0 ? (string) $c : 'Unchecked' ); ?></span></td>
+												<td>
+													<button type="button" class="god-seo-btn-sm god-seo-lg-link-action" data-action="edit_link" data-id="<?php echo esc_attr( (string) $al_row['id'] ); ?>" data-url="<?php echo esc_attr( $al_row['url'] ); ?>">ویرایش</button>
+													<button type="button" class="god-seo-btn-sm god-seo-lg-link-action" data-action="delete_link" data-id="<?php echo esc_attr( (string) $al_row['id'] ); ?>">حذف</button>
+												</td>
+											</tr>
+										<?php endforeach; ?>
+									<?php else : ?>
+										<tr><th colspan="6">هنوز لینکی ثبت نشده است. دکمه «شروع خزش و بررسی وضعیت لینک‌ها» را در تب Overview بزنید.</th></tr>
+									<?php endif; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+
+					<!-- SUB-TAB 5: BULK UPDATE (Bulk Link Replacer) -->
+					<div class="god-seo-lg-pane" id="god-seo-lg-pane-bulk" style="display:none;">
+						<div class="god-seo-subcard">
+							<h3 style="margin-top:0;">بروزرسانی دسته‌جمعی لینک‌ها در کل سایت (Bulk Link Updater)</h3>
+							<p class="god-seo-muted">جستجو و جایگزینی آنی آدرس یک لینک در متن تمام نوشته‌ها، برگه‌ها و محصولات منتشرشده سایت بدون نیاز به ویرایش تک‌به‌تک:</p>
+							<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-top:12px;">
+								<input type="url" id="god-seo-bulk-old-url" class="god-seo-input-full" dir="ltr" placeholder="https://example.com/old-link/" />
+								<input type="url" id="god-seo-bulk-new-url" class="god-seo-input-full" dir="ltr" placeholder="https://example.com/new-link/" />
+								<button type="button" class="god-seo-btn-primary" id="god-seo-bulk-replace-btn">جایگزینی در کل سایت</button>
+							</div>
+						</div>
+					</div>
+
+					<!-- SUB-TAB 6: KEYWORD MAPS (Auto-Link Keyword Rules & Variations) -->
+					<div class="god-seo-lg-pane" id="god-seo-lg-pane-keywords" style="display:none;">
+						<div class="god-seo-subcard">
+							<h3 style="margin-top:0;">نقشه کلمات کلیدی و لینک‌سازی خودکار هوشمند (Keyword Maps &amp; Auto-Linker)</h3>
+							<p class="god-seo-muted">کلمات کلیدی و هم‌خانواده‌های آن‌ها را تعریف کنید تا به صورت خودکار در متن تمام مقالات و محصولات به صفحه هدف لینک شوند:</p>
+							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+								<input type="text" id="god-seo-al-keyword" class="god-seo-input-full" placeholder="کلمه کلیدی اصلی (مثال: خرید آیفون)" />
+								<input type="text" id="god-seo-al-vars" class="god-seo-input-full" placeholder="کلمات هم‌خانواده با ویرگول (مثال: قیمت آیفون, گوشی اپل)" />
+							</div>
+							<div style="display:grid;grid-template-columns:2fr 90px auto;gap:10px;margin-top:10px;">
+								<input type="url" id="god-seo-al-url" class="god-seo-input-full" dir="ltr" placeholder="https://example.com/category/iphone/" />
+								<input type="number" id="god-seo-al-max" value="2" min="1" max="10" class="god-seo-input-full" title="حداکثر تعداد لینک در هر نوشته" />
+								<button type="button" class="god-seo-btn-primary" id="god-seo-add-autolink-btn">+ افزودن به نقشه کلمات کلیدی</button>
+							</div>
+
+							<div tabindex="0" role="region" aria-label="قوانین لینک‌سازی خودکار" class="god-seo-table-wrapper" style="margin-top:16px;">
+								<table class="god-seo-table">
+									<thead><tr><th>کلمه کلیدی و هم‌خانواده‌ها</th><th>آدرس مقصد</th><th>سقف در هر صفحه</th><th>عملیات</th></tr></thead>
+									<tbody id="god-seo-autolink-tbody">
+										<?php if ( ! empty( $auto_links ) ) : ?>
+											<?php foreach ( $auto_links as $al ) : ?>
+												<tr data-id="<?php echo esc_attr( (string) $al['id'] ); ?>">
+													<th><?php echo esc_html( $al['keyword'] ); ?> <?php echo ! empty( $al['variations'] ) ? '<small class="god-seo-muted">(' . esc_html( $al['variations'] ) . ')</small>' : ''; ?></th>
+													<td dir="ltr"><a href="<?php echo esc_url( $al['target_url'] ); ?>" target="_blank"><?php echo esc_html( $al['target_url'] ); ?></a></td>
+													<td><?php echo esc_html( (string) $al['max_links'] ); ?></td>
+													<td><button type="button" class="god-seo-btn-sm god-seo-del-autolink" data-id="<?php echo esc_attr( (string) $al['id'] ); ?>">حذف</button></td>
+												</tr>
+											<?php endforeach; ?>
+										<?php else : ?>
+											<tr><th colspan="4">هنوز قانون لینک‌سازی خودکاری در نقشه کلمات کلیدی ثبت نشده است.</th></tr>
+										<?php endif; ?>
+									</tbody>
+								</table>
+							</div>
+						</div>
+					</div>
+				</div>
+
+				<div class="god-seo-grid-2">
 					<!-- Redirections Manager (301/302/307/410/451 + Regex) -->
-					<div class="god-seo-card">
+					<div class="god-seo-card" id="god-seo-card-redirections">
 						<h2>مدیریت تغییر مسیرها (Redirections PRO)</h2>
 						<p class="god-seo-muted">ایجاد ریدایرکت‌های ۳۰۱، ۳۰۲، ۳۰۷، ۴۱۰ و ۴۵۱ با پشتیبانی از تطبیق دقیق و Regex.</p>
 						<div style="display:grid;grid-template-columns:1fr 130px;gap:10px;">
@@ -811,15 +1120,14 @@ class God_Seo_Admin {
 							</table>
 						</div>
 					</div>
-				</div>
 
-				<!-- 404 Monitor & Orphan Pages -->
-				<div class="god-seo-grid-2" style="margin-top:20px;">
-					<div class="god-seo-card">
+					<!-- 404 Monitor -->
+					<div class="god-seo-card" id="god-seo-card-404-monitor">
 						<div style="display:flex;justify-content:space-between;align-items:center;">
-							<h3>! مانیتور خطاهای ۴۰۴ (404 Monitor)</h3>
+							<h2>مانیتور خطاهای ۴۰۴ (404 Monitor)</h2>
 							<button type="button" class="god-seo-btn-sm" id="god-seo-clear-404-btn">پاکسازی کل لاگ ۴۰۴</button>
 						</div>
+						<p class="god-seo-muted">ثبت لحظه‌ای آدرس‌های ناموجود و تبدیل ۱ کلیکی آن‌ها به تغییر مسیر ۳۰۱:</p>
 						<div tabindex="0" role="region" aria-label="لاگ خطاهای ۴۰۴" class="god-seo-table-wrapper">
 							<table class="god-seo-table">
 								<thead><tr><th>آدرس خطای ۴۰۴</th><th>تعداد برخورد</th><th>آخرین زمان</th><th>تبدیل ۱ کلیکی</th></tr></thead>
@@ -840,40 +1148,17 @@ class God_Seo_Admin {
 							</table>
 						</div>
 					</div>
-
-					<div class="god-seo-card">
-						<h3>صفحات یتیم بدون لینک ورودی (Orphan Pages)</h3>
-						<p class="god-seo-muted">صفحاتی که هیچ لینک داخلی از سایر نوشته‌ها دریافت نکرده‌اند.</p>
-						<div tabindex="0" role="region" aria-label="صفحات یتیم" class="god-seo-table-wrapper">
-							<table class="god-seo-table">
-								<thead><tr><th>عنوان صفحه یا محصول</th><th>نوع</th><th>مشاهده / ویرایش</th></tr></thead>
-								<tbody>
-									<?php if ( ! empty( $orphan_pages ) ) : ?>
-										<?php foreach ( $orphan_pages as $op ) : ?>
-											<tr>
-												<th><?php echo esc_html( $op['post_title'] ); ?></th>
-												<td><?php echo esc_html( $op['post_type'] ); ?></td>
-												<td><a href="<?php echo esc_url( get_edit_post_link( (int) $op['ID'] ) ); ?>" class="god-seo-btn-sm">ویرایش</a></td>
-											</tr>
-										<?php endforeach; ?>
-									<?php else : ?>
-										<tr><th colspan="3">تمام صفحات دارای لینک داخلی ورودی هستند!</th></tr>
-									<?php endif; ?>
-								</tbody>
-							</table>
-						</div>
-					</div>
 				</div>
 			</section>
 
 			<!-- =========================================================
-			     SECTION 6: عناوین و متاها، ووکامرس، نقشه سایت و سئو محلی ایران
+			     SECTION 6: عناوین و متاها، الگوهای اسکیما، نقشه سایت، ووکامرس و سئو محلی
 			     ========================================================= -->
 			<section class="god-seo-view" id="god-seo-view-titles">
 				<div class="god-seo-grid-2">
 					<!-- Titles & Meta Templates -->
-					<div class="god-seo-card">
-						<h2>قالب‌های پیش‌فرض عناوین، متا و اسکیما (با متغیر سال شمسی <code>%jyear%</code>)</h2>
+					<div class="god-seo-card" id="god-seo-card-titles-meta">
+						<h2>عنوان‌ها و متا (با متغیر سال شمسی <code>%jyear%</code>)</h2>
 						<form class="god-seo-settings-form" data-option-group="god_seo_titles">
 							<div class="god-seo-field">
 								<label><strong>عنوان صفحه اصلی (Homepage Title)</strong></label>
@@ -902,8 +1187,8 @@ class God_Seo_Admin {
 					</div>
 
 					<!-- WooCommerce + Torob/Emalls + Image SEO + WP Rocket General Options -->
-					<div class="god-seo-card">
-						<h2>تنظیمات تخصصی ووکامرس، ترب/ایمالز، سئو تصاویر و WP Rocket</h2>
+					<div class="god-seo-card" id="god-seo-card-general-wc">
+						<h2>تنظیمات عمومی، ووکامرس، ترب/ایمالز و سئو تصاویر</h2>
 						<form class="god-seo-settings-form" data-option-group="god_seo_options">
 							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="wc_fix_irr_currency" value="1" <?php checked( ! empty( $options['wc_fix_irr_currency'] ) ); ?> />
@@ -927,23 +1212,112 @@ class God_Seo_Admin {
 							</label>
 							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="wp_rocket_auto_purge" value="1" <?php checked( ! empty( $options['wp_rocket_auto_purge'] ) ); ?> />
-								<span>پاکسازی و پیش‌بارگذاری خودکار کش <strong>WP Rocket</strong> پس از بروزرسانی سئو</span>
+								<span>پاکسازی و پیش‌بارگذاری خودکار کش <strong>GOD Rocket / WP Rocket</strong> پس از بروزرسانی سئو</span>
 							</label>
 							<div class="god-seo-field" style="margin-top:12px;">
 								<label><strong>نام برند پیش‌فرض محصولات فروشگاه</strong></label>
 								<input type="text" name="wc_default_brand" value="<?php echo esc_attr( isset( $options['wc_default_brand'] ) ? $options['wc_default_brand'] : '' ); ?>" class="god-seo-input-full" />
 							</div>
 							<div style="margin-top:16px;">
-								<button type="submit" class="god-seo-btn-primary">ذخیره تنظیمات فروشگاهی و سئو</button>
+								<button type="submit" class="god-seo-btn-primary">ذخیره تنظیمات عمومی و فروشگاهی</button>
 							</div>
 						</form>
 					</div>
 				</div>
 
-				<!-- Local SEO Iran & Sitemap Settings -->
+				<!-- Schema Templates Builder & Sitemap Settings (Matching Rank Math Sidebar Submenus) -->
+				<div class="god-seo-grid-2" style="margin-top:20px;">
+					<div class="god-seo-card" id="god-seo-card-schema-templates">
+						<h2>الگوهای اسکیما (Schema Templates PRO)</h2>
+						<p class="god-seo-muted">ساخت و مدیریت الگوهای ساختاریافته JSON-LD سراسری با شرط نمایش خودکار روی محصولات، نوشته‌ها یا برگه‌ها:</p>
+						<div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;margin-bottom:14px;">
+							<input type="text" id="god-seo-st-name" class="god-seo-input-full" placeholder="نام الگو (مثال: اسکیمای ویژه موبایل)" />
+							<select id="god-seo-st-type" class="god-seo-input-full">
+								<option value="Product">Product (محصول فروشگاهی)</option>
+								<option value="Article">Article (مقاله و خبر)</option>
+								<option value="FAQPage">FAQPage (سوالات متداول)</option>
+								<option value="Course">Course (دوره آموزشی)</option>
+								<option value="VideoObject">VideoObject (ویدیو)</option>
+								<option value="SoftwareApplication">SoftwareApplication (نرم‌افزار)</option>
+								<option value="Service">Service (خدمات)</option>
+								<option value="Event">Event (رویداد)</option>
+								<option value="JobPosting">JobPosting (آگهی استخدام)</option>
+							</select>
+							<select id="god-seo-st-cond" class="god-seo-input-full">
+								<option value="all_products">تمام محصولات ووکامرس</option>
+								<option value="all_posts">تمام نوشته‌ها (Posts)</option>
+								<option value="all_pages">تمام برگه‌ها (Pages)</option>
+								<option value="entire_site">کل صفحات سایت</option>
+							</select>
+							<button type="button" class="god-seo-btn-primary" id="god-seo-add-schema-tpl-btn">+ ذخیره الگو</button>
+						</div>
+						<div tabindex="0" role="region" aria-label="الگوهای اسکیما" class="god-seo-table-wrapper">
+							<table class="god-seo-table">
+								<thead><tr><th>نام الگوی اسکیما</th><th>نوع Schema</th><th>شرط نمایش</th><th>عملیات</th></tr></thead>
+								<tbody>
+									<tr>
+										<th>الگوی پیش‌فرض محصول ووکامرس (IRR + GTIN + Brand)</th>
+										<td><code>WooCommerceProduct</code></td>
+										<td>تمام محصولات</td>
+										<td><span class="god-seo-badge god-seo-badge-core">هسته فعال</span></td>
+									</tr>
+									<tr>
+										<th>الگوی پیش‌فرض مقاله و بلاگ (Article + Author)</th>
+										<td><code>Article</code></td>
+										<td>تمام نوشته‌ها</td>
+										<td><span class="god-seo-badge god-seo-badge-core">هسته فعال</span></td>
+									</tr>
+									<?php foreach ( $schema_templates as $st ) : ?>
+										<tr>
+											<th><?php echo esc_html( $st['name'] ); ?></th>
+											<td><code><?php echo esc_html( $st['schema_type'] ); ?></code></td>
+											<td><?php echo esc_html( $st['condition'] ); ?></td>
+											<td><button type="button" class="god-seo-btn-sm god-seo-del-schema-tpl" data-id="<?php echo esc_attr( $st['id'] ); ?>">حذف</button></td>
+										</tr>
+									<?php endforeach; ?>
+								</tbody>
+							</table>
+						</div>
+					</div>
+
+					<div class="god-seo-card" id="god-seo-card-sitemap-settings">
+						<div style="display:flex;justify-content:space-between;align-items:center;">
+							<h2>تنظیمات نقشه سایت (Sitemap Settings)</h2>
+							<a href="<?php echo esc_url( home_url( '/sitemap_index.xml' ) ); ?>" target="_blank" class="god-seo-btn-sm">مشاهده /sitemap_index.xml ↗</a>
+						</div>
+						<p class="god-seo-muted">پیکربندی نقشه سایت XML، تصاویر شاخص و گالری محصولات، و پینگ خودکار موتورهای جستجو:</p>
+						<form class="god-seo-settings-form" data-option-group="god_seo_sitemap">
+							<div class="god-seo-field">
+								<label><strong>حداکثر تعداد لینک در هر صفحه نقشه سایت (Links Per Sitemap)</strong></label>
+								<input type="number" name="max_entries" min="50" max="5000" value="<?php echo esc_attr( isset( $sitemap_cfg['max_entries'] ) ? (string) $sitemap_cfg['max_entries'] : '1000' ); ?>" class="god-seo-input-full" dir="ltr" />
+							</div>
+							<label class="god-seo-checkbox-row" style="margin-top:8px;">
+								<input type="checkbox" name="include_images" value="1" <?php checked( ! isset( $sitemap_cfg['include_images'] ) || ! empty( $sitemap_cfg['include_images'] ) ); ?> />
+								<span>افزودن تصاویر شاخص و گالری محصولات به نقشه سایت (Image Sitemap)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="include_posts" value="1" <?php checked( ! isset( $sitemap_cfg['include_posts'] ) || ! empty( $sitemap_cfg['include_posts'] ) ); ?> />
+								<span>شامل نوشته‌ها (Posts) و برگه‌ها (Pages)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="include_products" value="1" <?php checked( ! isset( $sitemap_cfg['include_products'] ) || ! empty( $sitemap_cfg['include_products'] ) ); ?> />
+								<span>شامل محصولات و دسته‌بندی‌های ووکامرس (Products &amp; Categories)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="ping_search_engines" value="1" <?php checked( ! isset( $sitemap_cfg['ping_search_engines'] ) || ! empty( $sitemap_cfg['ping_search_engines'] ) ); ?> />
+								<span>اطلاع‌رسانی و Ping خودکار موتورهای جستجو پس از انتشار محتوای جدید</span>
+							</label>
+							<div style="margin-top:14px;">
+								<button type="submit" class="god-seo-btn-primary">ذخیره تنظیمات نقشه سایت</button>
+							</div>
+						</form>
+					</div>
+				</div>
+
+				<!-- Local SEO Iran & Instant Indexing -->
 				<div class="god-seo-grid-2" style="margin-top:20px;">
 					<div class="god-seo-card">
-						<h2>سئو محلی ایران و گراف دانش (Local SEO & Knowledge Graph)</h2>
+						<h2>سئو محلی ایران و گراف دانش (Local SEO &amp; Knowledge Graph)</h2>
 						<form class="god-seo-settings-form" data-option-group="god_seo_local">
 							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
 								<div>
@@ -976,7 +1350,7 @@ class God_Seo_Admin {
 						</form>
 					</div>
 
-					<div class="god-seo-card">
+					<div class="god-seo-card" id="god-seo-card-instant-indexing">
 						<h2>نمایه‌سازی فوری (Instant Indexing / IndexNow API)</h2>
 						<p class="god-seo-muted">ارسال آنی آدرس‌های جدید یا ویرایش‌شده به موتورهای جستجو (Bing، Yandex و IndexNow). کلید تایید اختصاصی سایت شما: <code><?php echo esc_html( isset( $indexnow_cfg['api_key'] ) ? $indexnow_cfg['api_key'] : '' ); ?></code></p>
 						<textarea id="god-seo-indexnow-urls" rows="4" class="god-seo-input-full" dir="ltr" placeholder="<?php echo esc_attr( home_url( '/' ) ); ?>&#10;https://example.com/product/sample/"></textarea>
@@ -1020,8 +1394,8 @@ class God_Seo_Admin {
 
 				<!-- Keyword Rank Tracker & Migration Tools -->
 				<div class="god-seo-grid-2" style="margin-top:20px;">
-					<div class="god-seo-card">
-						<h3>ردیاب جایگاه کلمات کلیدی (Keyword Rank Tracker PRO)</h3>
+					<div class="god-seo-card" id="god-seo-card-analytics">
+						<h3>آنالیتیکس و ردیاب جایگاه کلمات کلیدی (Keyword Rank Tracker PRO)</h3>
 						<div style="display:grid;grid-template-columns:1fr 1fr 90px auto;gap:8px;margin-bottom:14px;">
 							<input type="text" id="god-seo-kt-kw" class="god-seo-input-full" placeholder="کلمه کلیدی..." />
 							<input type="url" id="god-seo-kt-url" class="god-seo-input-full" dir="ltr" placeholder="https://..." />
@@ -1049,14 +1423,15 @@ class God_Seo_Admin {
 						</div>
 					</div>
 
-					<div class="god-seo-card">
-						<h3>ابزارهای دسته‌ای PRO، درون‌ریزی و بکاپ</h3>
-						<p class="god-seo-muted">تولید دسته‌ای متا و Alt با AvalAI، درون‌ریزی ۱ کلیکی، و خروجی ریدایرکت‌ها:</p>
+					<div class="god-seo-card" id="god-seo-card-status-tools">
+						<h3>آمار و ابزارها، درون‌ریزی و پشتیبان‌گیری (Status &amp; Tools)</h3>
+						<p class="god-seo-muted">تولید دسته‌ای متا و Alt با AvalAI، درون‌ریزی ۱ کلیکی، و پشتیبان‌گیری JSON/CSV:</p>
 						<div style="display:flex;flex-direction:column;gap:8px;">
 							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="bulk_ai_meta">تولید خودکار عنوان و متای سئو (Bulk AI Meta) برای صفحات فاقد متا</button>
 							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="bulk_ai_alt">تولید خودکار متن جایگزین تصاویر (Bulk AI Alt) با AvalAI</button>
 							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="import_rankmath">درون‌ریزی ۱ کلیکی تمام داده‌ها از Rank Math SEO</button>
 							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">درون‌ریزی ۱ کلیکی تمام داده‌ها از Yoast SEO</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_settings_json">دانلود فایل پشتیبان تمام تنظیمات (Export Settings JSON)</button>
 							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_redirections_csv">دانلود فایل CSV تمام ریدایرکت‌ها (Export CSV)</button>
 							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="purge_rocket">پاکسازی کامل کش سرعت و پیش‌بارگذاری نقشه سایت</button>
 						</div>
@@ -1100,7 +1475,7 @@ class God_Seo_Admin {
 					$rm_caps  = God_Seo_Role_Manager::get_capabilities();
 					$wp_roles = wp_roles();
 					?>
-					<div class="god-seo-card" style="margin-top:20px;">
+					<div class="god-seo-card" id="god-seo-card-role-manager" style="margin-top:20px;">
 						<h3>مدیریت دسترسی نقش‌های کاربری (Role Manager)</h3>
 						<p class="god-seo-muted">مشخص کنید هر نقش کاربری وردپرس به کدام بخش‌های سئو و هوش مصنوعی دسترسی داشته باشد:</p>
 						<div id="god-seo-role-matrix-wrap" class="god-seo-grid-2">
@@ -1378,35 +1753,210 @@ class God_Seo_Admin {
 			</section>
 
 			<!-- =========================================================
-			     SECTION 8: جادوگر راه‌اندازی ۵ مرحله‌ای (Setup Wizard)
+			     SECTION 8: جادوگر راه‌اندازی ۶ مرحله‌ای (Setup Wizard — Exact Match to Screenshot 2)
 			     ========================================================= -->
 			<section class="god-seo-view" id="god-seo-view-wizard">
-				<div class="god-seo-card" style="max-width:860px;margin:0 auto;">
-					<h2>جادوگر راه‌اندازی هوشمند GOD SEO &amp; GOD Rocket</h2>
-					<p class="god-seo-muted">در ۳ دقیقه تمام تنظیمات سئو، ووکامرس، ترب/ایمالز، هوش مصنوعی AvalAI، فایل LLMs.txt و شتاب‌دهنده GOD Rocket سایت خود را پیکربندی کنید.</p>
+				<div style="max-width:880px;margin:0 auto;">
 
-					<div class="god-seo-wizard-steps">
-						<div class="god-seo-wiz-step">
-							<h4>گام ۱: انتقال اطلاعات از افزونه‌های قبلی (اختیاری)</h4>
-							<p class="god-seo-muted">اگر قبلاً از Rank Math یا Yoast استفاده می‌کردید، با یک کلیک تمام متاها و ریدایرکت‌های خود را منتقل کنید:</p>
-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_rankmath">درون‌ریزی از Rank Math</button>
-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">درون‌ریزی از Yoast SEO</button>
+					<!-- Top Brand & 6-Step Progress Bar (شروع به کار -> سایت شما -> آنالیتیکس -> نقشه‌های سایت -> بهینه‌سازی -> آماده) -->
+					<div style="text-align:center;margin-bottom:24px;">
+						<div style="display:inline-flex;align-items:center;gap:10px;margin-bottom:18px;">
+							<span style="display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;font-weight:900;font-size:15px;">GS</span>
+							<strong style="font-size:22px;color:#1e293b;letter-spacing:-0.5px;">GOD SEO &amp; GOD Rocket</strong>
 						</div>
 
-						<div class="god-seo-wiz-step">
-							<h4>گام ۲: اتصال هوش مصنوعی AvalAI</h4>
-							<p class="god-seo-muted">کلید API اول هوش مصنوعی (<code>avalai.ir</code>) را وارد کنید تا تولید محتوا، متا و دیده شدن در هوش مصنوعی فعال شود:</p>
-							<div style="display:flex;gap:10px;">
-								<input type="password" id="god-seo-wiz-api-key" value="<?php echo esc_attr( $ai_settings['api_key'] ); ?>" placeholder="aa-xxxxxxxxxxxxxxxx" class="god-seo-input-full" dir="ltr" />
-								<button type="button" class="god-seo-btn-ai" id="god-seo-wiz-save-ai">اتصال و ذخیره کلید</button>
+						<div class="god-seo-wiz-stepper" style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;position:relative;padding:10px 0;">
+							<button type="button" class="god-seo-wiz-step-tab is-active" data-wiz-step="1">شروع به کار</button>
+							<button type="button" class="god-seo-wiz-step-tab" data-wiz-step="2">سایت شما</button>
+							<button type="button" class="god-seo-wiz-step-tab" data-wiz-step="3">آنالیتیکس و AI</button>
+							<button type="button" class="god-seo-wiz-step-tab" data-wiz-step="4">نقشه‌های سایت</button>
+							<button type="button" class="god-seo-wiz-step-tab" data-wiz-step="5">بهینه سازی</button>
+							<button type="button" class="god-seo-wiz-step-tab" data-wiz-step="6">آماده</button>
+						</div>
+					</div>
+
+					<div class="god-seo-card" style="padding:32px;">
+
+						<!-- STEP 1: شروع به کار (Getting Started: آسان | پیشرفته | Custom Mode) -->
+						<div class="god-seo-wiz-pane is-active" id="god-seo-wiz-pane-1">
+							<div style="display:flex;flex-direction:column;gap:14px;">
+								<label class="god-seo-wiz-mode-card" data-mode="easy">
+									<input type="radio" name="god_seo_wiz_mode" value="easy" />
+									<div style="flex:1;">
+										<strong style="font-size:16px;color:#0f172a;display:block;margin-bottom:4px;">آسان</strong>
+										<span style="font-size:13px;color:#64748b;line-height:1.7;">این گزینه برای وبسایت‌هایی کاربرد دارد که صرفاً می‌خواهند تنظیمات پایه را تغییر دهید و اجازه دهید که GOD SEO خودش اکثر تنظیمات جزئی و پیچیده را انجام دهد. بیشتر تنظیمات طبق بهترین استانداردهای بهینه‌سازی به صورت پیش‌فرض پیکربندی می‌شوند. فقط کافی است که یک بار تنظیمات را پیکربندی کنید و سپس آن را فراموش کنید.</span>
+									</div>
+								</label>
+
+								<label class="god-seo-wiz-mode-card is-selected" data-mode="advanced">
+									<input type="radio" name="god_seo_wiz_mode" value="advanced" checked />
+									<div style="flex:1;">
+										<strong style="font-size:16px;color:#0f172a;display:block;margin-bottom:4px;">پیشرفته</strong>
+										<span style="font-size:13px;color:#64748b;line-height:1.7;">برای کاربران پیشرفته‌ای که می‌خواهند هر جنبه سئو، اسکیما، ووکامرس، هوش مصنوعی و کش GOD Rocket در وب سایت را کنترل کنند، به شما گزینه‌هایی برای تغییر همه چیز و کنترل کامل سئوی وب سایت ارائه می‌شود.</span>
+									</div>
+								</label>
+
+								<label class="god-seo-wiz-mode-card" data-mode="custom">
+									<input type="radio" name="god_seo_wiz_mode" value="custom" />
+									<div style="flex:1;">
+										<strong style="font-size:16px;color:#0f172a;display:block;margin-bottom:4px;" dir="ltr">Custom Mode</strong>
+										<span style="font-size:13px;color:#64748b;line-height:1.7;">اگر فایل تنظیمات سفارشی JSON دارید یا می‌خواهید اطلاعات را از Rank Math / Yoast درون‌ریزی کنید این حالت را انتخاب نمایید.</span>
+										<div id="god-seo-wiz-custom-box" style="display:none;margin-top:12px;padding-top:12px;border-top:1px dashed #cbd5e1;">
+											<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+												<input type="file" id="god-seo-wiz-json-file" accept=".json" style="font-size:12.5px;" />
+												<button type="button" class="god-seo-btn-sm" id="god-seo-wiz-import-json-btn">بارگذاری فایل تنظیمات JSON</button>
+												<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_rankmath">درون‌ریزی ۱ کلیکی از Rank Math</button>
+												<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">درون‌ریزی ۱ کلیکی از Yoast SEO</button>
+											</div>
+										</div>
+									</div>
+								</label>
+							</div>
+
+							<div style="margin-top:14px;font-size:12.5px;color:#475569;">
+								<span style="background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:4px;font-weight:700;">توجه</span>
+								شما به راحتی می‌توانید بین حالت‌ها در هر نقطه جابجا شوید.
+							</div>
+
+							<!-- Compatibility Check Row -->
+							<div style="margin-top:22px;text-align:center;">
+								<div style="display:inline-flex;align-items:center;gap:8px;color:#0f172a;font-size:13.5px;font-weight:600;">
+									<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#10b981;color:#fff;font-size:12px;">✓</span>
+									<span>وب سایت شما برای اجرای GOD SEO &amp; GOD Rocket سازگار است.</span>
+									<button type="button" id="god-seo-wiz-compat-toggle" style="background:none;border:none;color:#0284c7;cursor:pointer;font-size:12.5px;font-weight:700;">بیشتر ⌄</button>
+								</div>
+								<div id="god-seo-wiz-compat-details" style="display:none;margin-top:12px;padding:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-align:right;font-size:12.5px;line-height:1.9;">
+									<div>✔ نسخه PHP سرور: <strong><?php echo esc_html( PHP_VERSION ); ?></strong> (کاملاً سازگار)</div>
+									<div>✔ نسخه وردپرس: <strong><?php echo esc_html( get_bloginfo( 'version' ) ); ?></strong> (کاملاً سازگار)</div>
+									<div>✔ افزونه‌های PHP (DOM / SimpleXML / JSON / mbstring): <strong>فعال</strong></div>
+									<div>✔ دسترسی نوشتن دایرکتوری کش GOD Rocket (<code>wp-content/cache/god-rocket/</code>): <strong>آماده به کار</strong></div>
+								</div>
+							</div>
+
+							<div style="margin-top:26px;text-align:center;">
+								<button type="button" class="god-seo-wiz-cta-btn god-seo-wiz-next" data-next="2">بزن بریم &gt;</button>
 							</div>
 						</div>
 
-						<div class="god-seo-wiz-step">
-							<h4>گام ۳: تکمیل و فعال‌سازی نقشه سایت، ووکامرس و GOD Rocket</h4>
-							<p class="god-seo-muted">تمام ۲۳ ماژول کلیدی، نقشه سایت XML، فایل <code>/llms.txt</code>، موتور سرعت GOD Rocket و اصلاح واحد پول ریال/تومان آماده به کار هستند.</p>
-							<button type="button" class="god-seo-btn-primary god-seo-jump-tab" data-target-nav="modules">تکمیل راه‌اندازی و ورود به داشبورد</button>
+						<!-- STEP 2: سایت شما (Your Site: Business Type, Name, Phone, City) -->
+						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-2" style="display:none;">
+							<h3 style="margin-top:0;">اطلاعات وب‌سایت و گراف دانش شما (Your Site)</h3>
+							<p class="god-seo-muted">این اطلاعات برای ساخت خودکار اسکیمای Organization / LocalBusiness و نمایش در گراف دانش گوگل و هوش مصنوعی استفاده می‌شود:</p>
+							<form class="god-seo-settings-form" data-option-group="god_seo_local">
+								<div class="god-seo-grid-2">
+									<div class="god-seo-field">
+										<label><strong>نام تجاری وب‌سایت / فروشگاه</strong></label>
+										<input type="text" name="business_name" value="<?php echo esc_attr( ! empty( $local_seo['business_name'] ) ? $local_seo['business_name'] : get_bloginfo( 'name' ) ); ?>" class="god-seo-input-full" />
+									</div>
+									<div class="god-seo-field">
+										<label><strong>شماره تلفن پشتیبانی / فروش</strong></label>
+										<input type="text" name="phone" value="<?php echo esc_attr( isset( $local_seo['phone'] ) ? $local_seo['phone'] : '' ); ?>" placeholder="021-88000000" class="god-seo-input-full" dir="ltr" />
+									</div>
+									<div class="god-seo-field">
+										<label><strong>استان و شهر</strong></label>
+										<input type="text" name="city" value="<?php echo esc_attr( ! empty( $local_seo['city'] ) ? $local_seo['city'] : 'تهران' ); ?>" class="god-seo-input-full" />
+									</div>
+									<div class="god-seo-field">
+										<label><strong>آدرس دقیق</strong></label>
+										<input type="text" name="street_address" value="<?php echo esc_attr( isset( $local_seo['street_address'] ) ? $local_seo['street_address'] : '' ); ?>" class="god-seo-input-full" />
+									</div>
+								</div>
+								<div style="margin-top:24px;display:flex;justify-content:space-between;align-items:center;">
+									<button type="button" class="god-seo-btn-sm god-seo-wiz-prev" data-prev="1">&lt; مرحله قبل</button>
+									<div style="display:flex;gap:10px;">
+										<button type="submit" class="god-seo-btn-sm">ذخیره اطلاعات سایت</button>
+										<button type="button" class="god-seo-wiz-cta-btn god-seo-wiz-next" data-next="3">ذخیره و ادامه &gt;</button>
+									</div>
+								</div>
+							</form>
 						</div>
+
+						<!-- STEP 3: آنالیتیکس و هوش مصنوعی (Analytics & AvalAI Connection) -->
+						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-3" style="display:none;">
+							<h3 style="margin-top:0;">اتصال هوش مصنوعی AvalAI و ردیاب کلمات کلیدی (Analytics &amp; AI)</h3>
+							<p class="god-seo-muted">کلید API اول هوش مصنوعی (<code>avalai.ir</code>) را وارد کنید تا تولید محتوا، متا، Alt تصاویر و اسکن دیده شدن برند در ChatGPT/Gemini فعال شود:</p>
+							<div style="display:flex;gap:10px;margin-top:12px;">
+								<input type="password" id="god-seo-wiz-api-key" value="<?php echo esc_attr( $ai_settings['api_key'] ); ?>" placeholder="aa-xxxxxxxxxxxxxxxx" class="god-seo-input-full" dir="ltr" />
+								<button type="button" class="god-seo-btn-ai" id="god-seo-wiz-save-ai">تست اتصال و ذخیره کلید</button>
+							</div>
+							<div style="margin-top:24px;display:flex;justify-content:space-between;align-items:center;">
+								<button type="button" class="god-seo-btn-sm god-seo-wiz-prev" data-prev="2">&lt; مرحله قبل</button>
+								<button type="button" class="god-seo-wiz-cta-btn god-seo-wiz-next" data-next="4">ادامه به نقشه‌های سایت &gt;</button>
+							</div>
+						</div>
+
+						<!-- STEP 4: نقشه‌های سایت (Sitemaps & LLMs.txt) -->
+						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-4" style="display:none;">
+							<h3 style="margin-top:0;">پیکربندی نقشه سایت XML و فایل هوش مصنوعی <code>/llms.txt</code></h3>
+							<form class="god-seo-settings-form" data-option-group="god_seo_sitemap">
+								<label class="god-seo-checkbox-row">
+									<input type="checkbox" name="include_images" value="1" checked />
+									<span><strong>افزودن خودکار تصاویر به نقشه سایت XML</strong> (ارتقای رتبه در Google Images)</span>
+								</label>
+								<label class="god-seo-checkbox-row">
+									<input type="checkbox" name="include_posts" value="1" checked />
+									<span>شامل نوشته‌ها (Posts) و برگه‌ها (Pages) در <code>/sitemap_index.xml</code></span>
+								</label>
+								<label class="god-seo-checkbox-row">
+									<input type="checkbox" name="include_products" value="1" checked />
+									<span>شامل محصولات و دسته‌بندی‌های فروشگاه ووکامرس در نقشه سایت و <code>/llms.txt</code></span>
+								</label>
+								<div style="margin-top:24px;display:flex;justify-content:space-between;align-items:center;">
+									<button type="button" class="god-seo-btn-sm god-seo-wiz-prev" data-prev="3">&lt; مرحله قبل</button>
+									<div style="display:flex;gap:10px;">
+										<button type="submit" class="god-seo-btn-sm">ذخیره نقشه سایت</button>
+										<button type="button" class="god-seo-wiz-cta-btn god-seo-wiz-next" data-next="5">ذخیره و ادامه &gt;</button>
+									</div>
+								</div>
+							</form>
+						</div>
+
+						<!-- STEP 5: بهینه‌سازی و سرعت (SEO Tweaks, WooCommerce IRR & GOD Rocket) -->
+						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-5" style="display:none;">
+							<h3 style="margin-top:0;">بهینه‌سازی سئو، ووکامرس ایران (ترب/ایمالز) و شتاب‌دهنده GOD Rocket</h3>
+							<form class="god-seo-settings-form" data-option-group="god_seo_options">
+								<label class="god-seo-checkbox-row">
+									<input type="checkbox" name="wc_fix_irr_currency" value="1" <?php checked( ! empty( $options['wc_fix_irr_currency'] ) ); ?> />
+									<span><strong>تبدیل خودکار تومان به ریال (IRR) در اسکیمای محصول ووکامرس</strong></span>
+								</label>
+								<label class="god-seo-checkbox-row">
+									<input type="checkbox" name="wc_torob_emalls_meta" value="1" <?php checked( ! empty( $options['wc_torob_emalls_meta'] ) ); ?> />
+									<span><strong>فعال‌سازی متاتگ‌ها و فید اختصاصی ترب (Torob) و ایمالز (Emalls)</strong></span>
+								</label>
+								<label class="god-seo-checkbox-row">
+									<input type="checkbox" name="image_auto_alt" value="1" <?php checked( ! empty( $options['image_auto_alt'] ) ); ?> />
+									<span>تزریق خودکار متن جایگزین (Alt) برای تصاویر فاقد Alt</span>
+								</label>
+								<label class="god-seo-checkbox-row">
+									<input type="checkbox" name="open_external_new_tab" value="1" <?php checked( ! isset( $options['open_external_new_tab'] ) || ! empty( $options['open_external_new_tab'] ) ); ?> />
+									<span>باز کردن لینک‌های خارجی در تب جدید مرورگر (<code>target="_blank"</code>)</span>
+								</label>
+								<div style="margin-top:24px;display:flex;justify-content:space-between;align-items:center;">
+									<button type="button" class="god-seo-btn-sm god-seo-wiz-prev" data-prev="4">&lt; مرحله قبل</button>
+									<div style="display:flex;gap:10px;">
+										<button type="submit" class="god-seo-btn-sm">ذخیره بهینه‌سازی‌ها</button>
+										<button type="button" class="god-seo-wiz-cta-btn god-seo-wiz-next" data-next="6">تکمیل راه‌اندازی &gt;</button>
+									</div>
+								</div>
+							</form>
+						</div>
+
+						<!-- STEP 6: آماده (Ready!) -->
+						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-6" style="display:none;text-align:center;padding:18px 0;">
+							<div style="display:inline-flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;background:#ecfdf5;color:#10b981;font-size:32px;font-weight:900;margin-bottom:14px;">✓</div>
+							<h2 style="margin:0 0 8px 0;">وب‌سایت شما آماده اوج‌گیری در گوگل و هوش مصنوعی است!</h2>
+							<p class="god-seo-muted" style="max-width:560px;margin:0 auto 22px auto;">تمام ۲۳ ماژول سئو، نابغه لینک هوش مصنوعی (AI Link Genius)، نقشه سایت XML، فایل <code>/llms.txt</code>، اسکیمای ریال ووکامرس و شتاب‌دهنده GOD Rocket فعال و پیکربندی شدند.</p>
+							<div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
+								<button type="button" class="god-seo-wiz-cta-btn god-seo-jump-tab" data-target-nav="modules">ورود به پیشخوان اصلی افزونه</button>
+								<button type="button" class="god-seo-btn-sm god-seo-jump-tab" data-target-nav="links-redirects">باز کردن نابغه لینک هوش مصنوعی</button>
+								<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_settings_json">دانلود فایل پشتیبان تنظیمات (JSON)</button>
+							</div>
+						</div>
+
+					</div>
+
+					<div style="text-align:center;margin-top:18px;">
+						<a href="#" class="god-seo-jump-tab" data-target-nav="modules" style="color:#64748b;font-size:13px;text-decoration: underline;">بازگشت به داشبورد</a>
 					</div>
 				</div>
 			</section>

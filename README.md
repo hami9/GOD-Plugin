@@ -22,12 +22,15 @@ Designed specifically for Iranian e-commerce and content publishers, it includes
 ## Features
 
 ### 1. Comprehensive SEO & Schema Engine (Rank Math PRO Parity)
-- **Modular Architecture**: 22 independent modules that can be toggled without bloat.
+- **Modular Architecture**: 23 independent modules that can be toggled without bloat, paired with 17 dedicated WordPress sidebar submenus for 1-click access.
+- **6-Step Interactive Setup Wizard**: Guided onboarding (`Getting Started` -> `Your Site` -> `Analytics & AI` -> `Sitemaps` -> `Optimization` -> `Ready`) with **Easy**, **Advanced**, and **Custom JSON Mode** plus automatic server compatibility verification.
 - **Dynamic XML Sitemaps**: Fast, responsive XML sitemaps with custom XSLT styling (`/sitemap_index.xml`), dedicated Google News sitemaps, and Aparat/YouTube video sitemaps.
-- **Rich Schema Generator (Schema PRO)**: Automated JSON-LD schemas for Article, Product, FAQ, Local Business, HowTo, Course, Recipe, and Speakable markup.
+- **Rich Schema Generator & Schema Templates PRO**: Automated JSON-LD schemas for 20+ schema types plus reusable global **Schema Templates** with display conditions (`all_products`, `all_posts`, `all_pages`, `entire_site`).
 - **Advanced Redirections**: 301, 302, 307, 410, and 451 redirect manager with Regex support and automatic 301 redirection on slug changes.
 - **404 Error Monitor**: Logs live 404 hits with user-agent details and 1-click redirect creation.
-- **AI Link Genius**: Automated internal link building with custom Persian anchor keywords, orphaned content detector, and inbound/outbound link counters.
+- **AI Link Genius 2.0 (6-Tab Link Auditor & Auto-Linker)**:
+  - **Overview & Link Status Audit**: Full-site link crawler checking live HTTP status codes (`Working 2xx`, `Broken 404`, `Redirects 3xx`, `Robots Blocked`, `Marked Safe`, `Unchecked`) with a visual SVG Status Distribution donut chart.
+  - **Crawl, Posts, Links, Bulk Update & Keyword Maps**: Inline broken link URL editor, 1-click `Mark Safe`, bulk site-wide link replacement, orphaned page detector, and automated keyword variations auto-linking.
 - **Keyword Rank Tracker**: Track target keyword positions, impressions, and CTR inside WordPress with 1-click migration from Yoast and Rank Math.
 
 ---
