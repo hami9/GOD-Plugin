@@ -1453,3 +1453,209 @@ dialog::backdrop {
 	border-color: #10b981;
 }
 
+/* =========================================================
+   Rank Math Exact Snippet Editor Modal («پیش نمایش اسنیپت ویرایشگر»)
+   ========================================================= */
+.god-seo-snippet-modal-exact {
+	padding: 0;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+	overflow: visible;
+}
+
+.god-seo-snip-subtab {
+	background: transparent;
+	border: none;
+	border-bottom: 3px solid transparent;
+	padding: 12px 16px;
+	font-size: 13px;
+	font-weight: 700;
+	color: #475569;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	transition: all 0.15s ease;
+}
+
+.god-seo-snip-subtab:hover {
+	color: #0f172a;
+}
+
+.god-seo-snip-subtab.is-active {
+	color: #2563eb;
+	border-bottom-color: #2563eb;
+	background: #ffffff;
+}
+
+.god-seo-snip-dev-btn {
+	width: 34px;
+	height: 32px;
+	border: 1px solid #cbd5e1;
+	background: #f1f5f9;
+	color: #475569;
+	border-radius: 5px;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 14px;
+	transition: all 0.15s ease;
+}
+
+.god-seo-snip-dev-btn.active {
+	background: #2563eb;
+	border-color: #2563eb;
+	color: #ffffff;
+}
+
+.god-seo-snip-field-box {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 6px;
+	padding: 14px 16px;
+	margin-bottom: 14px;
+}
+
+.god-seo-snip-field-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+	margin-bottom: 10px;
+}
+
+.god-seo-snip-field-title {
+	font-size: 13.5px;
+	font-weight: 700;
+	color: #1e293b;
+}
+
+.god-seo-snip-meter-wrap {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	direction: ltr;
+}
+
+.god-seo-snip-counter-txt {
+	font-size: 11.5px;
+	color: #64748b;
+	font-family: Tahoma, sans-serif;
+}
+
+.god-seo-snip-segments {
+	display: inline-flex;
+	gap: 3px;
+	align-items: center;
+}
+
+.god-seo-snip-segments span {
+	display: inline-block;
+	width: 18px;
+	height: 7px;
+	background: #e2e8f0;
+	border-radius: 1px;
+	transition: background 0.2s ease;
+}
+
+.god-seo-snip-segments.seg-green span.is-filled {
+	background: #22c55e;
+}
+
+.god-seo-snip-segments.seg-amber span.is-filled {
+	background: #f59e0b;
+}
+
+.god-seo-snip-segments.seg-red span.is-filled {
+	background: #ef4444;
+}
+
+.god-seo-snip-input-row {
+	position: relative;
+	display: flex;
+	align-items: stretch;
+}
+
+.god-seo-snip-input,
+.god-seo-snip-textarea {
+	width: 100%;
+	border: 1px solid #94a3b8 !important;
+	border-radius: 5px !important;
+	padding: 8px 12px 8px 38px !important;
+	font-size: 13px !important;
+	color: #1e293b !important;
+	background: #ffffff !important;
+	line-height: 1.6 !important;
+}
+
+.god-seo-var-dropdown-toggle {
+	position: absolute;
+	left: 6px;
+	top: 6px;
+	width: 26px;
+	height: 26px;
+	border: 1px solid #cbd5e1;
+	background: #f8fafc;
+	border-radius: 4px;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 13px;
+	color: #475569;
+	z-index: 2;
+}
+
+.god-seo-var-dropdown-toggle:hover {
+	background: #e2e8f0;
+	color: #0f172a;
+}
+
+.god-seo-var-dropdown-menu {
+	display: none;
+	position: absolute;
+	left: 0;
+	top: 38px;
+	width: 230px;
+	background: #ffffff;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	box-shadow: 0 10px 25px rgba(15, 23, 42, 0.15);
+	padding: 6px;
+	z-index: 50;
+}
+
+.god-seo-var-dropdown-menu.is-open {
+	display: block;
+}
+
+.god-seo-var-dropdown-menu .god-seo-var-chip {
+	display: flex;
+	justify-content: space-between;
+	width: 100%;
+	text-align: right;
+	padding: 6px 10px;
+	border: none;
+	background: transparent;
+	border-radius: 4px;
+	font-size: 12px;
+	color: #1e293b;
+	cursor: pointer;
+}
+
+.god-seo-var-dropdown-menu .god-seo-var-chip:hover {
+	background: #f1f5f9;
+	color: #2563eb;
+}
+
+.god-seo-snip-help {
+	margin: 8px 0 0;
+	font-size: 11.5px;
+	color: #64748b;
+	line-height: 1.6;
+}
+
+

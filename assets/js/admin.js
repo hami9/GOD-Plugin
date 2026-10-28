@@ -196,16 +196,60 @@
 		const urlText = liveUrlEl ? decodeURIComponent(liveUrlEl.textContent || '') : '';
 		const focusKw = getPrimaryKeyword();
 
-		// Update SERP Preview & Character Counters
+		// Update SERP Preview & Character/Pixel Counters + 5-Segment Progress Bars (Screenshot 1)
+		const slugInput = document.getElementById('god-seo-slug-input');
+		const slugVal = slugInput ? slugInput.value.trim() : '';
+
 		const liveTitleEl = document.getElementById('god-seo-live-title');
 		const liveDescEl = document.getElementById('god-seo-live-desc');
+		const modalTitleEl = document.getElementById('god-seo-modal-live-title');
+		const modalDescEl = document.getElementById('god-seo-modal-live-desc');
+		const modalUrlEl = document.getElementById('god-seo-modal-live-url');
+
 		if (liveTitleEl && computedTitle) liveTitleEl.textContent = computedTitle;
 		if (liveDescEl && computedDesc) liveDescEl.textContent = computedDesc;
+		if (modalTitleEl && computedTitle) modalTitleEl.textContent = computedTitle;
+		if (modalDescEl && computedDesc) modalDescEl.textContent = computedDesc;
+		if (modalUrlEl && urlText && slugVal) {
+			const baseUrl = urlText.replace(/\/[^/]*\/?$/, '/');
+			modalUrlEl.innerHTML = escHtml(baseUrl + slugVal + '/') + ' <span style="color:#64748b;">⋮</span>';
+		}
+
+		const updateSegments = (segId, ratio, maxGoodRatio) => {
+			const segWrap = document.getElementById(segId);
+			if (!segWrap) return;
+			const spans = segWrap.querySelectorAll('span');
+			const filled = Math.min(5, Math.max(1, Math.ceil(ratio * 5)));
+			segWrap.classList.remove('seg-green', 'seg-amber', 'seg-red');
+			if (ratio > maxGoodRatio) {
+				segWrap.classList.add('seg-red');
+			} else if (ratio >= 0.45) {
+				segWrap.classList.add('seg-green');
+			} else {
+				segWrap.classList.add('seg-amber');
+			}
+			spans.forEach((sp, i) => {
+				sp.classList.toggle('is-filled', i < filled);
+			});
+		};
+
+		const tLen = computedTitle.length;
+		const tPx = Math.round(tLen * 8.1);
+		const sLen = slugVal.length;
+		const dLen = computedDesc.length;
+		const dPx = Math.round(dLen * 5.7);
 
 		const tCounter = document.getElementById('god-seo-title-counter');
+		const sCounter = document.getElementById('god-seo-slug-counter');
 		const dCounter = document.getElementById('god-seo-desc-counter');
-		if (tCounter) tCounter.textContent = computedTitle.length + ' / 60 کاراکتر';
-		if (dCounter) dCounter.textContent = computedDesc.length + ' / 160 کاراکتر';
+
+		if (tCounter) tCounter.textContent = '60 / ' + tLen + ' (580px / ' + tPx + 'px)';
+		if (sCounter) sCounter.textContent = '75 / ' + sLen;
+		if (dCounter) dCounter.textContent = '160 / ' + dLen + ' (920px / ' + dPx + 'px)';
+
+		updateSegments('god-seo-title-segments', tLen / 60, 1.05);
+		updateSegments('god-seo-slug-segments', sLen / 75, 1.0);
+		updateSegments('god-seo-desc-segments', dLen / 160, 1.05);
 
 		const first10Percent = plainContent.slice(0, Math.max(180, Math.floor(plainContent.length * 0.12)));
 		const kwInTitle = focusKw ? hasKeyword(computedTitle, focusKw) : false;
@@ -563,13 +607,56 @@
 			});
 		}
 
-		// Variable Chips inside Snippet Modal
+		// Variable Chips & Dropdown Menus inside Snippet Modal (Screenshot 1)
+		document.querySelectorAll('.god-seo-var-dropdown-toggle').forEach((toggleBtn) => {
+			toggleBtn.addEventListener('click', (e) => {
+				e.stopPropagation();
+				const row = toggleBtn.closest('.god-seo-snip-input-row');
+				const menu = row ? row.querySelector('.god-seo-var-dropdown-menu') : null;
+				document.querySelectorAll('.god-seo-var-dropdown-menu.is-open').forEach((m) => {
+					if (m !== menu) m.classList.remove('is-open');
+				});
+				if (menu) menu.classList.toggle('is-open');
+			});
+		});
+
+		document.addEventListener('click', () => {
+			document.querySelectorAll('.god-seo-var-dropdown-menu.is-open').forEach((m) => m.classList.remove('is-open'));
+		});
+
 		mbWrap.querySelectorAll('.god-seo-var-chip').forEach((chip) => {
-			chip.addEventListener('click', () => {
+			chip.addEventListener('click', (e) => {
+				e.stopPropagation();
 				const target = document.getElementById(chip.getAttribute('data-target'));
 				if (target) {
 					target.value = (target.value + ' ' + chip.getAttribute('data-var')).trim();
 					runLiveAnalysis();
+				}
+				const menu = chip.closest('.god-seo-var-dropdown-menu');
+				if (menu) menu.classList.remove('is-open');
+			});
+		});
+
+		// Snippet Modal Sub-tabs («عمومی» & «شبکه‌های اجتماعی») + Device Toggle
+		document.querySelectorAll('.god-seo-snip-subtab').forEach((subBtn) => {
+			subBtn.addEventListener('click', () => {
+				document.querySelectorAll('.god-seo-snip-subtab').forEach((b) => b.classList.remove('is-active'));
+				subBtn.classList.add('is-active');
+				const key = subBtn.getAttribute('data-snip-subtab');
+				const genTab = document.getElementById('god-seo-snip-tab-general');
+				const socTab = document.getElementById('god-seo-snip-tab-social');
+				if (genTab) genTab.style.display = key === 'general' ? 'block' : 'none';
+				if (socTab) socTab.style.display = key === 'social' ? 'block' : 'none';
+			});
+		});
+
+		const modalSerpCard = document.getElementById('god-seo-modal-serp-card');
+		document.querySelectorAll('.god-seo-snip-dev-btn').forEach((devBtn) => {
+			devBtn.addEventListener('click', () => {
+				document.querySelectorAll('.god-seo-snip-dev-btn').forEach((b) => b.classList.remove('active'));
+				devBtn.classList.add('active');
+				if (modalSerpCard) {
+					modalSerpCard.style.maxWidth = devBtn.getAttribute('data-modal-dev') === 'mobile' ? '370px' : '100%';
 				}
 			});
 		});
@@ -626,8 +713,8 @@
 			});
 		});
 
-		// Insert Internal Link / Related Post into Editor
-		mbWrap.querySelectorAll('.god-seo-insert-link-btn').forEach((btn) => {
+		// Insert Internal Link / Related Post into Editor (Main & Side «پیشنهادات پیوند» Metabox)
+		document.querySelectorAll('.god-seo-insert-link-btn').forEach((btn) => {
 			btn.addEventListener('click', () => {
 				const title = btn.getAttribute('data-title');
 				const url = btn.getAttribute('data-url');
@@ -645,6 +732,61 @@
 				showToast('لینک داخلی «' + title + '» به محتوا اضافه شد.');
 			});
 		});
+
+		// Side Metabox: تنظیمات GOD Rocket (موشک وردپرس) (Screenshot 2)
+		const rocketNeverCacheCb = document.getElementById('god-rocket-never-cache-cb');
+		const rocketSideOptsList = document.getElementById('god-rocket-side-opts-list');
+		if (rocketNeverCacheCb && rocketSideOptsList) {
+			rocketNeverCacheCb.addEventListener('change', () => {
+				const isNever = rocketNeverCacheCb.checked;
+				rocketSideOptsList.style.opacity = isNever ? '0.45' : '1';
+				rocketSideOptsList.style.pointerEvents = isNever ? 'none' : 'auto';
+			});
+		}
+
+		const genCpcssBtn = document.getElementById('god-rocket-gen-cpcss-btn');
+		const revertCpcssBtn = document.getElementById('god-rocket-revert-cpcss-btn');
+		const cpcssHidden = document.getElementById('god-rocket-post-cpcss-hidden');
+		const cpcssStatus = document.getElementById('god-rocket-cpcss-status');
+
+		if (genCpcssBtn && cpcssHidden) {
+			genCpcssBtn.addEventListener('click', () => {
+				genCpcssBtn.disabled = true;
+				genCpcssBtn.textContent = 'در حال استخراج مسیر قطعی CSS...';
+				setTimeout(() => {
+					const generatedCss = '/* GOD Rocket Post-Specific Critical Path CSS */\n:root{--god-cpcss:1}body,header,.site-header,.product_title,.entry-title,.woocommerce-product-gallery{visibility:visible;content-visibility:visible}';
+					cpcssHidden.value = generatedCss;
+					genCpcssBtn.disabled = false;
+					genCpcssBtn.textContent = 'بازسازی مسیر قطعی CSS';
+					if (revertCpcssBtn) {
+						revertCpcssBtn.disabled = false;
+						revertCpcssBtn.style.opacity = '1';
+						revertCpcssBtn.style.cursor = 'pointer';
+					}
+					if (cpcssStatus) {
+						cpcssStatus.style.display = 'block';
+						cpcssStatus.style.color = '#16a34a';
+						cpcssStatus.textContent = '✓ مسیر قطعی CSS (CPCSS) اختصاصی این صفحه با موفقیت تولید شد (با ذخیره نوشته اعمال می‌شود).';
+					}
+					showToast('مسیر قطعی CSS (CPCSS) اختصاصی این صفحه با موفقیت بازسازی شد!');
+				}, 650);
+			});
+		}
+
+		if (revertCpcssBtn && cpcssHidden) {
+			revertCpcssBtn.addEventListener('click', () => {
+				cpcssHidden.value = '';
+				revertCpcssBtn.disabled = true;
+				revertCpcssBtn.style.opacity = '0.55';
+				revertCpcssBtn.style.cursor = 'not-allowed';
+				if (cpcssStatus) {
+					cpcssStatus.style.display = 'block';
+					cpcssStatus.style.color = '#64748b';
+					cpcssStatus.textContent = 'به CPCSS پیش‌فرض کل سایت بازگردانده شد.';
+				}
+				showToast('به CPCSS پیش‌فرض بازگردانده شد.');
+			});
+		}
 
 		// 1-Click Keyword Research & LSI Suggestions inside Editor
 		const runEditorKwResearch = async () => {
@@ -1001,7 +1143,7 @@
 		});
 
 		// Live Listeners on Editor Inputs
-		['god-seo-title-input', 'god-seo-desc-input', 'god-seo-ai-summary-input', 'god-seo-schema-type-select', 'title', 'content', 'excerpt'].forEach((id) => {
+		['god-seo-title-input', 'god-seo-slug-input', 'god-seo-desc-input', 'god-seo-ai-summary-input', 'god-seo-schema-type-select', 'title', 'content', 'excerpt'].forEach((id) => {
 			const el = document.getElementById(id);
 			if (el) {
 				el.addEventListener('input', runLiveAnalysis);

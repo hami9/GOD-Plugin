@@ -38,7 +38,149 @@ class God_Seo_Metabox {
 				'normal',
 				'high'
 			);
+
+			add_meta_box(
+				'god_seo_link_suggestions_side',
+				'پیشنهادات پیوند',
+				array( $this, 'render_link_suggestions_side_metabox' ),
+				$pt,
+				'side',
+				'default'
+			);
+
+			add_meta_box(
+				'god_rocket_post_options_side',
+				'تنظیمات GOD Rocket (موشک وردپرس)',
+				array( $this, 'render_god_rocket_side_metabox' ),
+				$pt,
+				'side',
+				'default'
+			);
 		}
+	}
+
+	/**
+	 * Render Side Metabox 1: پیشنهادات پیوند (Link Suggestions - Exact Match to Screenshot 2).
+	 *
+	 * @param WP_Post $post Current post/product object.
+	 */
+	public function render_link_suggestions_side_metabox( $post ) {
+		global $wpdb;
+		$pillars = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT p.ID, p.post_title FROM {$wpdb->posts} p
+				 INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id AND pm.meta_key = '_god_seo_pillar_content' AND pm.meta_value = '1'
+				 WHERE p.post_status = 'publish' AND p.ID != %d
+				 ORDER BY p.post_date DESC LIMIT 8",
+				$post->ID
+			),
+			ARRAY_A
+		);
+
+		if ( ! empty( $pillars ) ) {
+			echo '<ul style="margin:6px 0;padding:0;list-style:none;font-size:12.5px;" dir="rtl">';
+			foreach ( $pillars as $pl ) {
+				$url = get_permalink( (int) $pl['ID'] );
+				echo '<li style="padding:6px 0;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;gap:6px;">';
+				echo '<a href="' . esc_url( (string) $url ) . '" target="_blank" style="text-decoration:none;color:#1e293b;font-weight:600;">' . esc_html( $pl['post_title'] ) . '</a>';
+				echo '<button type="button" class="button button-small god-seo-insert-link-btn" data-url="' . esc_attr( (string) $url ) . '" data-title="' . esc_attr( $pl['post_title'] ) . '">درج</button>';
+				echo '</li>';
+			}
+			echo '</ul>';
+		} else {
+			echo '<p style="font-size:12px;color:#64748b;font-style:italic;line-height:1.7;margin:6px 0;" dir="rtl">';
+			echo 'برای نمایش پیشنهادهای پیوند در این بخش، دسته‌بندی یا برچسب‌های این نوشته را انتخاب کنید و نوشته‌های مهم‌تر سایت را با تیک <strong>«این محتوا ستون سئو (Pillar Content) است»</strong> علامت‌گذاری نمایید.';
+			echo '</p>';
+		}
+	}
+
+	/**
+	 * Render Side Metabox 2: تنظیمات GOD Rocket (موشک وردپرس - Exact Match to Screenshot 2).
+	 *
+	 * @param WP_Post $post Current post/product object.
+	 */
+	public function render_god_rocket_side_metabox( $post ) {
+		$global_speed = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_settings() : array();
+		$never_cache  = (bool) get_post_meta( $post->ID, '_god_rocket_never_cache', true );
+		$saved_opts   = get_post_meta( $post->ID, '_god_rocket_post_opts', true );
+		$custom_cpcss = (string) get_post_meta( $post->ID, '_god_rocket_post_cpcss', true );
+
+		$default_opts = array(
+			'minify_css'       => ! empty( $global_speed['minify_html'] ) ? 1 : 1,
+			'rucss'            => 1,
+			'async_css'        => ! empty( $global_speed['optimize_css_delivery'] ) ? 1 : 0,
+			'minify_js'        => ! empty( $global_speed['minify_html'] ) ? 1 : 0,
+			'defer_js'         => ! empty( $global_speed['defer_js'] ) ? 1 : 0,
+			'delay_js'         => ! empty( $global_speed['delay_js_execution'] ) ? 1 : 0,
+			'lazyload_images'  => ! empty( $global_speed['lazyload_images'] ) ? 1 : 0,
+			'lazyload_iframes' => ! empty( $global_speed['lazyload_iframes'] ) ? 1 : 0,
+			'lazyload_bg_css'  => ! empty( $global_speed['content_visibility_auto'] ) ? 1 : 0,
+		);
+		$opts = is_array( $saved_opts ) ? wp_parse_args( $saved_opts, $default_opts ) : $default_opts;
+
+		$items = array(
+			'minify_css'       => 'فشرده‌سازی CSS',
+			'rucss'            => 'حذف CSS بدون استفاده',
+			'async_css'        => 'CSS را به صورت غیر همزمان بارگذاری کنید',
+			'minify_js'        => 'فشرده کردن/ترکیب جاوا اسکریپت',
+			'defer_js'         => 'بارگذاری جاوا اسکریپت به صورت تاخیری',
+			'delay_js'         => 'تاخیر اجرای جاوا اسکریپت',
+			'lazyload_images'  => 'بارگذاری با تاخیر تصاویر',
+			'lazyload_iframes' => 'بارگذاری با تاخیر آی‌فریم‌ها\ویدیوها',
+			'lazyload_bg_css'  => 'بارگذاری تنبل پس زمینه CSS',
+		);
+		?>
+		<div class="god-rocket-side-box" dir="rtl" style="font-size:12.5px;color:#1e293b;padding-top:4px;">
+			<input type="hidden" name="god_rocket_side_present" value="1" />
+
+			<label style="display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:14px;cursor:pointer;">
+				<input type="checkbox" name="god_rocket_never_cache" id="god-rocket-never-cache-cb" value="1" <?php checked( $never_cache ); ?> />
+				<span>هرگز این برگه را کش نکن</span>
+			</label>
+
+			<div style="margin-bottom:8px;color:#334155;">فعال کردن این گزینه‌ها برای این نوشته:</div>
+
+			<div id="god-rocket-side-opts-list" style="display:flex;flex-direction:column;gap:7px;margin-bottom:14px;<?php echo $never_cache ? 'opacity:0.45;pointer-events:none;' : ''; ?>">
+				<?php foreach ( $items as $o_key => $o_label ) :
+					$is_checked = ! empty( $opts[ $o_key ] );
+					?>
+					<label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:<?php echo $is_checked ? '#0f172a' : '#64748b'; ?>;">
+						<input type="checkbox" class="god-rocket-side-opt-cb" name="god_rocket_post_opts[<?php echo esc_attr( $o_key ); ?>]" value="1" <?php checked( $is_checked ); ?> />
+						<span><?php echo esc_html( $o_label ); ?></span>
+					</label>
+				<?php endforeach; ?>
+			</div>
+
+			<p style="font-size:11.5px;font-weight:700;font-style:italic;color:#334155;line-height:1.6;margin:12px 0;">
+				نکته: هیچکدام از این گزینه ها اعمال نمی شود اگر این نوشته از کش شدن مستثنی شده باشد در تنظیمات کش کلی.
+			</p>
+
+			<hr style="border:0;border-top:1px solid #e2e8f0;margin:14px 0;" />
+
+			<h4 style="margin:0 0 8px 0;font-size:14px;font-weight:800;color:#0f172a;">بازسازی مسیر قطعی CSS</h4>
+			<p style="font-size:12px;color:#475569;line-height:1.6;margin:0 0 12px 0;">
+				CSS مسیر بحرانی ویژه را برای این نوشته ایجاد کنید. <a href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ); ?>" target="_blank" style="color:#2563eb;">راهنمایی</a>
+			</p>
+
+			<div style="display:flex;flex-direction:column;gap:8px;align-items:stretch;">
+				<button type="button" class="button" id="god-rocket-gen-cpcss-btn" data-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" style="padding:4px 12px;text-align:center;">
+					بازسازی مسیر قطعی CSS
+				</button>
+				<button type="button" class="button" id="god-rocket-revert-cpcss-btn" data-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" style="padding:4px 12px;text-align:center;" <?php disabled( empty( $custom_cpcss ) ); ?>>
+					به CPCSS پیش فرض بازگردید
+				</button>
+			</div>
+
+			<div id="god-rocket-cpcss-editor-wrap" style="<?php echo ! empty( $custom_cpcss ) ? 'display:block;' : 'display:none;'; ?>margin-top:10px;">
+				<label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px;">کد CPCSS اختصاصی این صفحه:</label>
+				<textarea name="god_rocket_post_cpcss" id="god-rocket-post-cpcss-input" rows="3" style="width:100%;font-size:11px;font-family:monospace;" dir="ltr" placeholder="/* Post-specific Critical Path CSS */"><?php echo esc_textarea( $custom_cpcss ); ?></textarea>
+			</div>
+
+			<div style="margin-top:12px;padding:12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;font-size:12px;color:#78350f;line-height:1.7;">
+				فعالسازی بارگیری CSS بصورت نابهنگام توسط تنظیمات موشک وردپرس (GOD Rocket) برای استفاده از این ویژگی.
+			</div>
+		</div>
+		<?php
 	}
 
 	/**
@@ -600,35 +742,132 @@ class God_Seo_Metabox {
 			</div>
 
 			<!-- =========================================================
-			     NATIVE MODAL 1: ویرایش Snippet (Snippet Editor Dialog)
+			     NATIVE MODAL 1: پیش نمایش اسنیپت ویرایشگر (Exact Match to Rank Math Snippet Editor Screenshot)
 			     ========================================================= -->
-			<dialog id="god-seo-snippet-dialog" class="god-seo-dialog" closedby="any" aria-labelledby="god-seo-snippet-dialog-title">
-				<div class="god-seo-dialog-header">
-					<h2 id="god-seo-snippet-dialog-title">ویرایش Snippet و متای سئو</h2>
+			<dialog id="god-seo-snippet-dialog" class="god-seo-dialog god-seo-snippet-modal-exact" closedby="any" aria-labelledby="god-seo-snippet-dialog-title">
+				<div class="god-seo-dialog-header" style="padding:14px 20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
+					<h2 id="god-seo-snippet-dialog-title" style="margin:0;font-size:15px;font-weight:800;color:#1e293b;">پیش نمایش اسنیپت ویرایشگر</h2>
 					<button type="button" class="god-seo-dialog-close" data-close-dialog="god-seo-snippet-dialog" aria-label="بستن">✕</button>
 				</div>
-				<div class="god-seo-dialog-body">
-					<div class="god-seo-field">
-						<div style="display:flex;justify-content:space-between;align-items:center;">
-							<label for="god-seo-title-input"><strong>عنوان سئو (SEO Title)</strong></label>
-							<span id="god-seo-title-counter" class="god-seo-char-badge">0 / 60 کاراکتر</span>
+
+				<!-- Top Sub-Tabs inside Snippet Editor Modal (عمومی | شبکه‌های اجتماعی) -->
+				<div class="god-seo-snip-modal-tabs" style="display:flex;gap:18px;padding:0 20px;border-bottom:1px solid #e2e8f0;background:#fff;">
+					<button type="button" class="god-seo-snip-subtab is-active" data-snip-tab="general">
+						<span class="dashicons dashicons-admin-generic"></span> عمومی
+					</button>
+					<button type="button" class="god-seo-snip-subtab" data-snip-tab="social">
+						<span class="dashicons dashicons-share"></span> شبکه‌های اجتماعی
+					</button>
+				</div>
+
+				<div class="god-seo-dialog-body" style="padding:18px 20px;max-height:76vh;overflow-y:auto;">
+
+					<!-- SUB-PANE 1: عمومی (General Snippet Editor — Exact Match to Screenshot 1) -->
+					<div class="god-seo-snip-pane" id="god-seo-snip-pane-general">
+						<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+							<strong style="font-size:13.5px;color:#334155;">پیش نمایش</strong>
+							<div style="display:inline-flex;gap:6px;">
+								<button type="button" class="god-seo-snip-dev-btn active" data-serp-device="desktop" title="پیش‌نمایش دسکتاپ">
+									<span class="dashicons dashicons-desktop"></span>
+								</button>
+								<button type="button" class="god-seo-snip-dev-btn" data-serp-device="mobile" title="پیش‌نمایش موبایل">
+									<span class="dashicons dashicons-smartphone"></span>
+								</button>
+							</div>
 						</div>
-						<div class="god-seo-var-chips">
-							<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%title%">%title%</button>
-							<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%sep%">%sep%</button>
-							<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%sitename%">%sitename%</button>
-							<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%jyear%">%jyear% (سال شمسی)</button>
-							<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%focuskw%">%focuskw%</button>
+
+						<!-- Live Google SERP Preview inside Modal -->
+						<div id="god-seo-modal-serp-card" style="padding:10px 4px 18px 4px;margin-bottom:14px;border-bottom:1px solid #f1f5f9;">
+							<div id="god-seo-modal-live-url" style="font-size:12.5px;color:#475569;direction:ltr;text-align:right;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+								<?php echo esc_html( $permalink ); ?> <span style="color:#94a3b8;">⋮</span>
+							</div>
+							<div id="god-seo-modal-live-title" style="font-size:18px;font-weight:700;color:#1a0dab;line-height:1.45;margin-bottom:4px;">
+								<?php echo esc_html( $preview_title ); ?>
+							</div>
+							<div id="god-seo-modal-live-desc" style="font-size:13px;color:#4d5156;line-height:1.65;">
+								<?php echo esc_html( $preview_desc ); ?>
+							</div>
 						</div>
-						<input type="text" name="god_seo_title" id="god-seo-title-input" value="<?php echo esc_attr( $seo_title ); ?>" placeholder="<?php echo esc_attr( $preview_title ); ?>" class="god-seo-input-full" autofocus />
+
+						<!-- Field Card 1: عنوان (Title) -->
+						<div class="god-seo-snip-field-box">
+							<div class="god-seo-snip-field-head">
+								<label for="god-seo-title-input"><strong>عنوان</strong></label>
+								<div class="god-seo-snip-meter-wrap" dir="ltr">
+									<div class="god-seo-snip-segments" id="god-seo-title-segments">
+										<span></span><span></span><span></span><span></span><span></span>
+									</div>
+									<span id="god-seo-title-counter" class="god-seo-snip-counter-text">0 / 60 (0px / 580px)</span>
+								</div>
+							</div>
+							<div style="position:relative;">
+								<input type="text" name="god_seo_title" id="god-seo-title-input" value="<?php echo esc_attr( $seo_title ? $seo_title : '%title% %sep% %sitename%' ); ?>" placeholder="%title% %sep% %sitename%" class="god-seo-input-full" style="padding-left:34px;" autofocus />
+								<button type="button" class="god-seo-var-dropdown-toggle" data-var-menu="title-vars" title="افزودن متغیر پویا">⌄</button>
+								<div class="god-seo-var-dropdown-menu" id="god-seo-var-menu-title-vars" style="display:none;">
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%title%">عنوان نوشته (%title%)</button>
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%sep%">جداکننده (%sep%)</button>
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%sitename%">نام سایت (%sitename%)</button>
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%jyear%">سال شمسی (%jyear%)</button>
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%focuskw%">کلمه کلیدی (%focuskw%)</button>
+								</div>
+							</div>
+							<div class="god-seo-snip-help">این چیزی است که وقتی این نوشته در نتایج جستجو نشان داده می شود، در خط اول ظاهر می شود.</div>
+						</div>
+
+						<!-- Field Card 2: پیوندیکتا (Permalink / Slug) -->
+						<div class="god-seo-snip-field-box" style="margin-top:14px;">
+							<div class="god-seo-snip-field-head">
+								<label for="god-seo-slug-input"><strong>پیوندیکتا</strong></label>
+								<div class="god-seo-snip-meter-wrap" dir="ltr">
+									<div class="god-seo-snip-segments" id="god-seo-slug-segments">
+										<span></span><span></span><span></span><span></span><span></span>
+									</div>
+									<span id="god-seo-slug-counter" class="god-seo-snip-counter-text">0 / 75</span>
+								</div>
+							</div>
+							<input type="text" name="god_seo_post_slug" id="god-seo-slug-input" value="<?php echo esc_attr( urldecode( (string) $post->post_name ) ); ?>" placeholder="product-or-post-slug" class="god-seo-input-full" dir="ltr" />
+							<div class="god-seo-snip-help">این URL یونیک این صفحه است که در نتایج جستجو در زیر عنوان نوشته نمایش داده می شود.</div>
+						</div>
+
+						<!-- Field Card 3: توضیح (Description) -->
+						<div class="god-seo-snip-field-box" style="margin-top:14px;">
+							<div class="god-seo-snip-field-head">
+								<label for="god-seo-desc-input"><strong>توضیح</strong></label>
+								<div class="god-seo-snip-meter-wrap" dir="ltr">
+									<div class="god-seo-snip-segments" id="god-seo-desc-segments">
+										<span></span><span></span><span></span><span></span><span></span>
+									</div>
+									<span id="god-seo-desc-counter" class="god-seo-snip-counter-text">0 / 160 (0px / 920px)</span>
+								</div>
+							</div>
+							<div style="position:relative;">
+								<textarea name="god_seo_description" id="god-seo-desc-input" rows="3" placeholder="<?php echo esc_attr( $preview_desc ); ?>" class="god-seo-input-full" style="padding-left:34px;"><?php echo esc_textarea( $seo_desc ); ?></textarea>
+								<button type="button" class="god-seo-var-dropdown-toggle" data-var-menu="desc-vars" title="افزودن متغیر پویا" style="top:10px;transform:none;">⌄</button>
+								<div class="god-seo-var-dropdown-menu" id="god-seo-var-menu-desc-vars" style="display:none;">
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-desc-input" data-var="%excerpt%">چکیده (%excerpt%)</button>
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-desc-input" data-var="%title%">عنوان (%title%)</button>
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-desc-input" data-var="%jyear%">سال شمسی (%jyear%)</button>
+									<button type="button" class="god-seo-var-chip" data-target="god-seo-desc-input" data-var="%sitename%">نام سایت (%sitename%)</button>
+								</div>
+							</div>
+							<div class="god-seo-snip-help">این همان توضیحی است که هنگام نمایش در نتایج جستجو دیده می شود.</div>
+						</div>
 					</div>
 
-					<div class="god-seo-field" style="margin-top:16px;">
-						<div style="display:flex;justify-content:space-between;align-items:center;">
-							<label for="god-seo-desc-input"><strong>توضیحات متا سئو (Meta Description)</strong></label>
-							<span id="god-seo-desc-counter" class="god-seo-char-badge">0 / 160 کاراکتر</span>
+					<!-- SUB-PANE 2: شبکه‌های اجتماعی (Social Tab inside Snippet Editor Modal) -->
+					<div class="god-seo-snip-pane" id="god-seo-snip-pane-social" style="display:none;">
+						<div class="god-seo-snip-field-box">
+							<label style="display:block;font-weight:700;margin-bottom:6px;">عنوان شبکه اجتماعی (OpenGraph / X / Telegram)</label>
+							<input type="text" id="god-seo-modal-og-title" value="<?php echo esc_attr( $og_title ); ?>" placeholder="<?php echo esc_attr( $preview_title ); ?>" class="god-seo-input-full" />
 						</div>
-						<textarea name="god_seo_description" id="god-seo-desc-input" rows="3" placeholder="<?php echo esc_attr( $preview_desc ); ?>" class="god-seo-input-full"><?php echo esc_textarea( $seo_desc ); ?></textarea>
+						<div class="god-seo-snip-field-box" style="margin-top:12px;">
+							<label style="display:block;font-weight:700;margin-bottom:6px;">توضیحات شبکه اجتماعی</label>
+							<textarea id="god-seo-modal-og-desc" rows="3" placeholder="<?php echo esc_attr( $preview_desc ); ?>" class="god-seo-input-full"><?php echo esc_textarea( $og_desc ); ?></textarea>
+						</div>
+						<div class="god-seo-snip-field-box" style="margin-top:12px;">
+							<label style="display:block;font-weight:700;margin-bottom:6px;">آدرس تصویر شاخص شبکه اجتماعی</label>
+							<input type="url" id="god-seo-modal-og-image" value="<?php echo esc_attr( $og_image ); ?>" placeholder="https://example.com/image.jpg" class="god-seo-input-full" dir="ltr" />
+						</div>
 					</div>
 
 					<div style="margin-top:16px;display:flex;justify-content:space-between;align-items:center;">
@@ -768,6 +1007,49 @@ class God_Seo_Metabox {
 			$source = wp_parse_url( get_permalink( $post_id ), PHP_URL_PATH );
 			if ( ! empty( $source ) && ( ! empty( $r_dest ) || in_array( $r_type, array( 410, 451 ), true ) ) ) {
 				God_Seo_Redirections::create_redirect( $source, $r_dest, $r_type, 'exact' );
+			}
+		}
+
+		// Save Custom Permalink Slug from Snippet Editor if changed.
+		if ( ! empty( $_POST['god_seo_post_slug'] ) ) {
+			$new_slug = sanitize_title( wp_unslash( $_POST['god_seo_post_slug'] ) );
+			if ( ! empty( $new_slug ) && $new_slug !== $post->post_name ) {
+				remove_action( 'save_post', array( $this, 'save_metabox_data' ), 15 );
+				wp_update_post(
+					array(
+						'ID'        => $post_id,
+						'post_name' => $new_slug,
+					)
+				);
+				add_action( 'save_post', array( $this, 'save_metabox_data' ), 15, 2 );
+			}
+		}
+
+		// Save Per-Post GOD Rocket Side Metabox Settings.
+		if ( ! empty( $_POST['god_rocket_side_present'] ) ) {
+			$never_cache = ! empty( $_POST['god_rocket_never_cache'] ) ? 1 : 0;
+			update_post_meta( $post_id, '_god_rocket_never_cache', $never_cache );
+
+			$opt_keys = array(
+				'minify_css',
+				'rucss',
+				'async_css',
+				'minify_js',
+				'defer_js',
+				'delay_js',
+				'lazyload_images',
+				'lazyload_iframes',
+				'lazyload_bg_css',
+			);
+			$raw_opts   = isset( $_POST['god_rocket_post_opts'] ) && is_array( $_POST['god_rocket_post_opts'] ) ? wp_unslash( $_POST['god_rocket_post_opts'] ) : array();
+			$clean_opts = array();
+			foreach ( $opt_keys as $ok ) {
+				$clean_opts[ $ok ] = ! empty( $raw_opts[ $ok ] ) ? 1 : 0;
+			}
+			update_post_meta( $post_id, '_god_rocket_post_opts', $clean_opts );
+
+			if ( isset( $_POST['god_rocket_post_cpcss'] ) ) {
+				update_post_meta( $post_id, '_god_rocket_post_cpcss', wp_strip_all_tags( wp_unslash( $_POST['god_rocket_post_cpcss'] ) ) );
 			}
 		}
 	}

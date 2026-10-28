@@ -189,6 +189,12 @@ class God_Seo_Speed_Engine {
 		if ( is_singular() && post_password_required() ) {
 			return false;
 		}
+		if ( is_singular() ) {
+			$queried_id = get_queried_object_id();
+			if ( $queried_id && '1' === (string) get_post_meta( $queried_id, '_god_rocket_never_cache', true ) ) {
+				return false;
+			}
+		}
 		if ( get_query_var( 'god_seo_sitemap' ) || get_query_var( 'god_seo_llms' ) ) {
 			return false;
 		}
@@ -302,18 +308,37 @@ class God_Seo_Speed_Engine {
 			return $html;
 		}
 
+		// Per-Post / Per-Product GOD Rocket Overrides (Screenshot 2: تنظیمات GOD Rocket)
+		$post_opts = array();
+		if ( is_singular() ) {
+			$qid = get_queried_object_id();
+			if ( $qid ) {
+				$raw_opts = get_post_meta( $qid, '_god_rocket_post_opts', true );
+				if ( is_array( $raw_opts ) ) {
+					$post_opts = $raw_opts;
+				}
+			}
+		}
+
+		$do_async_css = isset( $post_opts['async_css'] ) ? ! empty( $post_opts['async_css'] ) : ! empty( $this->settings['optimize_css_delivery'] );
+		$do_delay_js  = isset( $post_opts['delay_js'] ) ? ! empty( $post_opts['delay_js'] ) : ! empty( $this->settings['delay_js_execution'] );
+		$do_defer_js  = isset( $post_opts['defer_js'] ) ? ! empty( $post_opts['defer_js'] ) : ! empty( $this->settings['defer_js'] );
+		$do_minify    = ( isset( $post_opts['minify_css'] ) || isset( $post_opts['minify_js'] ) )
+			? ( ! empty( $post_opts['minify_css'] ) || ! empty( $post_opts['minify_js'] ) )
+			: ! empty( $this->settings['minify_html'] );
+
 		// 1. Optimize CSS Delivery (Async Non-Critical Stylesheets — WP Rocket Optimize CSS Delivery).
-		if ( ! empty( $this->settings['optimize_css_delivery'] ) ) {
+		if ( $do_async_css ) {
 			$html = $this->apply_async_css_delivery( $html );
 		}
 
 		// 2. Delay JS Execution until user interaction (WP Rocket Delay JS feature).
-		if ( ! empty( $this->settings['delay_js_execution'] ) ) {
+		if ( $do_delay_js ) {
 			$html = $this->apply_delay_js( $html );
 		}
 
 		// 3. Defer non-critical JavaScript files.
-		if ( ! empty( $this->settings['defer_js'] ) ) {
+		if ( $do_defer_js ) {
 			$html = $this->apply_defer_js( $html );
 		}
 
@@ -334,7 +359,7 @@ class God_Seo_Speed_Engine {
 		}
 
 		// 6. Minify Inline CSS & JS and HTML whitespace.
-		if ( ! empty( $this->settings['minify_html'] ) ) {
+		if ( $do_minify ) {
 			$html = $this->minify_html_document( $html );
 		}
 
@@ -682,7 +707,17 @@ class God_Seo_Speed_Engine {
 				"</style>\n";
 		}
 
-		if ( ! empty( $this->settings['critical_css'] ) ) {
+		$post_cpcss = '';
+		if ( is_singular() ) {
+			$qid = get_queried_object_id();
+			if ( $qid ) {
+				$post_cpcss = (string) get_post_meta( $qid, '_god_rocket_post_cpcss', true );
+			}
+		}
+
+		if ( '' !== trim( $post_cpcss ) ) {
+			echo '<style id="god-rocket-post-cpcss">' . wp_strip_all_tags( $post_cpcss ) . "</style>\n";
+		} elseif ( ! empty( $this->settings['critical_css'] ) ) {
 			echo '<style id="god-rocket-critical-css">' . wp_strip_all_tags( $this->settings['critical_css'] ) . "</style>\n";
 		}
 	}
