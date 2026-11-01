@@ -11,7 +11,9 @@
 
 All-in-one open-source WordPress SEO, Generative Engine Optimization (GEO), AvalAI Content AI, and GOD Rocket Speed & Cache Suite built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![License](https://img.shields.io/badge/license-GPLv2-blue.svg)
+![Version](https://img.shields.io/badge/version-2.4.0-6366f1.svg)
+![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
+![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
 ![PHP](https://img.shields.io/badge/PHP-7.4+-777bb4.svg)
 ![Release](https://img.shields.io/github/v/release/hami9/GOD-SEO-GEO-SPEED-plugin?color=green)
@@ -153,7 +155,10 @@ A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data
 1. Download [`god-seo.zip`](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases/latest) from the [Releases](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases) page.
 2. In your WordPress dashboard, navigate to **Plugins > Add New > Upload Plugin**.
 3. Select `god-seo.zip`, click **Install Now**, and then **Activate Plugin**.
-4. Access **GOD SEO** and **GOD Rocket** from the WordPress sidebar or the top Admin Bar.
+4. Access **GOD SEO**, **GOD Rocket**, **GOD Coder** and **GOD Statistics** from the WordPress sidebar (GOD SEO menu) or the top Admin Bar.
+5. Open **GOD SEO › هاب رشد و تحلیل** and follow the *Foundation → Growth → Operation* checklist. Everything works without an AI key; add an AvalAI key later if you want the optional AI layer.
+
+**Requirements:** WordPress 6.0+, PHP 7.4+ (8.2+ recommended), WP-Cron or a real server cron (GOD Statistics aggregates every 5 minutes). WooCommerce is optional.
 
 ---
 
@@ -174,6 +179,19 @@ curl -I https://example.com/sitemap_index.xml
 curl -I https://example.com/torob-products.json
 ```
 
+### Shortcodes & helpers
+
+| Shortcode / attribute | Purpose |
+| :--- | :--- |
+| `[god_coder id="sn1a2b3c4"]` | Output a GOD Coder snippet (old `[god_seo_snippet]` still works) |
+| `[god_seo_breadcrumbs]` | Breadcrumbs based on the primary category |
+| `[god_seo_contact_info]` | Local SEO contact block (NAP) |
+| `data-god-goal="goal-id"` | Count clicks on any element as a GOD Statistics goal |
+| `?god-seo-safe-mode=1` | Skip all GOD Coder PHP snippets for one request (recovery) |
+| `?god_seo_assets_off=1` | Admins: preview a page without Asset Manager rules |
+
+Constants: `GOD_SEO_DISABLE_PHP_SNIPPETS` (block PHP snippets entirely; also blocked when `DISALLOW_FILE_EDIT` is true) and `GOD_SEO_SNIPPETS_SAFE_MODE`.
+
 ### Dynamic SEO Variables
 
 Use standard and Persian dynamic tags in titles and meta descriptions:
@@ -184,6 +202,19 @@ Use standard and Persian dynamic tags in titles and meta descriptions:
 
 ---
 
+## Privacy & external services
+
+- **GOD Statistics** stores only aggregated daily counts. It stores no IP addresses, user IDs or fingerprints and sends nothing to third parties. Visitor/session detection uses the browser's own `localStorage`. One optional first-party cookie (`god_seo_src`, 30 days) credits WooCommerce orders to their traffic source; enable *strict cookieless mode* to turn it off. Excluded IPs are only compared, never saved.
+- External services are **opt-in** and called only from wp-admin when you use them:
+  - AvalAI (`api.avalai.ir`) for the optional AI layer.
+  - Google Search Console API and PageSpeed Insights API if you add credentials.
+  - IndexNow when you submit URLs.
+- Uninstalling with *delete data on uninstall* enabled removes all plugin tables and options.
+
+---
+
 ## License
 
-Released under the [GNU General Public License v2.0 or later](LICENSE). Developed and maintained by [hami](https://hami9.ir/).
+Copyright © 2026 [hami](https://hami9.ir/).
+
+GOD SEO, GOD Rocket, GOD Coder and GOD Statistics are free software released under the [GNU General Public License v2.0 or later](LICENSE) (GPL-2.0-or-later), the same license as WordPress. The license covers all PHP, JavaScript, CSS and image files in this repository. No third-party libraries are bundled.
