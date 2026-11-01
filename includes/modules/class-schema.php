@@ -239,6 +239,13 @@ class God_Seo_Schema {
 			$graph[] = $breadcrumb_node;
 		}
 
+		// 4a. Archive nodes: CollectionPage + ItemList, Brand, term FAQ.
+		if ( ( is_category() || is_tag() || is_tax() ) && class_exists( 'God_Seo_Growth_Taxonomy' ) ) {
+			foreach ( God_Seo_Growth_Taxonomy::schema_nodes() as $tax_node ) {
+				$graph[] = $tax_node;
+			}
+		}
+
 		// 4. Singular Post / Page / Product Nodes.
 		if ( is_singular() ) {
 			$post = get_queried_object();
@@ -477,7 +484,22 @@ class God_Seo_Schema {
 		if ( is_singular() ) {
 			$post = get_queried_object();
 			if ( $post instanceof WP_Post ) {
-				if ( 'post' === $post->post_type ) {
+				$bc_tax  = 'post' === $post->post_type ? 'category' : ( 'product' === $post->post_type ? 'product_cat' : '' );
+				$primary = ( $bc_tax && class_exists( 'God_Seo_Growth_Taxonomy' ) ) ? God_Seo_Growth_Taxonomy::primary_term( $post->ID, $bc_tax ) : null;
+				if ( $primary ) {
+					// Hierarchical trail through the primary category (parent → child).
+					foreach ( God_Seo_Growth_Taxonomy::term_path( $primary ) as $crumb ) {
+						$c_link = get_term_link( $crumb );
+						if ( ! is_wp_error( $c_link ) ) {
+							$items[] = array(
+								'@type'    => 'ListItem',
+								'position' => $pos++,
+								'name'     => $crumb->name,
+								'item'     => $c_link,
+							);
+						}
+					}
+				} elseif ( 'post' === $post->post_type ) {
 					$cats = get_the_category( $post->ID );
 					if ( ! empty( $cats ) && ! is_wp_error( $cats ) ) {
 						$items[] = array(
@@ -514,14 +536,17 @@ class God_Seo_Schema {
 		} elseif ( is_category() || is_tag() || is_tax() ) {
 			$term = get_queried_object();
 			if ( $term && isset( $term->name ) ) {
-				$t_link = get_term_link( $term );
-				if ( ! is_wp_error( $t_link ) ) {
-					$items[] = array(
-						'@type'    => 'ListItem',
-						'position' => $pos++,
-						'name'     => $term->name,
-						'item'     => $t_link,
-					);
+				$trail = ( $term instanceof WP_Term && class_exists( 'God_Seo_Growth_Taxonomy' ) ) ? God_Seo_Growth_Taxonomy::term_path( $term ) : array( $term );
+				foreach ( $trail as $crumb ) {
+					$t_link = get_term_link( $crumb );
+					if ( ! is_wp_error( $t_link ) ) {
+						$items[] = array(
+							'@type'    => 'ListItem',
+							'position' => $pos++,
+							'name'     => $crumb->name,
+							'item'     => $t_link,
+						);
+					}
 				}
 			}
 		}

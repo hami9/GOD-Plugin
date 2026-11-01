@@ -24,6 +24,9 @@ class God_Seo_Installer {
 	 * Run on plugin deactivation.
 	 */
 	public static function deactivate() {
+		if ( class_exists( 'God_Seo_Growth_Loader' ) ) {
+			God_Seo_Growth_Loader::unschedule();
+		}
 		flush_rewrite_rules();
 	}
 
@@ -187,6 +190,9 @@ class God_Seo_Installer {
 			'web-stories'      => false,
 			'podcast'          => false,
 			'pro-extensions'   => true,
+			'growth-tracker'   => true,
+			'code-snippets'    => true,
+			'asset-manager'    => true,
 		);
 
 		$existing_modules = get_option( 'god_seo_modules' );

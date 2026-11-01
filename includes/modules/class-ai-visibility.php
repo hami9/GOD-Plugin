@@ -194,9 +194,14 @@ class God_Seo_Ai_Visibility {
 			'checked_at'          => current_time( 'mysql' ),
 		);
 
-		$wpdb->insert( $wpdb->prefix . 'god_seo_ai_visibility', $record );
-		$record['id']       = $wpdb->insert_id;
-		$record['live_api'] = $res['success'];
+		// Only real AI answers are stored; simulated previews must never inflate visibility metrics.
+		$record['id'] = 0;
+		if ( $res['success'] ) {
+			$wpdb->insert( $wpdb->prefix . 'god_seo_ai_visibility', $record );
+			$record['id'] = $wpdb->insert_id;
+		}
+		$record['live_api']  = $res['success'];
+		$record['simulated'] = ! $res['success'];
 
 		return $record;
 	}
@@ -210,8 +215,9 @@ class God_Seo_Ai_Visibility {
 		global $wpdb;
 		$table = $wpdb->prefix . 'god_seo_ai_visibility';
 
+		// Exclude legacy simulated (no API key) scans so the score reflects real AI answers only.
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$rows = $wpdb->get_results( "SELECT * FROM {$table} ORDER BY id DESC LIMIT 30", ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE response_transcript NOT LIKE %s ORDER BY id DESC LIMIT 30", '%' . $wpdb->esc_like( 'بر اساس بررسی منابع معتبر فارسی در حوزه' ) . '%' ), ARRAY_A );
 		if ( ! is_array( $rows ) ) {
 			$rows = array();
 		}

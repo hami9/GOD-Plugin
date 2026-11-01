@@ -19,6 +19,12 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		$wpdb->prefix . 'god_seo_auto_links',
 		$wpdb->prefix . 'god_seo_ai_visibility',
 		$wpdb->prefix . 'god_seo_analytics',
+		$wpdb->prefix . 'god_seo_traffic',
+		$wpdb->prefix . 'god_seo_vitals',
+		$wpdb->prefix . 'god_seo_gsc',
+		$wpdb->prefix . 'god_seo_backlinks',
+		$wpdb->prefix . 'god_seo_stats_dims',
+		$wpdb->prefix . 'god_seo_stats_goals',
 	);
 
 	foreach ( $tables as $table ) {
@@ -38,9 +44,29 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		'god_seo_instant_indexing',
 		'god_seo_speed',
 		'god_seo_audit_report',
+		'god_seo_growth',
+		'god_seo_growth_db',
+		'god_seo_growth_gsc_meta',
+		'god_seo_growth_kw_last',
+		'god_seo_growth_ai_strategy',
+		'god_seo_growth_local_kw',
+		'god_seo_growth_crawl',
+		'god_seo_growth_page_audit',
+		'god_seo_growth_psi',
+		'god_seo_growth_snapshots',
+		'god_seo_gr_ver',
+		'god_seo_asset_rules',
+		'god_seo_snippets',
+		'god_seo_snippets_runtime',
+		'god_seo_stats_goals',
+		'god_seo_stats_last_mail',
+		'god_seo_ai_usage',
 	);
 
 	foreach ( $options as $opt ) {
 		delete_option( $opt );
 	}
 }
+
+wp_clear_scheduled_hook( 'god_seo_growth_aggregate' );
+wp_clear_scheduled_hook( 'god_seo_growth_daily' );

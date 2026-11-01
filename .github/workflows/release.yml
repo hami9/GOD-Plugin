@@ -1,0 +1,61 @@
+name: Release
+
+# Publishes a GitHub release with god-seo.zip when a version tag (v*) is pushed,
+# or manually from the Actions tab. Release notes come from docs/releases/<tag>.md.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Version tag to release (e.g. v2.4.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve tag and notes
+        id: meta
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION=$(grep -oP "define\( 'GOD_SEO_VERSION', '\K[^']+" god-seo.php)
+          if [ "v$VERSION" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match GOD_SEO_VERSION $VERSION in god-seo.php"
+            exit 1
+          fi
+          NOTES="docs/releases/$TAG.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "::error::Missing release notes $NOTES"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "notes=$NOTES" >> "$GITHUB_OUTPUT"
+          echo "name=$(head -n1 "$NOTES" | sed 's/^# //')" >> "$GITHUB_OUTPUT"
+
+      - name: Lint PHP
+        run: find . -name '*.php' -not -path './.git/*' -print0 | xargs -0 -n1 php -l > /dev/null
+
+      - name: Verify package
+        run: |
+          VERSION="${TAG#v}"
+          test -f god-seo.zip
+          unzip -tq god-seo.zip
+          unzip -p god-seo.zip god-seo-pro/god-seo.php | grep -q "GOD_SEO_VERSION', '$VERSION'"
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.meta.outputs.name }}
+          body_path: ${{ steps.meta.outputs.notes }}
+          files: god-seo.zip
+          make_latest: true

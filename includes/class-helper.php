@@ -10,6 +10,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 class God_Seo_Helper {
 
 	/**
+	 * Brand asset URL.
+	 *
+	 * @param string $product seo|rocket|coder|statistics.
+	 * @param string $variant logo (white text, dark bg) | logo-light (navy text) | mark | mark-light | icon | icon-32 | icon-64 | icon-128.
+	 * @return string
+	 */
+	public static function brand( $product, $variant = 'icon-64' ) {
+		$product = in_array( $product, array( 'seo', 'rocket', 'coder', 'statistics' ), true ) ? $product : 'seo';
+		$ext     = preg_match( '/^icon-\d+$/', $variant ) ? 'png' : 'webp';
+		return GOD_SEO_URL . 'assets/images/brand/god-' . $product . '-' . $variant . '.' . $ext;
+	}
+
+	/**
 	 * Get plugin option value with fallback.
 	 *
 	 * @param string $group   Option group name (e.g. 'god_seo_options').

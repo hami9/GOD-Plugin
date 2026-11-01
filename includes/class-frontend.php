@@ -52,6 +52,9 @@ class God_Seo_Frontend {
 			}
 		} elseif ( is_category() || is_tag() || is_tax() ) {
 			$term = get_queried_object();
+			if ( $term instanceof WP_Term && class_exists( 'God_Seo_Growth_Taxonomy' ) ) {
+				return God_Seo_Growth_Taxonomy::term_title( $term );
+			}
 			if ( $term && isset( $term->term_id ) ) {
 				$t_title = get_term_meta( $term->term_id, '_god_seo_title', true );
 				if ( ! empty( $t_title ) ) {
@@ -133,6 +136,17 @@ class God_Seo_Frontend {
 				}
 				$term_link = get_term_link( $term );
 				$canonical = ! empty( $t_canon ) ? $t_canon : ( ! is_wp_error( $term_link ) ? $term_link : '' );
+				if ( $term instanceof WP_Term && class_exists( 'God_Seo_Growth_Taxonomy' ) ) {
+					// Google-aligned archive rules: self canonical on page N, clean canonical + noindex for facets, thin-archive noindex.
+					$description = God_Seo_Growth_Taxonomy::term_description( $term );
+					$og_desc     = $description;
+					$robots_str  = God_Seo_Growth_Taxonomy::term_robots( $term );
+					$canonical   = God_Seo_Growth_Taxonomy::term_canonical( $term );
+					$thumb_id    = (int) get_term_meta( $term->term_id, 'thumbnail_id', true );
+					if ( $thumb_id && wp_get_attachment_image_url( $thumb_id, 'full' ) ) {
+						$og_image = wp_get_attachment_image_url( $thumb_id, 'full' );
+					}
+				}
 			}
 		} elseif ( is_search() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_search', 1 ) ) {
 			$robots_str = 'noindex, follow';
@@ -140,7 +154,7 @@ class God_Seo_Frontend {
 			$robots_str = 'noindex, follow';
 		}
 
-		if ( is_paged() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_paginated', 0 ) ) {
+		if ( is_paged() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_paginated', 0 ) && ! ( is_category() || is_tag() || is_tax() ) ) {
 			$robots_str = 'noindex, follow';
 		}
 

@@ -102,6 +102,10 @@ class God_Seo_Woocommerce {
 		$gtin       = get_post_meta( $post->ID, '_god_seo_product_gtin', true );
 		$mpn        = get_post_meta( $post->ID, '_god_seo_product_mpn', true );
 		$brand_name = get_post_meta( $post->ID, '_god_seo_product_brand', true );
+		if ( empty( $brand_name ) && class_exists( 'God_Seo_Growth_Taxonomy' ) && God_Seo_Growth_Taxonomy::brand_taxonomy() ) {
+			$brand_term = God_Seo_Growth_Taxonomy::primary_term( $post->ID, God_Seo_Growth_Taxonomy::brand_taxonomy() );
+			$brand_name = $brand_term ? $brand_term->name : '';
+		}
 		if ( empty( $brand_name ) ) {
 			$brand_name = God_Seo_Helper::get_opt( 'god_seo_options', 'wc_default_brand', get_bloginfo( 'name' ) );
 		}
@@ -152,6 +156,12 @@ class God_Seo_Woocommerce {
 
 		if ( ! empty( $thumb_url ) ) {
 			$node['image'] = array( $thumb_url );
+		}
+		if ( class_exists( 'God_Seo_Growth_Taxonomy' ) ) {
+			$primary_cat = God_Seo_Growth_Taxonomy::primary_term( $post->ID, 'product_cat' );
+			if ( $primary_cat ) {
+				$node['category'] = implode( ' > ', wp_list_pluck( God_Seo_Growth_Taxonomy::term_path( $primary_cat ), 'name' ) );
+			}
 		}
 		if ( ! empty( $gtin ) ) {
 			$node['gtin13'] = (string) $gtin;

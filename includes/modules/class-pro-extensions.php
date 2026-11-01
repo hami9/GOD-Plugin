@@ -76,7 +76,8 @@ class God_Seo_Pro_Extensions {
 			<th scope="row"><label for="god_seo_term_robots">وضعیت نمایه‌سازی (Robots)</label></th>
 			<td>
 				<select name="god_seo_term_robots" id="god_seo_term_robots">
-					<option value="index,follow" <?php selected( $robots, 'index,follow' ); ?>>Index, Follow (پیش‌فرض)</option>
+					<option value="" <?php selected( $robots, '' ); ?>>خودکار (پیشنهادی: سیاست هوشمند GOD SEO)</option>
+					<option value="index,follow" <?php selected( $robots, 'index,follow' ); ?>>Index, Follow</option>
 					<option value="noindex,follow" <?php selected( $robots, 'noindex,follow' ); ?>>NoIndex, Follow</option>
 					<option value="noindex,nofollow" <?php selected( $robots, 'noindex,nofollow' ); ?>>NoIndex, NoFollow</option>
 				</select>

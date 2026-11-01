@@ -3,7 +3,7 @@
  * Plugin Name:       GOD SEO & GOD Rocket – Persian AI SEO, GEO & Speed Suite
  * Plugin URI:        https://hami9.ir/
  * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket (معادل کامل Rank Math PRO + WP Rocket PRO) بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
- * Version:           2.2.1
+ * Version:           2.4.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -11,13 +11,14 @@
  * Text Domain:       god-seo
  * Domain Path:       /languages
  * License:           GPL v2 or later
+ * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.2.1' );
+define( 'GOD_SEO_VERSION', '2.4.0' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -99,6 +100,8 @@ final class God_Seo_Main {
 		require_once GOD_SEO_PATH . 'includes/class-metabox.php';
 		require_once GOD_SEO_PATH . 'includes/class-rest-api.php';
 		require_once GOD_SEO_PATH . 'includes/class-admin.php';
+		require_once GOD_SEO_PATH . 'includes/growth/class-growth-loader.php';
+		God_Seo_Growth_Loader::init();
 	}
 
 	/**
@@ -179,6 +182,7 @@ final class God_Seo_Main {
 	public function plugin_action_links( $links ) {
 		$custom = array(
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo' ) ) . '" style="font-weight:700;color:#6366f1;">' . esc_html__( 'داشبورد سئو', 'god-seo' ) . '</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-growth' ) ) . '" style="font-weight:700;color:#059669;">' . esc_html__( 'هاب رشد و تحلیل', 'god-seo' ) . '</a>',
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ) . '" style="font-weight:700;color:#f59e0b;">' . esc_html__( 'پکیج سرعت GOD Rocket', 'god-seo' ) . '</a>',
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-ai' ) ) . '">' . esc_html__( 'هوش مصنوعی AvalAI', 'god-seo' ) . '</a>',
 		);
