@@ -90,6 +90,25 @@ A full-fledged caching and asset optimization engine engineered to hit 95+ score
 - **Zero Broken Emojis**: Complete suppression of blocked `s.w.org` external Twemoji scripts, preventing broken image icons across all Iranian ISPs.
 - **WooCommerce Cart Fragments**: Automatically disables `wc-cart-fragments` AJAX overhead when the cart is empty, drastically reducing server load.
 
+### 5. Growth Hub — Strategy, Analytics & Diagnostics (v2.3.0)
+A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data-driven reports. Heavy audits load only in wp-admin/REST and are cached; the public site only gets a ~1.3 KB (gzipped) tracker plus optional snippet/asset rules.
+
+- **Strategy OS — Foundation → Growth → Operation**: live checklists per stage, weighted maturity score, daily health snapshots and week-over-week alerts (organic drop, 404 spikes, LCP regressions, AI-traffic growth).
+- **Lightweight first-party tracker**: classifies every visit (organic search, AI search — ChatGPT/Perplexity/Gemini/Copilot/Claude —, social, referral, paid, direct), samples real-user Core Web Vitals (LCP, INP, CLS, TTFB, FCP) and attributes WooCommerce orders to SEO. Beacons are appended to a buffer file (no DB write, no full WordPress boot) and folded into daily tables every 5 minutes. No IPs or user IDs stored.
+- **Search Console intelligence**: CSV import (English/Persian headers) or Service-Account API sync; organic clicks, page monitoring (gainers/decliners), CTR opportunities vs. expected CTR curve with AI title suggestions, query-to-page mapping, striking-distance keywords, keyword brainstorming (Persian intent patterns or AvalAI) and URL Inspection.
+- **Cannibalization**: real SERP competition from GSC data, duplicate focus keywords, near-duplicate titles — with merge/301/canonical/intent advice.
+- **Technical SEO**: index coverage of important URLs (noindex, canonical, robots.txt, orphan, thin, no impressions), crawl errors (404 with suggested redirect targets, 5xx, redirect chains/loops, broken links, live crawler), click-depth architecture, taxonomy health, URL length and core technical checks.
+- **One-Page SEO**: deep audit of any URL's raw HTML — basics, content/keyword, media, links, schema validation, speed signals, **JavaScript SEO**, **E-E-A-T** and **GEO/AEO** — plus an AI action plan.
+- **Content & AI**: per-section content gaps (products first: description, specs, gallery, FAQ, brand, reviews), category landing copy, post refresh, AI content briefs, AI topical map + 12-week calendar.
+- **E-E-A-T, Image SEO & balancing, Schema dashboard** (coverage, FAQ/HowTo/Video opportunities, live validation), **GEO/AEO dashboard** (real AI referral traffic, brand visibility trends per model, competitor share of voice, content AI-readiness).
+- **E-commerce**: product structured-data errors (price, currency, GTIN/MPN, brand, ratings), faceted URLs, cart/checkout indexing, HPOS; **organic revenue & customer analysis** (revenue by channel, money landing pages, repeat-purchase rate, revenue by province).
+- **Link building & Off-page**: backlink tracker with live verification (live/lost, follow/nofollow/sponsored), anchor-text profile, referring domains, cost tracking, AI outreach assistant. **Local SEO**: NAP completeness & consistency, local keyword generator.
+- **Speed Doctor (CX / UX / UI)**, prioritized: mobile TTFB/LCP with bottleneck diagnosis and optional PageSpeed API → page-cache correctness (HIT test, conflicts, WooCommerce exclusions) → hero & product images → PHP/OPcache → unused JS/CSS → Redis/object cache & DB (autoload, transients, Action Scheduler) → fonts & CDN → HPOS & background jobs. One-click fixes write directly into GOD Rocket.
+- **Asset Manager**: load a plugin/theme JS/CSS handle only on the page types that need it.
+- **Code Snippets (WPCode-style)**: PHP/JS/CSS/HTML with locations, conditions, priorities, shortcode, PHP syntax check before save, automatic deactivation on errors/fatals, `?god-seo-safe-mode=1`, and a curated SEO/speed/security/WooCommerce library. PHP snippets are disabled when `DISALLOW_FILE_EDIT` is set.
+
+**Also fixed in 2.3.0**: XML sitemaps are now paginated (`post2-sitemap.xml`, …) so large catalogs are fully listed, `product_cat-sitemap.xml` is included in the index, and simulated AI-visibility scans (no API key) are no longer stored as real results.
+
 ---
 
 ## Comparison
@@ -105,6 +124,10 @@ A full-fledged caching and asset optimization engine engineered to hit 95+ score
 | **Torob & Emalls Integration** | No | No | **Yes (`/torob-products.json`)** |
 | **Speculation Rules Instant Prerender** | No | No | **Yes (Native API)** |
 | **WordPress Emoji Fix for Iran** | No | No | **Yes (Zero s.w.org requests)** |
+| **Foundation/Growth/Operation Strategy Hub** | No | No | **Yes** |
+| **Real-user Core Web Vitals + Speed Doctor** | No | No | **Yes (CX/UX/UI)** |
+| **Organic Revenue Attribution (WooCommerce)** | No | No | **Yes** |
+| **Code Snippets (WPCode-style)** | No | No | **Yes** |
 
 ---
 

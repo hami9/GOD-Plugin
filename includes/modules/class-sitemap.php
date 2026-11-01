@@ -91,9 +91,14 @@ class God_Seo_Sitemap {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo $this->render_taxonomy_sitemap( $type );
 		} else {
-			// post, page, product
+			// post, page, product — paginated as post-sitemap.xml, post2-sitemap.xml, ...
+			$page = 1;
+			if ( preg_match( '/^(post|page|product)(\d+)$/', $type, $pm ) ) {
+				$type = $pm[1];
+				$page = max( 1, (int) $pm[2] );
+			}
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			echo $this->render_post_type_sitemap( $type );
+			echo $this->render_post_type_sitemap( $type, $page );
 		}
 		exit;
 	}
@@ -124,17 +129,22 @@ class God_Seo_Sitemap {
 		$now   = gmdate( 'c' );
 		$items = array();
 
-		if ( ! empty( $cfg['include_posts'] ) ) {
-			$items[] = home_url( '/post-sitemap.xml' );
-		}
-		if ( ! empty( $cfg['include_pages'] ) ) {
-			$items[] = home_url( '/page-sitemap.xml' );
-		}
-		if ( ! empty( $cfg['include_products'] ) && post_type_exists( 'product' ) ) {
-			$items[] = home_url( '/product-sitemap.xml' );
+		$limit = self::items_per_page();
+		foreach ( array( 'post' => 'include_posts', 'page' => 'include_pages', 'product' => 'include_products' ) as $pt => $flag ) {
+			if ( empty( $cfg[ $flag ] ) || ! post_type_exists( $pt ) ) {
+				continue;
+			}
+			$count = (int) wp_count_posts( $pt )->publish;
+			$pages = max( 1, (int) ceil( $count / $limit ) );
+			for ( $i = 1; $i <= $pages; $i++ ) {
+				$items[] = home_url( '/' . $pt . ( $i > 1 ? $i : '' ) . '-sitemap.xml' );
+			}
 		}
 		if ( ! empty( $cfg['include_categories'] ) ) {
 			$items[] = home_url( '/category-sitemap.xml' );
+			if ( taxonomy_exists( 'product_cat' ) ) {
+				$items[] = home_url( '/product_cat-sitemap.xml' );
+			}
 		}
 		if ( god_seo()->modules->is_active( 'news-sitemap' ) ) {
 			$items[] = home_url( '/news-sitemap.xml' );
@@ -162,15 +172,16 @@ class God_Seo_Sitemap {
 	 * Render post-sitemap.xml, page-sitemap.xml, or product-sitemap.xml with images.
 	 *
 	 * @param string $post_type Post type slug.
+	 * @param int    $page      Sitemap page (1-based).
 	 * @return string
 	 */
-	private function render_post_type_sitemap( $post_type ) {
+	private function render_post_type_sitemap( $post_type, $page = 1 ) {
 		if ( ! in_array( $post_type, array( 'post', 'page', 'product' ), true ) ) {
 			$post_type = 'post';
 		}
 
 		$cfg            = get_option( 'god_seo_sitemap', array() );
-		$limit          = ! empty( $cfg['items_per_page'] ) ? max( 10, min( 1000, (int) $cfg['items_per_page'] ) ) : 200;
+		$limit          = self::items_per_page();
 		$include_images = ! empty( $cfg['include_images'] );
 		$xsl            = home_url( '/god-seo-sitemap.xsl' );
 
@@ -179,8 +190,10 @@ class God_Seo_Sitemap {
 				'post_type'      => $post_type,
 				'post_status'    => 'publish',
 				'posts_per_page' => $limit,
+				'paged'          => max( 1, (int) $page ),
 				'orderby'        => 'modified',
 				'order'          => 'DESC',
+				'no_found_rows'  => true,
 			)
 		);
 
@@ -215,6 +228,16 @@ class God_Seo_Sitemap {
 	}
 
 	/**
+	 * URLs per post-type sitemap file (larger sites get extra numbered files).
+	 *
+	 * @return int
+	 */
+	public static function items_per_page() {
+		$cfg = get_option( 'god_seo_sitemap', array() );
+		return ! empty( $cfg['items_per_page'] ) ? max( 10, min( 1000, (int) $cfg['items_per_page'] ) ) : 200;
+	}
+
+	/**
 	 * Render category-sitemap.xml.
 	 *
 	 * @param string $taxonomy Taxonomy name.
@@ -226,7 +249,7 @@ class God_Seo_Sitemap {
 			array(
 				'taxonomy'   => $taxonomy,
 				'hide_empty' => true,
-				'number'     => 200,
+				'number'     => 1000,
 			)
 		);
 

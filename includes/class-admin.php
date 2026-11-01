@@ -472,7 +472,11 @@ class God_Seo_Admin {
 									<span class="god-seo-switch-slider"></span>
 									<span class="god-seo-switch-text"><?php echo $is_on ? 'فعال' : 'غیرفعال'; ?></span>
 								</label>
-								<button type="button" class="god-seo-btn-sm god-seo-jump-tab" data-target-nav="<?php echo esc_attr( $this->map_module_to_nav( $mod['settings_tab'] ) ); ?>">تنظیمات</button>
+								<?php if ( 0 === strpos( $mod['settings_tab'], 'growth:' ) ) : ?>
+									<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-growth&tab=' . substr( $mod['settings_tab'], 7 ) ) ); ?>">تنظیمات</a>
+								<?php else : ?>
+									<button type="button" class="god-seo-btn-sm god-seo-jump-tab" data-target-nav="<?php echo esc_attr( $this->map_module_to_nav( $mod['settings_tab'] ) ); ?>">تنظیمات</button>
+								<?php endif; ?>
 							</div>
 						</div>
 					<?php endforeach; ?>
