@@ -16,6 +16,17 @@
 	let current = wrap.getAttribute('data-tab') || 'strategy';
 	let prefillUrl = wrap.getAttribute('data-prefill-url') || '';
 	let tableSeq = 0;
+	let range = 30;
+	const aiOn = !!cfg.ai;
+	const allowed = (item) => aiOn || !item.ai; // AI is an optional layer: hide AI-only buttons when it's off.
+
+	function download(file) {
+		const blob = new Blob([file.content], { type: 'text/csv;charset=utf-8' });
+		const a = h('a', { href: URL.createObjectURL(blob), download: file.filename });
+		document.body.appendChild(a);
+		a.click();
+		setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+	}
 
 	/* ---------------- helpers ---------------- */
 	function h(tag, attrs, children) {
@@ -44,8 +55,17 @@
 		toast._t = setTimeout(() => { toastEl.className = 'gsg-toast'; }, 4500);
 	}
 
-	async function api(path, opts) {
-		const res = await fetch(cfg.rest + path, Object.assign({
+	// Works with pretty permalinks (/wp-json/...) and plain ones (?rest_route=...).
+	function endpoint(path, params) {
+		const u = new URL(cfg.rest, window.location.href);
+		if (u.searchParams.has('rest_route')) u.searchParams.set('rest_route', u.searchParams.get('rest_route') + path);
+		else u.pathname += path;
+		Object.keys(params || {}).forEach((k) => u.searchParams.set(k, params[k]));
+		return u.toString();
+	}
+
+	async function api(path, opts, params) {
+		const res = await fetch(endpoint(path, params), Object.assign({
 			credentials: 'same-origin',
 			headers: { 'X-WP-Nonce': cfg.nonce, 'Content-Type': 'application/json' }
 		}, opts || {}));
@@ -66,8 +86,10 @@
 	async function runAction(action, args, btn) {
 		if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
 		try {
-			const res = await api('action', { method: 'POST', body: JSON.stringify({ action: action, args: args || {} }) });
+			const payload = Object.assign({ range: range }, args || {});
+			const res = await api('action', { method: 'POST', body: JSON.stringify({ action: action, args: payload }) });
 			toast(res.message || (res.ok ? 'انجام شد.' : 'ناموفق'), !res.ok);
+			if (res.download) { download(res.download); return res; }
 			if (res.output) showOutput(res.message, res.output);
 			if (res.ok && !res.output) await load(current, true);
 			return res;
@@ -108,7 +130,7 @@
 				it.fix && it.status !== 'pass' ? h('p', { class: 'gsg-check-fix', text: '→ ' + it.fix }) : null
 			]);
 			const actions = h('div', { class: 'gsg-check-actions' });
-			if (it.action) {
+			if (it.action && allowed(it.action)) {
 				actions.appendChild(h('button', {
 					type: 'button', class: 'gsg-btn gsg-btn-sm', text: it.action.label,
 					onclick: (e) => runAction(it.action.action, it.action.args, e.currentTarget)
@@ -131,7 +153,8 @@
 		if (!sec.rows.length) return h('p', { class: 'gsg-empty', text: sec.empty });
 		const id = 'gsg-t' + (++tableSeq);
 		const keys = Object.keys(sec.columns);
-		const hasActions = sec.row_actions && sec.row_actions.length;
+		const rowActions = (sec.row_actions || []).filter(allowed);
+		const hasActions = rowActions.length > 0;
 		const thead = h('thead', null, h('tr', null, [
 			...keys.map((k) => h('th', { scope: 'col', text: sec.columns[k] })),
 			hasActions ? h('th', { scope: 'col', text: 'عملیات' }) : null
@@ -145,7 +168,7 @@
 			});
 			if (hasActions) {
 				const td = h('td', { 'data-label': 'عملیات', class: 'gsg-row-actions' });
-				sec.row_actions.forEach((ra) => {
+				rowActions.forEach((ra) => {
 					td.appendChild(h('button', {
 						type: 'button', class: 'gsg-btn gsg-btn-sm' + (ra.ai ? ' is-ai' : ''), text: ra.label,
 						onclick: (e) => {
@@ -255,7 +278,9 @@
 	}
 
 	function renderActions(sec) {
-		return h('div', { class: 'gsg-actions' }, sec.buttons.map((b) => h('button', {
+		const buttons = sec.buttons.filter(allowed);
+		if (!buttons.length) return null;
+		return h('div', { class: 'gsg-actions' }, buttons.map((b) => h('button', {
 			type: 'button',
 			class: 'gsg-btn' + (b.primary ? ' gsg-btn-primary' : '') + (b.ai ? ' is-ai' : ''),
 			text: b.label,
@@ -268,6 +293,7 @@
 
 	function section(sec) {
 		if (sec.type === 'actions') return renderActions(sec);
+		if (sec.type === 'form' && !allowed(sec)) return null;
 		const inner = {
 			checks: renderChecks, table: renderTable, bars: renderBars, form: renderForm, note: renderNote,
 			output: (s) => h('pre', { class: 'gsg-output', text: s.text })
@@ -294,7 +320,14 @@
 			h('div', null, [
 				h('h2', { text: data.title }),
 				data.intro ? h('p', { class: 'gsg-muted', text: data.intro }) : null,
-				h('p', { class: 'gsg-stamp', text: 'محاسبه: ' + new Date(data.generated * 1000).toLocaleString('fa-IR') + (data.cached_ttl ? ' (کش‌شده؛ برای محاسبه مجدد «به‌روزرسانی گزارش»)' : '') })
+				h('p', { class: 'gsg-stamp', text: 'محاسبه: ' + new Date(data.generated * 1000).toLocaleString('fa-IR') + (data.cached_ttl ? ' (کش‌شده؛ برای محاسبه مجدد «به‌روزرسانی گزارش»)' : '') }),
+				data.ranges ? h('div', { class: 'gsg-range', role: 'group', 'aria-label': 'بازه زمانی' }, Object.keys(data.ranges).map((k) => h('button', {
+					type: 'button',
+					class: 'gsg-btn gsg-btn-sm' + (Number(k) === Number(data.range) ? ' is-active' : ''),
+					'aria-pressed': Number(k) === Number(data.range) ? 'true' : 'false',
+					text: data.ranges[k],
+					onclick: () => { range = Number(k); load(current, false); }
+				}))) : null
 			]),
 			data.score !== null && data.score !== undefined ? scoreRing(data.score) : null
 		]);
@@ -321,9 +354,19 @@
 			if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
 		});
 		main.setAttribute('aria-busy', 'true');
+		const logo = document.getElementById('gsg-brand-logo');
+		if (logo && cfg.logos) {
+			const brand = (cfg.brands && cfg.brands[tab]) || 'seo';
+			if (cfg.logos[brand] && logo.getAttribute('src') !== cfg.logos[brand]) {
+				logo.src = cfg.logos[brand];
+				logo.alt = 'GOD ' + brand.toUpperCase();
+			}
+		}
 		if (!refresh) main.replaceChildren(h('div', { class: 'gsg-loading', text: 'در حال تحلیل… (گزارش‌های سنگین مثل سرعت و ایندکس ممکن است چند ثانیه طول بکشند)' }));
 		try {
-			const data = await api('report/' + encodeURIComponent(tab) + (refresh ? '?refresh=1' : ''));
+			const params = { range: range };
+			if (refresh) params.refresh = 1;
+			const data = await api('report/' + encodeURIComponent(tab), null, params);
 			if (current === tab) render(data);
 		} catch (e) {
 			main.replaceChildren(h('div', { class: 'gsg-note is-bad' }, h('p', { text: 'بارگذاری گزارش ناموفق بود: ' + e.message })));

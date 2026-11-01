@@ -1,14 +1,14 @@
 <?php
 /**
- * Lightweight first-party tracker.
+ * GOD Statistics — collector & aggregator.
  *
- * - ~3 KB inline script (~1.3 KB gzipped), no external requests, works on cached pages.
- * - Classifies each visit: organic search / AI search / social / referral / paid / direct.
- * - Samples real-user Core Web Vitals (LCP, CLS, INP, TTFB, FCP).
- * - Beacons are appended to a buffer file (no DB write, no full WP request);
- *   a 5-minute cron folds them into aggregated daily tables.
- * - Stores the landing source in a first-party cookie so WooCommerce orders
- *   can be attributed to SEO (organic revenue).
+ * - External deferred script (assets/js/god-statistics.js, ~3.6 KB gzip, browser-cached),
+ *   no third-party requests, works on fully cached pages.
+ * - Beacons are appended to a buffer file during plugin load (no DB write, no theme boot);
+ *   a 5-minute cron folds them into compact daily tables.
+ * - Nothing personal is stored: no IP, no user ID, no fingerprint. Visitor/session flags
+ *   come from first-party localStorage; the optional attribution cookie is only used
+ *   to credit WooCommerce orders to SEO and can be disabled (strict cookieless mode).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -23,9 +23,13 @@ class God_Seo_Growth_Tracker {
 	 * Constructor: front-end hooks only.
 	 */
 	public function __construct() {
-		add_action( 'wp_footer', array( $this, 'print_script' ), 99 );
+		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue' ), 20 );
+		add_filter( 'script_loader_tag', array( $this, 'tag_attributes' ), 10, 2 );
 		add_action( 'woocommerce_checkout_order_created', array( __CLASS__, 'attribute_order' ) );
 		add_action( 'woocommerce_store_api_checkout_order_processed', array( __CLASS__, 'attribute_order' ) );
+		// Server-side e-commerce funnel steps (these pages are never page-cached).
+		add_action( 'woocommerce_add_to_cart', array( __CLASS__, 'on_add_to_cart' ), 10, 2 );
+		add_action( 'woocommerce_before_checkout_form', array( __CLASS__, 'on_checkout_view' ) );
 	}
 
 	/**
@@ -38,73 +42,65 @@ class God_Seo_Growth_Tracker {
 	}
 
 	/**
-	 * Print the tiny tracker.
+	 * Should the current visitor be tracked?
+	 *
+	 * @return bool
 	 */
-	public function print_script() {
-		if ( is_admin() || is_feed() || is_customize_preview() || is_robots() ) {
-			return;
+	public static function should_track() {
+		if ( is_admin() || is_feed() || is_customize_preview() || is_robots() || is_preview() ) {
+			return false;
+		}
+		if ( ! is_user_logged_in() ) {
+			return true;
 		}
 		$s = God_Seo_Growth_Data::settings();
-		if ( is_user_logged_in() && ( empty( $s['track_logged_in'] ) || current_user_can( 'manage_options' ) ) ) {
+		if ( empty( $s['track_logged_in'] ) ) {
+			return false;
+		}
+		$user     = wp_get_current_user();
+		$excluded = array_filter( array_map( 'trim', explode( ',', (string) $s['stats_exclude_roles'] ) ) );
+		return ! array_intersect( (array) $user->roles, $excluded );
+	}
+
+	/**
+	 * Enqueue the deferred stats script with its tiny config.
+	 */
+	public function enqueue() {
+		if ( ! self::should_track() ) {
 			return;
+		}
+		$s     = God_Seo_Growth_Data::settings();
+		$goals = array();
+		foreach ( God_Seo_Growth_Statistics::goals() as $g ) {
+			$goals[] = array(
+				'i' => $g['id'],
+				't' => $g['type'],
+				'x' => $g['target'],
+			);
 		}
 		$cfg = array(
 			'u' => esc_url_raw( add_query_arg( 'god_seo_collect', '1', home_url( '/' ) ) ),
 			's' => (int) $s['track_sample'],
 			'v' => (int) $s['vitals_sample'],
+			'a' => empty( $s['stats_cookieless'] ) ? 1 : 0,
+			'g' => $goals,
 		);
-		$js  = 'window.godSeoT=' . wp_json_encode( $cfg ) . ';' . self::script_body();
-		if ( function_exists( 'wp_print_inline_script_tag' ) ) {
-			wp_print_inline_script_tag(
-				$js,
-				array(
-					'id'                       => 'god-seo-growth-t',
-					'data-god-rocket-no-delay' => '1',
-				)
-			);
-		} else {
-			echo '<script id="god-seo-growth-t" data-god-rocket-no-delay="1">' . $js . '</script>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		}
+		wp_enqueue_script( 'god-statistics', GOD_SEO_URL . 'assets/js/god-statistics.js', array(), GOD_SEO_VERSION, array( 'in_footer' => true, 'strategy' => 'defer' ) );
+		wp_add_inline_script( 'god-statistics', 'window.godStats=' . wp_json_encode( $cfg ) . ';', 'before' );
 	}
 
 	/**
-	 * Tracker JS body (kept compact on purpose).
+	 * Keep GOD Rocket's Delay-JS from delaying analytics.
 	 *
+	 * @param string $tag    Script tag.
+	 * @param string $handle Handle.
 	 * @return string
 	 */
-	public static function script_body() {
-		return <<<'JS'
-(function(){var C=window.godSeoT;if(!C||!navigator.sendBeacon)return;
-var AI=/(chatgpt\.com|chat\.openai\.com|perplexity\.ai|gemini\.google\.com|bard\.google\.com|copilot\.microsoft\.com|claude\.ai|deepseek\.com|you\.com|meta\.ai|grok\.com|poe\.com)/,
-SE=/((^|\.)google\.|googlequicksearchbox|bing\.com|yandex\.|duckduckgo\.com|yahoo\.|ecosia\.org|baidu\.com|naver\.com|startpage\.com|search\.brave\.com|qwant\.com|zarebin\.ir|parsijoo\.ir)/,
-SO=/(instagram\.com|t\.me|telegram\.|facebook\.com|(^|\.)x\.com|t\.co$|twitter\.com|linkedin\.com|lnkd\.in|youtube\.com|aparat\.com|pinterest\.|reddit\.com|eitaa\.com|rubika\.ir|bale\.ai)/;
-function lab(h){var m=h.match(AI)||h.match(SE)||h.match(SO);if(!m)return h.slice(0,24);var s=m[0].replace(/^\.|\.$/g,'').split('.');return(s[0]==='chat'||s[0]==='search'||s[0]==='l'?s[1]:s[0]).slice(0,24)}
-var r=document.referrer,h='',own=location.hostname.replace(/^www\./,''),ch='direct',src='',land=1,q;
-try{if(r)h=new URL(r).hostname.replace(/^www\./,'')}catch(e){}
-try{q=new URLSearchParams(location.search)}catch(e){q={get:function(){return null}}}
-var us=(q.get('utm_source')||'').toLowerCase(),um=(q.get('utm_medium')||'').toLowerCase();
-if(h&&h===own){ch='internal';land=0}
-else if(q.get('gclid')||/cpc|ppc|paid|ads/.test(um)){ch='paid';src=us||'ads'}
-else if(us&&AI.test(us)){ch='ai';src=lab(us)}
-else if(/email|newsletter/.test(um)){ch='email';src=us||'email'}
-else if(h){if(AI.test(h)){ch='ai'}else if(SE.test(h)){ch='organic'}else if(SO.test(h)){ch='social'}else{ch='referral'}src=lab(h)}
-else if(us){ch='referral';src=us.slice(0,24)}
-var w=window.innerWidth||0,dev=w<768?'m':(w<1025?'t':'d'),p=location.pathname.slice(0,190);
-function send(o){o.p=p;o.d=dev;try{navigator.sendBeacon(C.u,JSON.stringify(o))}catch(e){}}
-if(Math.random()*100<C.s)send({t:'pv',c:ch,s:src,l:land});
-if(land&&ch!=='internal'&&(ch!=='direct'||document.cookie.indexOf('god_seo_src=')<0)){document.cookie='god_seo_src='+encodeURIComponent(ch+'|'+src+'|'+p.slice(0,150))+';path=/;max-age=2592000;SameSite=Lax'}
-if(!(Math.random()*100<C.v)||!('PerformanceObserver' in window))return;
-var v={t:'v',lcp:0,cls:0,inp:0,ttfb:0,fcp:0},cv=0,cm=0,ce=[],sent=0;
-try{var n=performance.getEntriesByType('navigation')[0];if(n)v.ttfb=Math.round(n.responseStart)}catch(e){}
-function ob(t,f,x){try{var o={type:t,buffered:true};if(x)o.durationThreshold=x;new PerformanceObserver(function(l){l.getEntries().forEach(f)}).observe(o)}catch(e){}}
-ob('largest-contentful-paint',function(e){v.lcp=Math.round(e.startTime)});
-ob('paint',function(e){if(e.name==='first-contentful-paint')v.fcp=Math.round(e.startTime)});
-ob('layout-shift',function(e){if(e.hadRecentInput)return;var f=ce[0],l=ce[ce.length-1];if(cv&&e.startTime-l.startTime<1000&&e.startTime-f.startTime<5000){cv+=e.value;ce.push(e)}else{cv=e.value;ce=[e]}if(cv>cm)cm=cv});
-ob('event',function(e){if(e.interactionId&&e.duration>v.inp)v.inp=Math.round(e.duration)},40);
-function fl(){if(sent)return;sent=1;v.cls=Math.round(cm*1000);if(v.lcp||v.ttfb)send(v)}
-document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')fl()});addEventListener('pagehide',fl);
-})();
-JS;
+	public function tag_attributes( $tag, $handle ) {
+		if ( 'god-statistics' === $handle && false === strpos( $tag, 'data-god-rocket-no-delay' ) ) {
+			$tag = str_replace( '<script ', '<script data-god-rocket-no-delay="1" ', $tag );
+		}
+		return $tag;
 	}
 
 	/**
@@ -127,6 +123,17 @@ JS;
 			self::end_beacon();
 		}
 
+		// Excluded IPs (office, developers). The IP is only compared, never stored.
+		$growth = get_option( 'god_seo_growth', array() );
+		if ( ! empty( $growth['stats_exclude_ips'] ) && ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
+			$ip = (string) $_SERVER['REMOTE_ADDR']; // phpcs:ignore
+			foreach ( preg_split( '/[\s,]+/', (string) $growth['stats_exclude_ips'] ) as $rule ) {
+				if ( '' !== $rule && 0 === strpos( $ip, $rule ) ) {
+					self::end_beacon();
+				}
+			}
+		}
+
 		$raw  = file_get_contents( 'php://input', false, null, 0, 2048 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$data = json_decode( (string) $raw, true );
 		$line = is_array( $data ) ? self::sanitize_beacon( $data ) : null;
@@ -134,6 +141,17 @@ JS;
 			self::append_buffer( $line );
 		}
 		self::end_beacon();
+	}
+
+	/**
+	 * Clean a short token.
+	 *
+	 * @param mixed $v   Value.
+	 * @param int   $max Max length.
+	 * @return string
+	 */
+	private static function token( $v, $max ) {
+		return substr( preg_replace( '/[^\p{L}\p{N}.\-_\/: ]/u', '', (string) $v ), 0, $max );
 	}
 
 	/**
@@ -145,29 +163,57 @@ JS;
 	public static function sanitize_beacon( $d ) {
 		$type = isset( $d['t'] ) ? (string) $d['t'] : '';
 		$path = isset( $d['p'] ) ? (string) $d['p'] : '';
-		if ( ! in_array( $type, array( 'pv', 'v' ), true ) || '' === $path || '/' !== $path[0] || strlen( $path ) > 190 ) {
+		if ( ! in_array( $type, array( 'pv', 'v', 'x', 'e', 'g' ), true ) || '' === $path || '/' !== $path[0] || strlen( $path ) > 190 ) {
 			return null;
 		}
-		// Drop obviously non-page paths.
 		if ( preg_match( '#^/(wp-admin|wp-json|wp-login|xmlrpc)#', $path ) ) {
 			return null;
 		}
-		$path   = preg_replace( '/[\x00-\x20\x7F<>"\'\\\\]/', '', $path );
-		$device = isset( $d['d'] ) && in_array( $d['d'], array( 'm', 't', 'd' ), true ) ? $d['d'] : 'd';
-		$row    = array(
+		$path     = preg_replace( '/[\x00-\x20\x7F<>"\'\\\\]/', '', $path );
+		$channels = array( 'organic', 'ai', 'social', 'referral', 'paid', 'email', 'direct', 'internal' );
+		$row      = array(
 			't'   => $type,
 			'day' => current_time( 'Y-m-d' ),
+			'ts'  => time(),
 			'p'   => $path,
-			'd'   => $device,
+			'd'   => isset( $d['d'] ) && in_array( $d['d'], array( 'm', 't', 'd' ), true ) ? $d['d'] : 'd',
+			'c'   => isset( $d['c'] ) && in_array( $d['c'], $channels, true ) ? $d['c'] : 'direct',
+			's'   => isset( $d['s'] ) ? substr( preg_replace( '/[^a-z0-9.\-_]/', '', strtolower( (string) $d['s'] ) ), 0, 24 ) : '',
+			'sid' => isset( $d['sid'] ) ? substr( preg_replace( '/[^a-z0-9]/', '', (string) $d['sid'] ), 0, 12 ) : '',
 		);
-		if ( 'pv' === $type ) {
-			$channels = array( 'organic', 'ai', 'social', 'referral', 'paid', 'email', 'direct', 'internal' );
-			$row['c'] = isset( $d['c'] ) && in_array( $d['c'], $channels, true ) ? $d['c'] : 'direct';
-			$row['s'] = isset( $d['s'] ) ? substr( preg_replace( '/[^a-z0-9.\-_]/', '', strtolower( (string) $d['s'] ) ), 0, 24 ) : '';
-			$row['l'] = empty( $d['l'] ) ? 0 : 1;
-			return $row;
+		switch ( $type ) {
+			case 'pv':
+				$row['l']  = empty( $d['l'] ) ? 0 : 1;
+				$row['nv'] = empty( $d['nv'] ) ? 0 : 1;
+				$row['u']  = empty( $d['u'] ) ? 0 : 1;
+				$row['ns'] = empty( $d['ns'] ) ? 0 : 1;
+				if ( ! empty( $d['ub'] ) && is_string( $d['ub'] ) && '/' === $d['ub'][0] ) {
+					$row['ub'] = substr( preg_replace( '/[\x00-\x20\x7F<>"\'\\\\]/', '', $d['ub'] ), 0, 190 );
+				}
+				foreach ( array( 'br' => 16, 'os' => 16, 'lg' => 5, 'tz' => 40, 'uc' => 60, 'rh' => 60 ) as $k => $max ) {
+					if ( ! empty( $d[ $k ] ) ) {
+						$row[ $k ] = self::token( $d[ $k ], $max );
+					}
+				}
+				return $row;
+			case 'e':
+				$kinds = array( 'outbound', 'tel', 'mailto', 'whatsapp', 'telegram', 'messenger', 'download', 'form' );
+				if ( empty( $d['k'] ) || ! in_array( $d['k'], $kinds, true ) ) {
+					return null;
+				}
+				$row['k'] = $d['k'];
+				$row['v'] = isset( $d['v'] ) ? self::token( $d['v'], 60 ) : '';
+				return $row;
+			case 'g':
+				$row['g'] = isset( $d['g'] ) ? substr( preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $d['g'] ) ), 0, 32 ) : '';
+				return '' === $row['g'] ? null : $row;
 		}
-		$limits = array(
+		// 'x' (exit / engagement, optionally with vitals) and legacy 'v'.
+		$row['dur'] = isset( $d['dur'] ) ? max( 0, min( 1800000, (int) $d['dur'] ) ) : 0;
+		$row['b']   = empty( $d['b'] ) ? 0 : 1;
+		$row['ex']  = ( 'v' === $type || ! isset( $d['ex'] ) || ! empty( $d['ex'] ) ) ? 1 : 0;
+		$row['vv']  = ( 'v' === $type || ! empty( $d['vv'] ) ) ? 1 : 0;
+		$limits     = array(
 			'lcp'  => 60000,
 			'cls'  => 5000,
 			'inp'  => 20000,
@@ -178,6 +224,11 @@ JS;
 			$val       = isset( $d[ $k ] ) ? (int) $d[ $k ] : 0;
 			$row[ $k ] = ( $val >= 0 && $val <= $max ) ? $val : 0;
 		}
+		if ( 'v' === $type ) {
+			$row['t']   = 'x';
+			$row['dur'] = 0;
+			$row['ex']  = 0;
+		}
 		return $row;
 	}
 
@@ -186,7 +237,7 @@ JS;
 	 *
 	 * @param array $row Row.
 	 */
-	private static function append_buffer( $row ) {
+	public static function append_buffer( $row ) {
 		$dir = self::buffer_dir();
 		if ( ! is_dir( $dir ) ) {
 			wp_mkdir_p( $dir );
@@ -215,6 +266,49 @@ JS;
 	}
 
 	/**
+	 * Server-side funnel: add to cart.
+	 *
+	 * @param string $key        Cart item key.
+	 * @param int    $product_id Product ID.
+	 */
+	public static function on_add_to_cart( $key, $product_id ) {
+		self::server_goal( 'wc_add_to_cart', (int) $product_id );
+	}
+
+	/**
+	 * Server-side funnel: checkout page view.
+	 */
+	public static function on_checkout_view() {
+		self::server_goal( 'wc_checkout', 0 );
+	}
+
+	/**
+	 * Record a server-side goal into the buffer.
+	 *
+	 * @param string $goal    Goal ID.
+	 * @param int    $post_id Related post ID.
+	 */
+	private static function server_goal( $goal, $post_id ) {
+		if ( is_user_logged_in() && current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$path = $post_id ? God_Seo_Growth_Data::url_path( get_permalink( $post_id ) ) : '/checkout/';
+		self::append_buffer(
+			array(
+				't'   => 'g',
+				'day' => current_time( 'Y-m-d' ),
+				'ts'  => time(),
+				'p'   => substr( $path, 0, 190 ),
+				'd'   => wp_is_mobile() ? 'm' : 'd',
+				'c'   => 'direct',
+				's'   => '',
+				'sid' => '',
+				'g'   => $goal,
+			)
+		);
+	}
+
+	/**
 	 * Cron: fold the buffer into aggregated tables.
 	 *
 	 * @return int Rows processed.
@@ -234,48 +328,109 @@ JS;
 			return 0;
 		}
 
-		$views   = array();
+		$traffic = array();
+		$dims    = array();
+		$goals   = array();
 		$vitals  = array();
 		$per_key = array();
 		$count   = 0;
+		$tkey    = function ( $row ) use ( &$traffic ) {
+			$source = '' !== $row['s'] ? $row['s'] : $row['c'];
+			$device = self::device_name( $row['d'] );
+			$key    = $row['day'] . '|' . $row['p'] . '|' . $source . '|' . $device;
+			if ( ! isset( $traffic[ $key ] ) ) {
+				$traffic[ $key ] = array(
+					'day'      => $row['day'],
+					'path'     => $row['p'],
+					'source'   => $source,
+					'channel'  => $row['c'],
+					'device'   => $device,
+					'views'    => 0,
+					'entries'  => 0,
+					'visitors' => 0,
+					'sessions' => 0,
+					'bounces'  => 0,
+					'exits'    => 0,
+					'time_ms'  => 0,
+				);
+			}
+			return $key;
+		};
+		$dim = function ( $day, $name, $val, $n = 1 ) use ( &$dims ) {
+			if ( '' === (string) $val ) {
+				return;
+			}
+			$k          = $day . '|' . $name . '|' . $val;
+			$dims[ $k ] = isset( $dims[ $k ] ) ? $dims[ $k ] + $n : $n;
+		};
 		// phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
 		while ( false !== ( $line = fgets( $handle ) ) ) {
 			$row = json_decode( trim( $line ), true );
 			if ( ! is_array( $row ) || empty( $row['t'] ) ) {
 				continue;
 			}
+			$row = array_merge(
+				array(
+					'c' => 'direct',
+					's' => '',
+					'd' => 'd',
+				),
+				$row
+			);
 			$count++;
-			if ( 'pv' === $row['t'] ) {
-				$key = $row['day'] . '|' . $row['p'] . '|' . $row['s'] . '|' . $row['d'];
-				if ( ! isset( $views[ $key ] ) ) {
-					$views[ $key ] = array(
-						'day'     => $row['day'],
-						'path'    => $row['p'],
-						'source'  => '' !== $row['s'] ? $row['s'] : $row['c'],
-						'channel' => $row['c'],
-						'device'  => self::device_name( $row['d'] ),
-						'views'   => 0,
-						'entries' => 0,
-					);
-				}
-				$views[ $key ]['views']++;
-				$views[ $key ]['entries'] += (int) $row['l'];
-			} else {
-				$k = $row['day'] . '|' . $row['p'] . '|' . $row['d'];
-				$per_key[ $k ] = isset( $per_key[ $k ] ) ? $per_key[ $k ] + 1 : 1;
-				if ( $per_key[ $k ] > 40 ) {
-					continue; // Cap samples per page/day/device to keep the table small.
-				}
-				$vitals[] = $row;
+			$day = $row['day'];
+			switch ( $row['t'] ) {
+				case 'pv':
+					$k                         = $tkey( $row );
+					$traffic[ $k ]['views']++;
+					$traffic[ $k ]['entries']  += (int) $row['l'];
+					$traffic[ $k ]['visitors'] += isset( $row['u'] ) ? (int) $row['u'] : 0;
+					$traffic[ $k ]['sessions'] += isset( $row['ns'] ) ? (int) $row['ns'] : 0;
+					if ( ! empty( $row['nv'] ) ) {
+						$dim( $day, 'site', 'visitors' );
+					}
+					if ( ! empty( $row['ns'] ) ) {
+						$dim( $day, 'site', 'sessions' );
+						$dim( $day, 'channel', $row['c'] );
+						foreach ( array( 'br' => 'browser', 'os' => 'os', 'lg' => 'lang', 'tz' => 'tz', 'uc' => 'campaign', 'rh' => 'referrer' ) as $short => $name ) {
+							if ( ! empty( $row[ $short ] ) ) {
+								$dim( $day, $name, $row[ $short ] );
+							}
+						}
+						$dim( $day, 'device', self::device_name( $row['d'] ) );
+					}
+					if ( ! empty( $row['ub'] ) ) {
+						$dim( $day, 'unbounce', $row['ub'] );
+					}
+					break;
+				case 'x':
+					$k                        = $tkey( $row );
+					$traffic[ $k ]['time_ms'] += (int) $row['dur'];
+					$traffic[ $k ]['exits']   += (int) $row['ex'];
+					$traffic[ $k ]['bounces'] += (int) $row['b'];
+					if ( ! empty( $row['vv'] ) ) {
+						$vk             = $day . '|' . $row['p'] . '|' . $row['d'];
+						$per_key[ $vk ] = isset( $per_key[ $vk ] ) ? $per_key[ $vk ] + 1 : 1;
+						if ( $per_key[ $vk ] <= 40 ) {
+							$vitals[] = $row;
+						}
+					}
+					break;
+				case 'e':
+					$dim( $day, 'event', $row['k'] . ( '' !== $row['v'] ? ':' . $row['v'] : '' ) );
+					break;
+				case 'g':
+					$gk           = $day . '|' . $row['g'] . '|' . $row['p'];
+					$goals[ $gk ] = isset( $goals[ $gk ] ) ? $goals[ $gk ] + 1 : 1;
+					break;
 			}
 		}
 		fclose( $handle ); // phpcs:ignore
 		@unlink( $work ); // phpcs:ignore
 
 		$t_traffic = $wpdb->prefix . 'god_seo_traffic';
-		foreach ( $views as $v ) {
-			$post_id = God_Seo_Growth_Data::path_to_post_id( $v['path'] );
-			$exists  = $wpdb->get_var(
+		foreach ( $traffic as $v ) {
+			$exists = $wpdb->get_var(
 				$wpdb->prepare(
 					"SELECT id FROM {$t_traffic} WHERE day = %s AND path = %s AND source = %s AND device = %s", // phpcs:ignore
 					$v['day'],
@@ -287,28 +442,34 @@ JS;
 			if ( $exists ) {
 				$wpdb->query(
 					$wpdb->prepare(
-						"UPDATE {$t_traffic} SET views = views + %d, entries = entries + %d WHERE id = %d", // phpcs:ignore
+						"UPDATE {$t_traffic} SET views = views + %d, entries = entries + %d, visitors = visitors + %d, sessions = sessions + %d, bounces = bounces + %d, exits = exits + %d, time_ms = time_ms + %d WHERE id = %d", // phpcs:ignore
 						$v['views'],
 						$v['entries'],
+						$v['visitors'],
+						$v['sessions'],
+						$v['bounces'],
+						$v['exits'],
+						$v['time_ms'],
 						$exists
 					)
 				);
 			} else {
-				$wpdb->insert(
-					$t_traffic,
-					array(
-						'day'     => $v['day'],
-						'path'    => $v['path'],
-						'post_id' => $post_id,
-						'channel' => $v['channel'],
-						'source'  => $v['source'],
-						'device'  => $v['device'],
-						'views'   => $v['views'],
-						'entries' => $v['entries'],
-					)
-				);
+				$v['post_id'] = God_Seo_Growth_Data::path_to_post_id( $v['path'] );
+				$wpdb->insert( $t_traffic, $v );
 			}
 		}
+
+		// "Unbounce": the landing page got a second pageview in the same session.
+		foreach ( $dims as $k => $n ) {
+			list( $day, $name, $val ) = explode( '|', $k, 3 );
+			if ( 'unbounce' === $name ) {
+				$wpdb->query( $wpdb->prepare( "UPDATE {$t_traffic} SET bounces = GREATEST(bounces - %d, 0) WHERE day = %s AND path = %s AND bounces > 0 ORDER BY bounces DESC LIMIT 1", $n, $day, $val ) ); // phpcs:ignore
+				unset( $dims[ $k ] );
+			}
+		}
+
+		self::upsert_counts( $wpdb->prefix . 'god_seo_stats_dims', array( 'day', 'dim', 'val' ), $dims );
+		self::upsert_counts( $wpdb->prefix . 'god_seo_stats_goals', array( 'day', 'goal', 'path' ), $goals );
 
 		$t_vitals = $wpdb->prefix . 'god_seo_vitals';
 		foreach ( $vitals as $r ) {
@@ -327,6 +488,79 @@ JS;
 			);
 		}
 		return $count;
+	}
+
+	/**
+	 * Increment "hits" rows keyed by the given columns.
+	 *
+	 * @param string $table  Table.
+	 * @param array  $cols   Key column names (3).
+	 * @param array  $counts "a|b|c" => n.
+	 */
+	private static function upsert_counts( $table, $cols, $counts ) {
+		global $wpdb;
+		if ( ! $counts ) {
+			return;
+		}
+		foreach ( $counts as $k => $n ) {
+			$vals  = explode( '|', $k, 3 );
+			$where = array_combine( $cols, $vals );
+			$id    = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE {$cols[0]} = %s AND {$cols[1]} = %s AND {$cols[2]} = %s", $vals[0], $vals[1], $vals[2] ) ); // phpcs:ignore
+			if ( $id ) {
+				$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET hits = hits + %d WHERE id = %d", $n, $id ) ); // phpcs:ignore
+			} else {
+				$wpdb->insert( $table, array_merge( $where, array( 'hits' => $n ) ) );
+			}
+		}
+	}
+
+	/**
+	 * Realtime: active sessions in the last 5 minutes (read straight from the buffer).
+	 *
+	 * @return array{visitors:int,pages:array}
+	 */
+	public static function realtime() {
+		$out   = array(
+			'visitors' => 0,
+			'pages'    => array(),
+		);
+		$files = array_merge( (array) glob( self::buffer_dir() . 'processing-*.php' ), array( self::buffer_dir() . 'buffer.php' ) );
+		$since = time() - 300;
+		$sids  = array();
+		$pages = array();
+		foreach ( $files as $f ) {
+			if ( ! $f || ! file_exists( $f ) ) {
+				continue;
+			}
+			$size = filesize( $f );
+			$fh   = @fopen( $f, 'r' ); // phpcs:ignore
+			if ( ! $fh ) {
+				continue;
+			}
+			if ( $size > 262144 ) {
+				fseek( $fh, -262144, SEEK_END );
+				fgets( $fh );
+			}
+			// phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
+			while ( false !== ( $line = fgets( $fh ) ) ) {
+				$row = json_decode( $line, true );
+				if ( ! is_array( $row ) || empty( $row['ts'] ) || $row['ts'] < $since || empty( $row['sid'] ) ) {
+					continue;
+				}
+				// Any beacon keeps the session "online"; only pageviews move it to a new page.
+				if ( ! isset( $sids[ $row['sid'] ] ) || 'pv' === $row['t'] ) {
+					$sids[ $row['sid'] ] = $row['p'];
+				}
+			}
+			fclose( $fh ); // phpcs:ignore
+		}
+		foreach ( $sids as $path ) {
+			$pages[ $path ] = isset( $pages[ $path ] ) ? $pages[ $path ] + 1 : 1;
+		}
+		arsort( $pages );
+		$out['visitors'] = count( $sids );
+		$out['pages']    = array_slice( $pages, 0, 10, true );
+		return $out;
 	}
 
 	/**

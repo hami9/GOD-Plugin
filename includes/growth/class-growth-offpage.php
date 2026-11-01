@@ -409,7 +409,7 @@ class God_Seo_Growth_Offpage {
 		$r->checks( 'وضعیت لینک‌سازی', $c );
 
 		$r->form(
-			'دستیار Outreach و ایده لینک‌سازی با AI',
+			'دستیار Outreach و ایده لینک‌سازی',
 			'ai_outreach',
 			array(
 				array(
@@ -418,10 +418,18 @@ class God_Seo_Growth_Offpage {
 					'type'        => 'text',
 					'placeholder' => 'مثال: راهنمای خرید هدفون بی‌سیم',
 				),
+				array(
+					'name'    => 'mode',
+					'label'   => 'روش',
+					'type'    => 'select',
+					'options' => God_Seo_Growth_Ai::enabled() ? array(
+						'rules' => 'قانون‌محور (بدون AI، رایگان)',
+						'ai'    => 'هوش مصنوعی (لایه عمیق‌تر)',
+					) : array( 'rules' => 'قانون‌محور (بدون AI، رایگان)' ),
+				),
 			),
 			'تولید استراتژی و قالب پیام',
-			'',
-			array( 'ai' => true )
+			''
 		);
 		$r->note(
 			'چک‌لیست سئو خارجی (Off-Page) برای بازار ایران',
@@ -444,9 +452,13 @@ class God_Seo_Growth_Offpage {
 	 * @param string $topic Topic.
 	 * @return array{ok:bool,message:string,output:string}
 	 */
-	public static function ai_outreach( $topic ) {
+	public static function ai_outreach( $topic, $mode = 'rules' ) {
 		$topic = sanitize_text_field( $topic );
-		$resp  = god_seo()->ai->chat(
+		if ( 'ai' !== $mode || ! God_Seo_Growth_Ai::enabled() ) {
+			return self::rule_outreach( $topic );
+		}
+		$resp  = God_Seo_Growth_Ai::ask(
+			'outreach',
 			"برای دریافت بک‌لینک به صفحه/موضوع «{$topic}» از سایت " . home_url() . " در بازار ایران:\n" .
 			'۱) ۸ نوع سایت هدف برای لینک‌سازی (با مثال نوع سایت، نه نام جعلی) ۲) ۵ ایده محتوای لینک‌خور (Linkable Asset) ۳) یک قالب پیام کوتاه و محترمانه فارسی برای درخواست همکاری/مقاله مهمان ۴) ۳ عنوان پیشنهادی رپورتاژ با انکرتکست‌های متنوع (برند، URL، بخشی از کلمه کلیدی) ۵) نکات ریسک (لینک‌های اسپم و PBN).'
 		);
@@ -454,6 +466,43 @@ class God_Seo_Growth_Offpage {
 			'ok'      => $resp['success'],
 			'message' => $resp['success'] ? 'استراتژی آماده شد.' : $resp['error'],
 			'output'  => $resp['content'],
+		);
+	}
+
+	/**
+	 * Rule-based outreach plan (no AI).
+	 *
+	 * @param string $topic Topic.
+	 * @return array{ok:bool,message:string,output:string}
+	 */
+	public static function rule_outreach( $topic ) {
+		$site  = get_bloginfo( 'name' );
+		$host  = wp_parse_url( home_url(), PHP_URL_HOST );
+		$topic = '' !== $topic ? $topic : 'محتوای سایت';
+		$lines = array(
+			'■ سایت‌های هدف:',
+			'   - وبلاگ‌ها و مجلات تخصصی هم‌موضوع با «' . $topic . '» (مقاله مهمان / رپورتاژ)',
+			'   - سایت‌های خبری حوزه (انتشار داده یا گزارش اختصاصی)',
+			'   - دایرکتوری‌های صنفی و نقشه‌ها (گوگل‌مپ، نشان، بلد) و ترب/ایمالز برای محصولات',
+			'   - تامین‌کنندگان، برندها و همکاران تجاری (صفحه «نمایندگان/فروشندگان»)',
+			'   - انجمن‌ها و شبکه‌های اجتماعی (ویرگول، لینکدین، آپارات) با محتوای مفید',
+			'   - صفحاتی که به منبع از دسترس خارج لینک داده‌اند (لینک‌سازی شکسته)',
+			'■ محتوای لینک‌خور:',
+			'   - گزارش آماری/قیمتی «' . $topic . '» با داده اختصاصی شما',
+			'   - راهنمای جامع + اینفوگرافیک قابل استفاده مجدد',
+			'   - ابزار ساده (ماشین‌حساب، چک‌لیست قابل دانلود)',
+			'■ قالب پیام:',
+			'   سلام، وقت بخیر. من از ' . $site . ' (' . $host . ') هستم. مطلب شما درباره «' . $topic . '» را خواندم و برایم مفید بود.',
+			'   ما اخیراً یک راهنمای کامل/گزارش تازه درباره همین موضوع منتشر کرده‌ایم که می‌تواند مکمل مطلب شما باشد.',
+			'   اگر مناسب دیدید، خوشحال می‌شویم به آن ارجاع دهید یا یک مقاله اختصاصی برای مخاطبان شما بنویسیم. سپاس.',
+			'■ ترکیب انکرتکست پیشنهادی رپورتاژها:',
+			'   - برند: «' . $site . '» | URL: «' . $host . '» | بخشی از کلمه: «راهنمای ' . $topic . '» (حداکثر ۱۰-۱۵٪ انکر دقیق)',
+			'■ ریسک‌ها: از PBN، لینک‌های انبوه سایت‌فوتر، تبادل لینک گسترده و رپورتاژ در سایت‌های بی‌ربط پرهیز کنید؛ لینک پولی را rel="sponsored" بخواهید.',
+		);
+		return array(
+			'ok'      => true,
+			'message' => 'برنامه لینک‌سازی آماده شد (بدون AI).',
+			'output'  => implode( "\n", $lines ),
 		);
 	}
 

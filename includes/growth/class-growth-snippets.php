@@ -47,7 +47,7 @@ class God_Seo_Growth_Snippets {
 			'footer'         => 'فوتر سایت (wp_footer)',
 			'before_content' => 'قبل از محتوای نوشته',
 			'after_content'  => 'بعد از محتوای نوشته',
-			'shortcode'      => 'فقط شورت‌کد [god_seo_snippet id="..."]',
+			'shortcode'      => 'فقط شورت‌کد [god_coder id="..."]',
 		);
 	}
 
@@ -159,6 +159,7 @@ class God_Seo_Growth_Snippets {
 			}
 		}
 		add_shortcode( 'god_seo_snippet', array( __CLASS__, 'shortcode' ) );
+		add_shortcode( 'god_coder', array( __CLASS__, 'shortcode' ) );
 	}
 
 	/**
@@ -592,7 +593,7 @@ class God_Seo_Growth_Snippets {
 	 * @return array
 	 */
 	public static function report() {
-		$r    = new God_Seo_Growth_Report( 'قطعه کدها (Code Snippets – سبک WPCode)', 'افزودن کد PHP، JS، CSS و HTML بدون ویرایش functions.php؛ با شرط نمایش، اولویت، کتابخانه آماده سئو/سرعت و غیرفعال‌سازی خودکار در صورت خطا.' );
+		$r    = new God_Seo_Growth_Report( 'GOD Coder — مدیریت قطعه کدها', 'افزودن کد PHP، JS، CSS و HTML بدون ویرایش functions.php؛ با شرط نمایش، اولویت، کتابخانه آماده سئو/سرعت و غیرفعال‌سازی خودکار در صورت خطا.' );
 		$all  = self::all();
 		$locs = self::locations();
 		$rows = array();
@@ -603,7 +604,7 @@ class God_Seo_Growth_Snippets {
 				'type'     => strtoupper( $sn['type'] ),
 				'location' => isset( $locs[ $sn['location'] ] ) ? $locs[ $sn['location'] ] : $sn['location'],
 				'status'   => $status,
-				'code'     => 'shortcode' === $sn['location'] ? '[god_seo_snippet id="' . $id . '"]' : '—',
+				'code'     => 'shortcode' === $sn['location'] ? '[god_coder id="' . $id . '"]' : '—',
 				'_args'    => array( 'id' => $id ),
 			);
 		}

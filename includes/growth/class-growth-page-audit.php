@@ -355,13 +355,41 @@ class God_Seo_Growth_Page_Audit {
 		$r->checks( 'GEO / AEO (آمادگی برای پاسخ‌های هوش مصنوعی)', self::geo_checks( $doc, $xp, $ld, $post_id ) );
 
 		$r->score_from_checks();
+
+		// Rule-based prioritized action plan (no AI): highest-impact failures first.
+		$weights = array(
+			'very_high' => 4,
+			'high'      => 3,
+			'medium'    => 2,
+			'low'       => 1,
+		);
+		$todo    = array();
+		foreach ( $r->to_array()['sections'] as $sec ) {
+			if ( 'checks' !== $sec['type'] ) {
+				continue;
+			}
+			foreach ( $sec['items'] as $it ) {
+				if ( in_array( $it['status'], array( 'fail', 'warn' ), true ) && '' !== $it['fix'] ) {
+					$score  = ( isset( $weights[ $it['priority'] ] ) ? $weights[ $it['priority'] ] : 2 ) * ( 'fail' === $it['status'] ? 2 : 1 );
+					$todo[] = array( $score, $it['title'] . ' — ' . $it['fix'] );
+				}
+			}
+		}
+		usort(
+			$todo,
+			function ( $a, $b ) {
+				return $b[0] - $a[0];
+			}
+		);
+		if ( $todo ) {
+			$r->note( 'برنامه اقدام اولویت‌دار (بدون AI)', wp_list_pluck( array_slice( $todo, 0, 8 ), 1 ), 'warn' );
+		}
 		$r->actions(
 			array(
 				array(
-					'label'   => 'برنامه اقدام هوشمند با AvalAI',
-					'action'  => 'page_audit_ai',
-					'primary' => true,
-					'ai'      => true,
+					'label'  => 'عنوان/تیترها و شکاف محتوایی با AI',
+					'action' => 'page_audit_ai',
+					'ai'     => true,
 				),
 			)
 		);
@@ -522,11 +550,12 @@ class God_Seo_Growth_Page_Audit {
 			);
 		}
 		$s    = $last['summary'];
-		$resp = god_seo()->ai->chat(
-			"تحلیل سئوی صفحه «{$last['url']}» با کلمه کلیدی «{$last['keyword']}»:\n" .
-			"عنوان: {$s['title']}\nمتا: {$s['desc']}\nH1: {$s['h1']}\nتعداد کلمات: {$s['words']}\n" .
-			"مشکلات شناسایی‌شده:\n- " . implode( "\n- ", $s['issues'] ) . "\n\nبخشی از متن:\n{$s['excerpt']}\n\n" .
-			"یک برنامه اقدام اولویت‌بندی‌شده به فارسی بنویس: ۱) ۵ اقدام فوری با بیشترین اثر، ۲) عنوان و متای پیشنهادی جدید، ۳) سرتیترهای پیشنهادی (H2/H3) برای پوشش کامل نیت جستجو و سوالات کاربران، ۴) پیشنهاد محتوای GEO (پاسخ مستقیم، جدول، آمار)، ۵) پیشنهاد لینک داخلی و اسکیما. مختصر و عملی."
+		// Fixes for failed checks are already listed by the rule-based plan; AI only adds what rules cannot.
+		$resp = God_Seo_Growth_Ai::ask(
+			'page_plan',
+			"صفحه: {$last['url']}\nکلمه کلیدی: {$last['keyword']}\nعنوان: {$s['title']}\nH1: {$s['h1']}\nکلمات: {$s['words']}\n" .
+			"خلاصه متن:\n" . mb_substr( $s['excerpt'], 0, 800 ) . "\n\n" .
+			'فقط این ۳ مورد: ۱) یک عنوان و یک متای بهتر ۲) فهرست H2/H3 برای پوشش کامل نیت جستجو و سوالات کاربران ۳) سه شکاف محتوایی برای GEO (پاسخ مستقیم/جدول/آمار).'
 		);
 		return array(
 			'ok'      => $resp['success'],

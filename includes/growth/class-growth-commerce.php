@@ -55,6 +55,10 @@ class God_Seo_Growth_Commerce {
 			$errors[] = 'قیمت متغیرها';
 		}
 		$brand = (string) get_post_meta( $post->ID, '_god_seo_product_brand', true );
+		$btax  = God_Seo_Growth_Taxonomy::brand_taxonomy();
+		if ( '' === $brand && $btax && has_term( '', $btax, $post->ID ) ) {
+			$brand = 'taxonomy';
+		}
 		if ( '' === $brand ) {
 			$warnings[] = 'برند اختصاصی (نام سایت به‌جای برند)';
 		}

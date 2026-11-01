@@ -10,6 +10,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 class God_Seo_Growth_Data {
 
 	/**
+	 * Date range (days) requested by the current report call.
+	 *
+	 * @var int
+	 */
+	public static $range = 30;
+
+	/**
 	 * Settings defaults.
 	 *
 	 * @return array
@@ -26,6 +33,14 @@ class God_Seo_Growth_Data {
 			'ctr_min_impr'       => 50,
 			'brand_terms'        => '',
 			'content_ai_context' => '',
+			'stats_exclude_roles' => 'administrator,editor,shop_manager',
+			'stats_exclude_ips'  => '',
+			'stats_cookieless'   => 0,
+			'stats_email'        => 0,
+			'ai_mode'            => '',     // off | economy | full ('' = auto: economy when a key exists).
+			'ai_daily_cap'       => 40,     // Max AI requests per day (0 = unlimited).
+			'tax_auto_noindex'   => 1,
+			'tax_thin_threshold' => 3,
 		);
 		$saved = get_option( 'god_seo_growth', array() );
 		return wp_parse_args( is_array( $saved ) ? $saved : array(), $defaults );
@@ -50,6 +65,14 @@ class God_Seo_Growth_Data {
 			'brand_terms'        => isset( $values['brand_terms'] ) ? sanitize_textarea_field( $values['brand_terms'] ) : $current['brand_terms'],
 			'content_ai_context' => isset( $values['content_ai_context'] ) ? sanitize_textarea_field( $values['content_ai_context'] ) : $current['content_ai_context'],
 			'gsc_service_json'   => $current['gsc_service_json'],
+			'stats_exclude_roles' => isset( $values['stats_exclude_roles'] ) ? sanitize_text_field( is_array( $values['stats_exclude_roles'] ) ? implode( ',', $values['stats_exclude_roles'] ) : $values['stats_exclude_roles'] ) : $current['stats_exclude_roles'],
+			'stats_exclude_ips'  => isset( $values['stats_exclude_ips'] ) ? sanitize_textarea_field( $values['stats_exclude_ips'] ) : $current['stats_exclude_ips'],
+			'stats_cookieless'   => isset( $values['stats_cookieless'] ) ? (int) ! empty( $values['stats_cookieless'] ) : $current['stats_cookieless'],
+			'stats_email'        => isset( $values['stats_email'] ) ? (int) ! empty( $values['stats_email'] ) : $current['stats_email'],
+			'ai_mode'            => isset( $values['ai_mode'] ) && in_array( $values['ai_mode'], array( 'off', 'economy', 'full' ), true ) ? $values['ai_mode'] : $current['ai_mode'],
+			'tax_auto_noindex'   => isset( $values['tax_auto_noindex'] ) ? (int) ! empty( $values['tax_auto_noindex'] ) : $current['tax_auto_noindex'],
+			'tax_thin_threshold' => isset( $values['tax_thin_threshold'] ) ? max( 1, min( 50, (int) $values['tax_thin_threshold'] ) ) : $current['tax_thin_threshold'],
+			'ai_daily_cap'       => isset( $values['ai_daily_cap'] ) ? max( 0, min( 1000, (int) $values['ai_daily_cap'] ) ) : $current['ai_daily_cap'],
 		);
 		// sc-domain: properties are not URLs; keep them verbatim.
 		if ( isset( $values['gsc_property'] ) && 0 === strpos( trim( (string) $values['gsc_property'] ), 'sc-domain:' ) ) {
@@ -90,6 +113,11 @@ class God_Seo_Growth_Data {
 			device varchar(8) NOT NULL DEFAULT 'desktop',
 			views int(11) unsigned NOT NULL DEFAULT 0,
 			entries int(11) unsigned NOT NULL DEFAULT 0,
+			visitors int(11) unsigned NOT NULL DEFAULT 0,
+			sessions int(11) unsigned NOT NULL DEFAULT 0,
+			bounces int(11) unsigned NOT NULL DEFAULT 0,
+			exits int(11) unsigned NOT NULL DEFAULT 0,
+			time_ms bigint(20) unsigned NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
 			UNIQUE KEY uniq_row (day,path,source,device),
 			KEY post_id (post_id),
@@ -133,6 +161,30 @@ class God_Seo_Growth_Data {
 		);
 
 		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}god_seo_stats_dims (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			day date NOT NULL,
+			dim varchar(16) NOT NULL DEFAULT '',
+			val varchar(120) NOT NULL DEFAULT '',
+			hits int(11) unsigned NOT NULL DEFAULT 0,
+			PRIMARY KEY  (id),
+			KEY day_dim (day,dim)
+		) $cc;"
+		);
+
+		dbDelta(
+			"CREATE TABLE {$wpdb->prefix}god_seo_stats_goals (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			day date NOT NULL,
+			goal varchar(32) NOT NULL DEFAULT '',
+			path varchar(191) NOT NULL DEFAULT '/',
+			hits int(11) unsigned NOT NULL DEFAULT 0,
+			PRIMARY KEY  (id),
+			KEY day_goal (day,goal)
+		) $cc;"
+		);
+
+		dbDelta(
 			"CREATE TABLE {$wpdb->prefix}god_seo_backlinks (
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			source_url varchar(500) NOT NULL,
@@ -161,6 +213,8 @@ class God_Seo_Growth_Data {
 		$days = (int) $s['retention_days'];
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}god_seo_traffic WHERE day < %s", gmdate( 'Y-m-d', time() - $days * DAY_IN_SECONDS ) ) );
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}god_seo_vitals WHERE day < %s", gmdate( 'Y-m-d', time() - 45 * DAY_IN_SECONDS ) ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}god_seo_stats_dims WHERE day < %s", gmdate( 'Y-m-d', time() - $days * DAY_IN_SECONDS ) ) );
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}god_seo_stats_goals WHERE day < %s", gmdate( 'Y-m-d', time() - $days * DAY_IN_SECONDS ) ) );
 	}
 
 	/**

@@ -20,6 +20,9 @@ class God_Seo_Growth_Rest {
 	public static function reports() {
 		return array(
 			'strategy'       => array( array( 'God_Seo_Growth_Strategy', 'report' ), 900 ),
+			'statistics'     => array( array( 'God_Seo_Growth_Statistics', 'report' ), 300 ),
+			'taxonomy'       => array( array( 'God_Seo_Growth_Taxonomy', 'report' ), HOUR_IN_SECONDS ),
+			'ai-usage'       => array( array( 'God_Seo_Growth_Ai', 'report' ), 0 ),
 			'performance'    => array( array( 'God_Seo_Growth_Search', 'report_performance' ), 900 ),
 			'ctr'            => array( array( 'God_Seo_Growth_Search', 'report_ctr' ), 6 * HOUR_IN_SECONDS ),
 			'mapping'        => array( array( 'God_Seo_Growth_Search', 'report_mapping' ), 6 * HOUR_IN_SECONDS ),
@@ -101,8 +104,12 @@ class God_Seo_Growth_Rest {
 		God_Seo_Growth_Loader::maybe_upgrade();
 		list( $cb, $ttl ) = $reports[ $id ];
 		$refresh          = (bool) $req->get_param( 'refresh' );
+		$range            = (int) $req->get_param( 'range' );
+		if ( in_array( $range, array( 1, 7, 30, 90 ), true ) ) {
+			God_Seo_Growth_Data::$range = $range;
+		}
 		try {
-			$data = $ttl > 0 ? God_Seo_Growth_Data::cached( 'report_' . $id, $cb, $refresh, $ttl ) : call_user_func( $cb );
+			$data = $ttl > 0 ? God_Seo_Growth_Data::cached( 'report_' . $id . '_' . God_Seo_Growth_Data::$range, $cb, $refresh, $ttl ) : call_user_func( $cb );
 		} catch ( Throwable $e ) {
 			return new WP_Error( 'god_seo_report_error', 'خطا در ساخت گزارش: ' . $e->getMessage(), array( 'status' => 500 ) );
 		}
@@ -171,6 +178,8 @@ class God_Seo_Growth_Rest {
 				);
 			case 'keyword_brainstorm':
 				return God_Seo_Growth_Search::brainstorm( $s( 'seed' ), $s( 'mode', 'local' ) );
+			case 'ctr_titles':
+				return God_Seo_Growth_Search::rule_ctr_titles( $a );
 			case 'ai_ctr_titles':
 				return God_Seo_Growth_Search::ai_ctr_titles( $a );
 
@@ -201,6 +210,8 @@ class God_Seo_Growth_Rest {
 				return God_Seo_Growth_Page_Audit::ai_plan();
 
 			/* Content */
+			case 'content_brief':
+				return God_Seo_Growth_Content::rule_brief( $a );
 			case 'ai_content_brief':
 				return God_Seo_Growth_Content::ai_brief( $a );
 			case 'ai_strategy':
@@ -245,7 +256,7 @@ class God_Seo_Growth_Rest {
 					'message' => 'حذف شد.',
 				);
 			case 'ai_outreach':
-				return God_Seo_Growth_Offpage::ai_outreach( (string) $s( 'topic' ) );
+				return God_Seo_Growth_Offpage::ai_outreach( (string) $s( 'topic' ), (string) $s( 'mode', 'rules' ) );
 			case 'local_keywords':
 				return God_Seo_Growth_Offpage::local_keywords( (string) $s( 'services' ), (string) $s( 'cities' ) );
 
@@ -279,6 +290,21 @@ class God_Seo_Growth_Rest {
 				return God_Seo_Growth_Snippets::mutate( 'edit', sanitize_key( $s( 'id' ) ) );
 			case 'snippet_library':
 				return God_Seo_Growth_Snippets::import_library( sanitize_key( $s( 'key' ) ) );
+
+			case 'primary_auto':
+				return God_Seo_Growth_Taxonomy::auto_primary();
+
+			/* GOD Statistics */
+			case 'stats_goal_add':
+				return God_Seo_Growth_Statistics::add_goal( $a );
+			case 'stats_goal_delete':
+				return God_Seo_Growth_Statistics::delete_goal( sanitize_key( $s( 'id' ) ) );
+			case 'stats_export':
+				$range = (int) $s( 'range', 30 );
+				if ( in_array( $range, array( 1, 7, 30, 90 ), true ) ) {
+					God_Seo_Growth_Data::$range = $range;
+				}
+				return God_Seo_Growth_Statistics::export_csv();
 
 			/* System */
 			case 'settings_save':
@@ -381,7 +407,7 @@ class God_Seo_Growth_Rest {
 	 */
 	private function geo_scan( $prompt ) {
 		$ai = god_seo()->ai->get_settings();
-		if ( empty( $ai['api_key'] ) ) {
+		if ( ! God_Seo_Growth_Ai::enabled() ) {
 			return array(
 				'ok'      => false,
 				'message' => 'برای اسکن واقعی کلید AvalAI لازم است (نتایج شبیه‌سازی‌شده در داشبورد GEO شمرده نمی‌شوند).',

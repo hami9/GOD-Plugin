@@ -63,7 +63,7 @@ class God_Seo_Growth_Strategy {
 		$f[] = $C( god_seo()->modules->is_active( 'schema' ), 'اسکیما پایه (Organization / Breadcrumb)', 'ماژول اسکیما', 'ماژول اسکیما را فعال کنید.', 'schema' );
 		$gsc = God_Seo_Growth_Search::has_data();
 		$f[] = $C( $gsc, 'اتصال داده سرچ کنسول', $gsc ? 'داده موجود است.' : 'داده‌ای وارد نشده.', 'CSV را وارد یا API را متصل کنید.', 'performance', 'very_high' );
-		$f[] = $C( $sig['views_7d'] > 0, 'ردیاب ترافیک و Web Vitals', $sig['views_7d'] ? number_format( $sig['views_7d'] ) . ' بازدید در ۷ روز' : 'داده‌ای دریافت نشده', 'ماژول «ردیاب سبک» را فعال کنید؛ WP-Cron باید اجرا شود.', 'settings' );
+		$f[] = $C( $sig['views_7d'] > 0, 'GOD Statistics (آمار و Web Vitals)', $sig['views_7d'] ? number_format( $sig['views_7d'] ) . ' بازدید در ۷ روز' : 'داده‌ای دریافت نشده', 'ماژول «GOD Statistics» را فعال کنید؛ WP-Cron باید اجرا شود.', 'statistics' );
 		$f[] = $C( god_seo()->modules->is_active( 'wp-rocket' ) && ! empty( $speed['enable_page_cache'] ) || God_Seo_Growth_Speed_Doctor::cache_conflicts(), 'کش صفحه', 'پایه سرعت و TTFB', 'کش صفحه را فعال کنید.', 'speed', 'very_high' );
 		$about = (bool) get_page_by_path( 'about' ) || (bool) get_page_by_path( 'درباره-ما' ) || (bool) get_page_by_path( 'about-us' );
 		$f[]   = $C( $about, 'صفحات اعتماد (درباره ما / تماس)', $about ? 'موجود' : 'صفحه درباره ما پیدا نشد', 'صفحات اعتماد را بسازید.', 'eeat', 'medium', true );
@@ -249,13 +249,13 @@ class God_Seo_Growth_Strategy {
 	 */
 	public static function report_settings() {
 		$s = God_Seo_Growth_Data::settings();
-		$r = new God_Seo_Growth_Report( 'تنظیمات هاب رشد', 'ردیاب سبک، کلیدهای API و ترجیحات تحلیل.' );
+		$r = new God_Seo_Growth_Report( 'تنظیمات هاب رشد', 'GOD Statistics، کلیدهای API و ترجیحات تحلیل.' );
 		$buffer = God_Seo_Growth_Tracker::buffer_dir() . 'buffer.php';
-		$r->kpi( 'ردیاب سبک', God_Seo_Growth_Loader::module_on( 'growth-tracker' ) ? 'فعال' : 'غیرفعال', God_Seo_Growth_Loader::module_on( 'growth-tracker' ) ? 'good' : 'warn' );
+		$r->kpi( 'GOD Statistics', God_Seo_Growth_Loader::module_on( 'growth-tracker' ) ? 'فعال' : 'غیرفعال', God_Seo_Growth_Loader::module_on( 'growth-tracker' ) ? 'good' : 'warn' );
 		$r->kpi( 'بافر در انتظار تجمیع', file_exists( $buffer ) ? God_Seo_Growth_Http::kb( filesize( $buffer ) ) : '0 KB' );
 		$r->kpi( 'زمان‌بندی تجمیع', wp_next_scheduled( 'god_seo_growth_aggregate' ) ? 'هر ۵ دقیقه' : 'تنظیم نشده', wp_next_scheduled( 'god_seo_growth_aggregate' ) ? 'good' : 'bad' );
 		$r->form(
-			'ردیاب ترافیک و Web Vitals',
+			'GOD Statistics: ثبت آمار و Web Vitals',
 			'settings_save',
 			array(
 				array(
@@ -275,6 +275,32 @@ class God_Seo_Growth_Strategy {
 					'label' => 'ثبت بازدید کاربران واردشده (به‌جز مدیران)',
 					'type'  => 'checkbox',
 					'value' => $s['track_logged_in'],
+				),
+				array(
+					'name'  => 'stats_exclude_roles',
+					'label' => 'نقش‌های کاربری که شمرده نشوند (با کاما)',
+					'type'  => 'text',
+					'value' => $s['stats_exclude_roles'],
+				),
+				array(
+					'name'        => 'stats_exclude_ips',
+					'label'       => 'IPهای مستثنا (دفتر/توسعه‌دهنده؛ پیشوند هم مجاز است، فقط مقایسه می‌شود و ذخیره نمی‌شود)',
+					'type'        => 'textarea',
+					'value'       => $s['stats_exclude_ips'],
+					'placeholder' => "185.120.
+5.160.10.20",
+				),
+				array(
+					'name'  => 'stats_cookieless',
+					'label' => 'حالت سخت‌گیرانه بدون کوکی (انتساب سفارش به سئو غیرفعال می‌شود)',
+					'type'  => 'checkbox',
+					'value' => $s['stats_cookieless'],
+				),
+				array(
+					'name'  => 'stats_email',
+					'label' => 'ارسال گزارش هفتگی به ایمیل مدیر (شنبه‌ها)',
+					'type'  => 'checkbox',
+					'value' => $s['stats_email'],
 				),
 				array(
 					'name'  => 'retention_days',
@@ -302,7 +328,7 @@ class God_Seo_Growth_Strategy {
 				),
 			),
 			'ذخیره تنظیمات',
-			'ردیاب هیچ داده شخصی (IP، شناسه کاربر) ذخیره نمی‌کند؛ فقط شمارش تجمیعی روزانه و یک کوکی منبع ورود (۳۰ روز) برای انتساب سفارش.'
+			'GOD Statistics هیچ داده شخصی (IP، شناسه کاربر، اثر انگشت) ذخیره نمی‌کند؛ فقط شمارش تجمیعی روزانه. بازدیدکننده/جلسه با localStorage خود مرورگر تشخیص داده می‌شود و یک کوکی منبع ورود (۳۰ روز) فقط برای انتساب سفارش ووکامرس استفاده می‌شود که قابل خاموش کردن است.'
 		);
 		$r->actions(
 			array(

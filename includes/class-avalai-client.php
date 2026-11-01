@@ -143,9 +143,10 @@ class God_Seo_Avalai_Client {
 	 * @param string $system_prompt System persona instruction.
 	 * @param string $model         Optional model override.
 	 * @param bool   $json_mode     Whether to request structured JSON output.
+	 * @param int    $max_tokens    Optional output cap (0 = provider default).
 	 * @return array{success:bool, content:string, data:mixed, model:string, fallback:bool, error:string}
 	 */
-	public function chat( $user_prompt, $system_prompt = '', $model = '', $json_mode = false ) {
+	public function chat( $user_prompt, $system_prompt = '', $model = '', $json_mode = false, $max_tokens = 0 ) {
 		$settings = $this->get_settings();
 		$api_key  = trim( $settings['api_key'] );
 		$base_url = rtrim( ! empty( $settings['base_url'] ) ? $settings['base_url'] : self::DEFAULT_BASE_URL, '/' );
@@ -183,6 +184,9 @@ class God_Seo_Avalai_Client {
 
 		if ( $json_mode ) {
 			$payload['response_format'] = array( 'type' => 'json_object' );
+		}
+		if ( $max_tokens > 0 ) {
+			$payload['max_tokens'] = (int) $max_tokens;
 		}
 
 		$response = wp_remote_post(
@@ -241,6 +245,7 @@ class God_Seo_Avalai_Client {
 			'model'    => $use_mod,
 			'fallback' => false,
 			'error'    => '',
+			'usage'    => isset( $body['usage'] ) && is_array( $body['usage'] ) ? $body['usage'] : array(),
 		);
 	}
 }

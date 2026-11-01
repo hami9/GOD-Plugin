@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class God_Seo_Growth_Loader {
 
-	const DB_VERSION = '1.0.0';
+	const DB_VERSION = '1.1.0';
 
 	/**
 	 * Class => file map for the autoloader.
@@ -37,6 +37,9 @@ class God_Seo_Growth_Loader {
 		'God_Seo_Growth_Rest'         => 'class-growth-rest.php',
 		'God_Seo_Growth_Admin'        => 'class-growth-admin.php',
 		'God_Seo_Growth_Http'         => 'class-growth-http.php',
+		'God_Seo_Growth_Statistics'   => 'class-growth-statistics.php',
+		'God_Seo_Growth_Ai'           => 'class-growth-ai.php',
+		'God_Seo_Growth_Taxonomy'     => 'class-growth-taxonomy.php',
 	);
 
 	/**
@@ -74,8 +77,14 @@ class God_Seo_Growth_Loader {
 
 		new God_Seo_Growth_Rest();
 
+		// Taxonomy SEO (category / brand / tag) + primary category: always on, hooks are cheap.
+		God_Seo_Growth_Taxonomy::boot();
+
 		if ( is_admin() ) {
 			new God_Seo_Growth_Admin();
+			if ( self::module_on( 'growth-tracker' ) ) {
+				God_Seo_Growth_Statistics::boot_admin();
+			}
 		}
 	}
 
@@ -149,6 +158,7 @@ class God_Seo_Growth_Loader {
 		God_Seo_Growth_Data::prune();
 		God_Seo_Growth_Search::maybe_sync_api();
 		God_Seo_Growth_Strategy::take_snapshot();
+		God_Seo_Growth_Statistics::maybe_send_weekly();
 	}
 
 	/**

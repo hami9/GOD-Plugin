@@ -529,7 +529,7 @@ class God_Seo_Growth_Search {
 	 * @return array
 	 */
 	public static function report_performance() {
-		$r = new God_Seo_Growth_Report( 'ترافیک ارگانیک و مانیتورینگ صفحات', 'کلیک‌های جستجو (Search Console) + بازدید واقعی ثبت‌شده توسط ردیاب سبک GOD SEO؛ صفحات رو به رشد و در حال افت را زودتر از رقبا ببینید.' );
+		$r = new God_Seo_Growth_Report( 'ترافیک ارگانیک و مانیتورینگ صفحات', 'کلیک‌های جستجو (Search Console) + بازدید واقعی ثبت‌شده توسط GOD Statistics؛ صفحات رو به رشد و در حال افت را زودتر از رقبا ببینید.' );
 
 		// First-party tracker numbers.
 		$today = current_time( 'Y-m-d' );
@@ -564,7 +564,7 @@ class God_Seo_Growth_Search {
 				'tone'  => 'brand',
 			);
 		}
-		$r->bars( 'روند روزانه ورودی ارگانیک (۱۴ روز)', $bars, 'ورودی', empty( $bars ) ? 'هنوز داده‌ای ثبت نشده؛ ماژول «ردیاب سبک ترافیک و Web Vitals» را فعال نگه دارید (داده هر ۵ دقیقه تجمیع می‌شود).' : '' );
+		$r->bars( 'روند روزانه ورودی ارگانیک (۱۴ روز)', $bars, 'ورودی', empty( $bars ) ? 'هنوز داده‌ای ثبت نشده؛ ماژول «GOD Statistics» را فعال نگه دارید (داده هر ۵ دقیقه تجمیع می‌شود).' : '' );
 
 		// Channel split.
 		$labels = array(
@@ -723,7 +723,11 @@ class God_Seo_Growth_Search {
 			'',
 			array(
 				array(
-					'label'  => 'پیشنهاد عنوان با AI',
+					'label'  => 'پیشنهاد عنوان',
+					'action' => 'ctr_titles',
+				),
+				array(
+					'label'  => 'عنوان با AI',
 					'action' => 'ai_ctr_titles',
 					'ai'     => true,
 				),
@@ -1025,10 +1029,10 @@ class God_Seo_Growth_Search {
 					'name'    => 'mode',
 					'label'   => 'روش',
 					'type'    => 'select',
-					'options' => array(
+					'options' => God_Seo_Growth_Ai::enabled() ? array(
 						'local' => 'الگوهای فارسی (رایگان و آفلاین)',
 						'ai'    => 'هوش مصنوعی AvalAI (عمیق‌تر + خوشه‌بندی)',
-					),
+					) : array( 'local' => 'الگوهای فارسی (رایگان و آفلاین)' ),
 				),
 			),
 			'تولید ایده‌ها',
@@ -1107,11 +1111,10 @@ class God_Seo_Growth_Search {
 		$ideas = array();
 		if ( 'ai' === $mode ) {
 			$ctx  = God_Seo_Growth_Data::settings();
-			$resp = god_seo()->ai->chat(
+			$resp = God_Seo_Growth_Ai::ask(
+				'keywords',
 				'برای کلمه بذر «' . $seed . '» در بازار ایران ۳۰ کلمه کلیدی فارسی واقعی (طوری که کاربران ایرانی در گوگل تایپ می‌کنند) پیشنهاد بده. زمینه کسب‌وکار: ' . ( $ctx['content_ai_context'] ? $ctx['content_ai_context'] : get_bloginfo( 'description' ) ) . "\n" .
 				'خروجی فقط JSON: {"keywords":[{"keyword":"","intent":"informational|commercial|transactional|navigational|local","funnel":"TOFU|MOFU|BOFU","type":"مقاله|راهنمای خرید|صفحه محصول|صفحه دسته|مقایسه|FAQ|لندینگ محلی"}]}',
-				'',
-				'',
 				true
 			);
 			if ( ! $resp['success'] || empty( $resp['data']['keywords'] ) ) {
@@ -1213,9 +1216,10 @@ class God_Seo_Growth_Search {
 		$title   = $post_id ? get_the_title( $post_id ) : '';
 		$meta    = $post_id ? (string) get_post_meta( $post_id, '_god_seo_description', true ) : '';
 		$type    = $post_id ? get_post_type( $post_id ) : '';
-		$resp    = god_seo()->ai->chat(
-			"کوئری جستجو: «{$query}»\nعنوان فعلی صفحه: «{$title}»\nمتای فعلی: «{$meta}»\nنوع صفحه: {$type}\n" .
-			'این صفحه در گوگل جایگاه خوبی دارد اما CTR آن پایین است. ۳ عنوان سئو جذاب (زیر ۶۰ کاراکتر، کلمه کلیدی در ابتدا، با محرک کلیک مثل عدد، سال، مزیت) و ۲ متای توضیحات (۱۲۰ تا ۱۵۵ کاراکتر با CTA) بنویس. هر مورد در یک خط با برچسب «عنوان ۱:» و «متا ۱:».'
+		$resp    = God_Seo_Growth_Ai::ask(
+			'ctr_titles',
+			"کوئری: {$query}\nعنوان فعلی: {$title}\nمتای فعلی: " . mb_substr( $meta, 0, 160 ) . "\nنوع: {$type}\n" .
+			'CTR پایین است. فقط ۳ عنوان (≤۶۰ کاراکتر، کوئری در ابتدا) و ۲ متا (۱۲۰-۱۵۵ کاراکتر با CTA)، هر کدام در یک خط با برچسب «عنوان ۱:»/«متا ۱:».'
 		);
 		if ( ! $resp['success'] ) {
 			return array(
@@ -1226,8 +1230,74 @@ class God_Seo_Growth_Search {
 		}
 		return array(
 			'ok'      => true,
-			'message' => 'پیشنهادها آماده شد.',
+			'message' => 'پیشنهادها آماده شد' . ( ! empty( $resp['cached'] ) ? ' (از کش، بدون هزینه).' : '.' ),
 			'output'  => $resp['content'],
+		);
+	}
+
+	/**
+	 * Rule-based CTR title & meta suggestions (no AI).
+	 *
+	 * @param array $args post_id, query.
+	 * @return array{ok:bool,message:string,output:string}
+	 */
+	public static function rule_ctr_titles( $args ) {
+		$post_id = isset( $args['post_id'] ) ? (int) $args['post_id'] : 0;
+		$query   = trim( isset( $args['query'] ) ? sanitize_text_field( $args['query'] ) : '' );
+		$title   = $post_id ? get_the_title( $post_id ) : $query;
+		$type    = $post_id ? get_post_type( $post_id ) : 'post';
+		$site    = get_bloginfo( 'name' );
+		$jy      = God_Seo_Helper::get_jalali_now( true );
+		$year    = $jy['year'];
+		$q       = '' !== $query ? $query : $title;
+		$fit     = function ( $t ) {
+			$t = trim( preg_replace( '/\s+/u', ' ', $t ) );
+			return mb_strlen( $t ) > 60 ? rtrim( mb_substr( $t, 0, 58 ), ' |،-' ) . '…' : $t;
+		};
+		if ( 'product' === $type ) {
+			$titles = array(
+				"خرید {$q} | قیمت روز {$year} + ضمانت اصالت",
+				"{$q} اصل با ارسال سریع | {$site}",
+				"قیمت و مشخصات {$q} | خرید با گارانتی",
+			);
+			$metas  = array(
+				"خرید {$q} با ضمانت اصالت و بهترین قیمت {$year} از {$site}. مشخصات کامل، نظرات خریداران و ارسال سریع؛ همین حالا سفارش دهید.",
+				"{$q} را با گارانتی معتبر و امکان مرجوعی بخرید. مقایسه قیمت، مشخصات فنی و راهنمای انتخاب در {$site}.",
+			);
+		} elseif ( 'page' === $type ) {
+			$titles = array(
+				"{$q} | {$site}",
+				"{$q}: خدمات، قیمت و مشاوره رایگان",
+				"{$q} در {$site} — راهنمای کامل {$year}",
+			);
+			$metas  = array(
+				"{$q} در {$site}: معرفی کامل خدمات، تعرفه‌ها و نمونه‌کارها. برای مشاوره رایگان همین حالا تماس بگیرید.",
+				"همه چیز درباره {$q}؛ پاسخ سوالات رایج، مزایا و نحوه شروع. همین حالا ادامه دهید.",
+			);
+		} else {
+			$titles = array(
+				"{$q}: راهنمای کامل {$year} (به زبان ساده)",
+				"{$q} چیست؟ ۷ نکته که باید بدانید",
+				"{$q} | آموزش قدم‌به‌قدم + نکات کاربردی",
+			);
+			$metas  = array(
+				"راهنمای کامل {$q} در {$year}: تعریف ساده، مراحل انجام، اشتباهات رایج و نکات حرفه‌ای. همین حالا بخوانید.",
+				"به سوالات مهم درباره {$q} پاسخ داده‌ایم؛ از مبتدی تا حرفه‌ای با مثال و چک‌لیست.",
+			);
+		}
+		$out = array();
+		foreach ( $titles as $i => $t ) {
+			$out[] = 'عنوان ' . ( $i + 1 ) . ': ' . $fit( $t );
+		}
+		foreach ( $metas as $i => $m ) {
+			$out[] = 'متا ' . ( $i + 1 ) . ': ' . ( mb_strlen( $m ) > 158 ? mb_substr( $m, 0, 155 ) . '…' : $m );
+		}
+		$out[] = '';
+		$out[] = 'قواعد استفاده‌شده: کوئری در ابتدای عنوان، سال شمسی، محرک کلیک (ضمانت/ارسال/عدد/راهنما)، طول ≤۶۰ کاراکتر، متا با دعوت به اقدام.';
+		return array(
+			'ok'      => true,
+			'message' => 'پیشنهادهای قانون‌محور آماده شد (بدون AI).',
+			'output'  => implode( "\n", $out ),
 		);
 	}
 }

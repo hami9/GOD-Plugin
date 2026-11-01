@@ -1,8 +1,13 @@
 # GOD-SEO-GEO-SPEED-plugin
 
 <p align="center">
-  <img src="assets/images/logo.png" alt="GOD SEO Official Logo" width="360" />
+  <img src="assets/images/brand/god-seo-icon-128.png" alt="GOD SEO" width="72" />
+  <img src="assets/images/brand/god-rocket-icon-128.png" alt="GOD Rocket" width="72" />
+  <img src="assets/images/brand/god-coder-icon-128.png" alt="GOD Coder" width="72" />
+  <img src="assets/images/brand/god-statistics-icon-128.png" alt="GOD Statistics" width="72" />
 </p>
+
+<p align="center"><b>GOD SEO</b> · <b>GOD Rocket</b> (speed &amp; cache) · <b>GOD Coder</b> (code snippets) · <b>GOD Statistics</b> (analytics)</p>
 
 All-in-one open-source WordPress SEO, Generative Engine Optimization (GEO), AvalAI Content AI, and GOD Rocket Speed & Cache Suite built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
@@ -111,6 +116,16 @@ A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data
 
 ---
 
+### 6. v2.4.0 — AI-optional, Taxonomy SEO, GOD Coder & GOD Statistics
+- **AI is an optional layer.** Every tool has a rule-based version that works with no API key (CTR titles, keyword ideas, page action plan, content briefs, topical map + 12-week calendar, outreach templates, category copy). AI adds depth only when switched on.
+- **Low AI usage by design**: one focused instruction per task ("return only what was asked"), input trimmed to a per-task budget, `max_tokens` output caps, 14-day response cache, economy/full/off modes, daily request cap and a monthly usage ledger. Nothing runs AI automatically.
+- **Taxonomy SEO (categories, brands, tags)**: primary category/brand picker (radio inside the category box, Yoast/Rank Math primaries imported) used for permalinks, hierarchical breadcrumbs, product schema `category`/`brand` and display order; WooCommerce core Brands (`product_brand`) and popular brand plugins; self-canonical paginated archives with "page N" titles; auto-noindex for empty/thin tag & brand archives and filtered/sorted URLs; SEO content below the product grid + FAQ; CollectionPage/ItemList, Brand and FAQPage schema; audit of terms, overlaps and missing primaries with one-click auto-assign.
+- **GOD Coder**: the code-snippet manager, renamed (`[god_coder id="…"]`; the old shortcode still works).
+- **GOD Statistics** (compared with and extended beyond Burst Statistics): pageviews, unique visitors, sessions, bounce rate, engaged time, exits, real-time visitors, period comparison (today/7/30/90 days), referrers, UTM campaigns, devices/browsers/OS, goals (CSS selector, page visit, form, `data-god-goal`), automatic events (phone, WhatsApp, Telegram, Eitaa/Bale, outbound, downloads, forms), WooCommerce funnel, views column in post lists, dashboard widget, weekly e-mail, CSV export, role/IP exclusions and a strict cookieless mode. No IPs or fingerprints stored; collection never boots WordPress fully.
+- **Brand assets** for all four products (`assets/images/brand/`), used in the admin menu, admin bar, dashboards and module cards.
+
+---
+
 ## Comparison
 
 | Feature | Rank Math PRO ($79/yr) | WP Rocket PRO ($59/yr) | GOD SEO & GOD Rocket (Free) |
@@ -127,7 +142,9 @@ A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data
 | **Foundation/Growth/Operation Strategy Hub** | No | No | **Yes** |
 | **Real-user Core Web Vitals + Speed Doctor** | No | No | **Yes (CX/UX/UI)** |
 | **Organic Revenue Attribution (WooCommerce)** | No | No | **Yes** |
-| **Code Snippets (WPCode-style)** | No | No | **Yes** |
+| **GOD Coder (code snippets)** | No | No | **Yes** |
+| **GOD Statistics (privacy-first analytics)** | No | No | **Yes** |
+| **Works fully without AI (AI optional)** | — | — | **Yes** |
 
 ---
 

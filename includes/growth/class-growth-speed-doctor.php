@@ -139,7 +139,7 @@ class God_Seo_Growth_Speed_Doctor {
 			),
 			$lab,
 			'',
-			'TTFB با کش هدف < ۲۰۰ms و بدون کش < ۶۰۰ms. ستون LCP از کاربران واقعی موبایل (ردیاب سبک) است.'
+			'TTFB با کش هدف < ۲۰۰ms و بدون کش < ۶۰۰ms. ستون LCP از کاربران واقعی موبایل (GOD Statistics) است.'
 		);
 
 		$psi = get_option( 'god_seo_growth_psi', array() );
@@ -299,7 +299,7 @@ class God_Seo_Growth_Speed_Doctor {
 				'tips' => 'پیشنهاد',
 			),
 			$rows,
-			'هنوز داده Web Vitals ثبت نشده (ماژول ردیاب سبک را فعال نگه دارید).'
+			'هنوز داده Web Vitals ثبت نشده (ماژول GOD Statistics را فعال نگه دارید).'
 		);
 		$r->set_score( (int) God_Seo_Growth_Report::score_items( $all ) );
 		return $r->to_array();

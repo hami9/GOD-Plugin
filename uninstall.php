@@ -23,6 +23,8 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		$wpdb->prefix . 'god_seo_vitals',
 		$wpdb->prefix . 'god_seo_gsc',
 		$wpdb->prefix . 'god_seo_backlinks',
+		$wpdb->prefix . 'god_seo_stats_dims',
+		$wpdb->prefix . 'god_seo_stats_goals',
 	);
 
 	foreach ( $tables as $table ) {
@@ -56,6 +58,9 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		'god_seo_asset_rules',
 		'god_seo_snippets',
 		'god_seo_snippets_runtime',
+		'god_seo_stats_goals',
+		'god_seo_stats_last_mail',
+		'god_seo_ai_usage',
 	);
 
 	foreach ( $options as $opt ) {

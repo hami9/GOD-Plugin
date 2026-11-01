@@ -750,7 +750,11 @@ class God_Seo_Growth_Content {
 		}
 		$brief_action = array(
 			array(
-				'label'  => 'بریف محتوا با AI',
+				'label'  => 'بریف محتوا',
+				'action' => 'content_brief',
+			),
+			array(
+				'label'  => 'پیش‌نویس با AI',
 				'action' => 'ai_content_brief',
 				'ai'     => true,
 			),
@@ -905,11 +909,186 @@ class God_Seo_Growth_Content {
 		if ( ! empty( $ctx['content_ai_context'] ) ) {
 			$prompt .= "\nزمینه کسب‌وکار: " . $ctx['content_ai_context'];
 		}
-		$resp = god_seo()->ai->chat( $prompt );
+		$resp = God_Seo_Growth_Ai::ask( 'content_brief', $prompt );
 		return array(
 			'ok'      => $resp['success'],
-			'message' => $resp['success'] ? 'بریف محتوا آماده شد.' : $resp['error'],
+			'message' => $resp['success'] ? 'بریف محتوا آماده شد' . ( $resp['cached'] ? ' (از کش).' : '.' ) : $resp['error'],
 			'output'  => $resp['content'],
+		);
+	}
+
+	/**
+	 * Rule-based content brief (no AI) built from site data.
+	 *
+	 * @param array $args post_id or term_id+tax.
+	 * @return array{ok:bool,message:string,output:string}
+	 */
+	public static function rule_brief( $args ) {
+		$lines = array();
+		if ( ! empty( $args['term_id'] ) ) {
+			$term = get_term( (int) $args['term_id'], sanitize_key( $args['tax'] ) );
+			if ( ! $term || is_wp_error( $term ) ) {
+				return array( 'ok' => false, 'message' => 'دسته پیدا نشد.', 'output' => '' );
+			}
+			$n       = $term->name;
+			$jy      = God_Seo_Helper::get_jalali_now( true );
+			if ( in_array( $term->taxonomy, array( 'category', 'post_tag' ), true ) ) {
+				$lines[] = '■ عنوان سئو: ' . $n . ': آموزش‌ها، راهنماها و مقالات ' . $jy['year'];
+				$lines[] = '■ متا: همه چیز درباره ' . $n . '؛ ' . $term->count . ' مقاله از مبتدی تا حرفه‌ای همراه با پاسخ سوالات رایج.';
+			} else {
+				$lines[] = '■ عنوان سئو: خرید ' . $n . ' | قیمت روز ' . $jy['year'] . ' + ارسال سریع';
+				$lines[] = '■ متا: خرید اینترنتی ' . $n . ' با ضمانت اصالت، مقایسه قیمت و مشخصات ' . $term->count . ' مدل؛ راهنمای انتخاب و ارسال سریع به سراسر ایران.';
+			}
+			$lines[] = '';
+			$lines[] = '■ متن کوتاه بالای محصولات (۴۰-۶۰ کلمه): معرفی دسته، تنوع مدل‌ها، مزیت خرید از شما (اصالت/گارانتی/ارسال).';
+			$lines[] = '■ ساختار متن پایین صفحه (۳۰۰-۵۰۰ کلمه):';
+			foreach ( array( 'راهنمای خرید ' . $n . ': به چه نکاتی توجه کنیم؟', 'انواع ' . $n . ' و کاربرد هر کدام', 'مقایسه برندهای محبوب ' . $n, 'قیمت ' . $n . ' به چه عواملی بستگی دارد؟', 'نکات نگهداری و افزایش عمر ' . $n ) as $h ) {
+				$lines[] = '   H2: ' . $h;
+			}
+			$lines[] = '■ سوالات متداول (FAQ با اسکیما):';
+			foreach ( array( 'قیمت ' . $n . ' چقدر است؟', 'بهترین برند ' . $n . ' کدام است؟', 'چطور ' . $n . ' اصل را تشخیص دهیم؟', 'شرایط ارسال و مرجوعی ' . $n . ' چیست؟', $n . ' گارانتی دارد؟' ) as $q ) {
+				$lines[] = '   - ' . $q;
+			}
+			$children = get_terms( array( 'taxonomy' => $term->taxonomy, 'parent' => $term->term_id, 'hide_empty' => true, 'fields' => 'names', 'number' => 8 ) );
+			if ( is_array( $children ) && $children ) {
+				$lines[] = '■ لینک داخلی به زیردسته‌ها: ' . implode( '، ', $children );
+			}
+			$lines[] = '■ لینک به مقاله ستون: «راهنمای جامع خرید ' . $n . '» (اگر ندارید، بسازید).';
+		} else {
+			$post = get_post( (int) $args['post_id'] );
+			if ( ! $post ) {
+				return array( 'ok' => false, 'message' => 'محتوا پیدا نشد.', 'output' => '' );
+			}
+			$kws = God_Seo_Growth_Data::focus_keywords( $post->ID );
+			$kw  = $kws ? $kws[0] : $post->post_title;
+			if ( 'product' === $post->post_type ) {
+				$cats    = wp_get_post_terms( $post->ID, 'product_cat', array( 'fields' => 'names' ) );
+				$lines[] = '■ کلمه کلیدی: ' . $kw . ' | عبارات مرتبط: خرید ' . $kw . '، قیمت ' . $kw . '، مشخصات ' . $kw . '، ' . $kw . ' اصل';
+				$lines[] = '■ عنوان سئو: خرید ' . $kw . ' | قیمت و مشخصات + ضمانت اصالت';
+				$lines[] = '■ توضیح کوتاه: ۳ مزیت کلیدی به‌صورت لیست + یک جمله درباره گارانتی/ارسال.';
+				$lines[] = '■ ساختار توضیحات (۲۰۰-۴۰۰ کلمه):';
+				foreach ( array( 'معرفی ' . $kw . ' (برای چه کسی مناسب است؟)', 'ویژگی‌ها و مزایای کلیدی', 'مشخصات فنی (جدول — از مشخصات واقعی ویژگی‌های محصول)', 'مقایسه با مدل‌های مشابه', 'نحوه استفاده و نگهداری', 'نکات قبل از خرید ' . $kw ) as $h ) {
+					$lines[] = '   H2: ' . $h;
+				}
+				$lines[] = '■ FAQ خرید: ' . $kw . ' اصل است؟ | گارانتی دارد؟ | زمان ارسال چقدر است؟ | امکان مرجوعی هست؟ | تفاوتش با مدل قبلی چیست؟';
+				$lines[] = '■ تصاویر: حداقل ۴ تصویر (زاویه‌های مختلف، در حال استفاده، جعبه/لوازم) با Alt توصیفی.';
+				if ( is_array( $cats ) && $cats ) {
+					$lines[] = '■ لینک داخلی: به دسته «' . $cats[0] . '» و یک مقاله راهنمای خرید مرتبط.';
+				}
+			} else {
+				$lines[] = '■ کلمه کلیدی: ' . $kw;
+				$lines[] = '■ خلاصه ابتدای مقاله (AI Summary/GEO): ۲ جمله که مستقیم به سوال اصلی پاسخ دهد.';
+				$lines[] = '■ ساختار پیشنهادی:';
+				foreach ( array( $kw . ' چیست؟ (پاسخ ۴۰-۶۰ کلمه‌ای)', 'چرا ' . $kw . ' مهم است؟', 'مراحل / روش‌ها (لیست شماره‌دار)', 'مقایسه گزینه‌ها (جدول)', 'اشتباهات رایج', 'سوالات متداول' ) as $h ) {
+					$lines[] = '   H2: ' . $h;
+				}
+				$lines[] = '■ داده: حداقل ۲ آمار یا عدد مشخص با ذکر منبع معتبر.';
+				$lines[] = '■ تازه‌سازی: تاریخ به‌روزرسانی، مثال‌های امسال و حذف اطلاعات قدیمی.';
+			}
+			$related = get_posts(
+				array(
+					's'              => $kw,
+					'post_type'      => God_Seo_Growth_Data::post_types(),
+					'posts_per_page' => 4,
+					'post__not_in'   => array( $post->ID ),
+					'fields'         => 'ids',
+					'no_found_rows'  => true,
+				)
+			);
+			if ( $related ) {
+				$lines[] = '■ لینک داخلی پیشنهادی (از محتوای موجود): ' . implode( ' | ', array_map( 'get_the_title', $related ) );
+			}
+		}
+		return array(
+			'ok'      => true,
+			'message' => 'بریف قانون‌محور آماده شد (بدون AI).',
+			'output'  => implode( "\n", $lines ),
+		);
+	}
+
+	/**
+	 * Rule-based topical map (no AI): pillars = top categories × intent patterns.
+	 *
+	 * @param array $args niche, goal, context.
+	 * @return array{ok:bool,message:string}
+	 */
+	public static function rule_strategy( $args ) {
+		$niche   = sanitize_text_field( isset( $args['niche'] ) ? $args['niche'] : '' );
+		$goal    = sanitize_key( isset( $args['goal'] ) ? $args['goal'] : 'traffic' );
+		$context = sanitize_textarea_field( isset( $args['context'] ) ? $args['context'] : '' );
+		if ( '' !== $context ) {
+			God_Seo_Growth_Data::save_settings( array( 'content_ai_context' => $context ) );
+		}
+		$pillars = get_terms(
+			array(
+				'taxonomy'   => taxonomy_exists( 'product_cat' ) ? 'product_cat' : 'category',
+				'hide_empty' => true,
+				'number'     => 4,
+				'orderby'    => 'count',
+				'order'      => 'DESC',
+				'parent'     => 0,
+				'fields'     => 'names',
+			)
+		);
+		$pillars = array_values( array_filter( is_array( $pillars ) ? $pillars : array(), function ( $n ) {
+			return ! in_array( $n, array( 'Uncategorized', 'بدون دسته‌بندی', 'دسته‌بندی نشده' ), true );
+		} ) );
+		if ( ! $pillars && '' !== $niche ) {
+			$pillars = array( $niche );
+		}
+		if ( ! $pillars ) {
+			return array( 'ok' => false, 'message' => 'حوزه را وارد کنید یا ابتدا دسته‌بندی بسازید.' );
+		}
+		$sales    = in_array( $goal, array( 'sales', 'local' ), true );
+		$patterns = $sales ? array(
+			array( 'راهنمای جامع خرید %s', 'تجاری', 'مقاله ستون' ),
+			array( 'بهترین %s ' . God_Seo_Helper::get_jalali_now( true )['year'] . ' (مقایسه و قیمت)', 'تجاری', 'راهنمای خرید' ),
+			array( 'قیمت %s و عوامل موثر بر آن', 'خرید', 'مقاله خوشه' ),
+			array( 'تشخیص %s اصل از تقلبی', 'اطلاعاتی', 'مقاله خوشه' ),
+			array( 'مقایسه برندهای %s', 'تجاری', 'مقایسه' ),
+			array( 'نگهداری و افزایش عمر %s', 'اطلاعاتی', 'مقاله خوشه' ),
+		) : array(
+			array( '%s چیست؟ راهنمای کامل', 'اطلاعاتی', 'مقاله ستون' ),
+			array( 'آموزش %s قدم به قدم', 'اطلاعاتی', 'مقاله خوشه' ),
+			array( 'اشتباهات رایج در %s', 'اطلاعاتی', 'مقاله خوشه' ),
+			array( 'بهترین ابزارها و منابع %s', 'تجاری', 'راهنمای خرید' ),
+			array( 'سوالات متداول درباره %s', 'اطلاعاتی', 'FAQ' ),
+			array( '%s برای مبتدیان', 'اطلاعاتی', 'مقاله خوشه' ),
+		);
+		if ( 'local' === $goal ) {
+			$patterns[] = array( '%s در ' . ( ! empty( get_option( 'god_seo_local', array() )['city'] ) ? get_option( 'god_seo_local' )['city'] : 'تهران' ), 'محلی', 'لندینگ محلی' );
+		}
+		$items = array();
+		foreach ( $patterns as $pat ) {
+			foreach ( $pillars as $p ) {
+				$items[] = array( sprintf( $pat[0], $p ), $p, $pat[1], $pat[2] );
+			}
+		}
+		$rows = array();
+		foreach ( array_slice( $items, 0, 24 ) as $i => $it ) {
+			$match  = get_posts(
+				array(
+					's'              => $it[0],
+					'post_type'      => God_Seo_Growth_Data::post_types(),
+					'posts_per_page' => 1,
+					'fields'         => 'ids',
+					'no_found_rows'  => true,
+				)
+			);
+			$rows[] = array(
+				'week'    => (int) floor( $i / 2 ) + 1,
+				'pillar'  => $it[1],
+				'title'   => $it[0],
+				'keyword' => trim( preg_replace( '/[؟?:(].*$/u', '', $it[0] ) ),
+				'intent'  => $it[2],
+				'type'    => $it[3],
+				'map'     => $match ? God_Seo_Growth_Report::link( 'موجود: ' . get_the_title( $match[0] ), get_edit_post_link( $match[0], 'raw' ) ) : God_Seo_Growth_Report::badge( 'جدید', 'good' ),
+			);
+		}
+		update_option( 'god_seo_growth_ai_strategy', array( 'niche' => $niche, 'goal' => $goal, 'rows' => $rows, 'time' => time() ), false );
+		return array(
+			'ok'      => true,
+			'message' => count( $rows ) . ' محتوا در نقشه موضوعی ثبت شد (قانون‌محور، بدون AI).',
 		);
 	}
 
@@ -923,7 +1102,7 @@ class God_Seo_Growth_Content {
 	 * @return array
 	 */
 	public static function report_ai_strategy() {
-		$r    = new God_Seo_Growth_Report( 'استراتژی محتوای سئو با هوش مصنوعی', 'نقشه موضوعی (Topical Map)، خوشه‌های محتوا و تقویم انتشار — بر اساس دسته‌ها، محصولات و هدف کسب‌وکار شما؛ با رویکرد «انسان در حلقه» برای رعایت E-E-A-T.' );
+		$r    = new God_Seo_Growth_Report( 'استراتژی محتوای سئو (قانون‌محور + لایه AI)', 'نقشه موضوعی (Topical Map)، خوشه‌های محتوا و تقویم انتشار — بر اساس دسته‌ها، محصولات و هدف کسب‌وکار شما. بدون AI از الگوهای نیت جستجو ساخته می‌شود؛ AI در صورت فعال بودن خوشه‌بندی عمیق‌تری می‌دهد.' );
 		$s    = God_Seo_Growth_Data::settings();
 		$last = get_option( 'god_seo_growth_ai_strategy', array() );
 		$r->form(
@@ -954,10 +1133,18 @@ class God_Seo_Growth_Content {
 					'type'        => 'textarea',
 					'value'       => $s['content_ai_context'],
 				),
+				array(
+					'name'    => 'mode',
+					'label'   => 'روش',
+					'type'    => 'select',
+					'options' => God_Seo_Growth_Ai::enabled() ? array(
+						'rules' => 'قانون‌محور (بدون AI، رایگان)',
+						'ai'    => 'هوش مصنوعی (لایه عمیق‌تر)',
+					) : array( 'rules' => 'قانون‌محور (بدون AI، رایگان)' ),
+				),
 			),
 			'ساخت استراتژی',
-			'',
-			array( 'ai' => true )
+			''
 		);
 		if ( ! empty( $last['rows'] ) ) {
 			$r->table(
@@ -997,6 +1184,9 @@ class God_Seo_Growth_Content {
 	 * @return array{ok:bool,message:string}
 	 */
 	public static function ai_strategy( $args ) {
+		if ( empty( $args['mode'] ) || 'ai' !== $args['mode'] || ! God_Seo_Growth_Ai::enabled() ) {
+			return self::rule_strategy( $args );
+		}
 		$niche   = sanitize_text_field( isset( $args['niche'] ) ? $args['niche'] : '' );
 		$goal    = sanitize_key( isset( $args['goal'] ) ? $args['goal'] : 'traffic' );
 		$context = sanitize_textarea_field( isset( $args['context'] ) ? $args['context'] : '' );
@@ -1022,12 +1212,11 @@ class God_Seo_Growth_Content {
 			)
 		);
 		$titles = array_map( 'get_the_title', $titles );
-		$resp   = god_seo()->ai->chat(
+		$resp   = God_Seo_Growth_Ai::ask(
+			'topical_map',
 			"حوزه: {$niche}\nهدف: {$goal}\nزمینه: {$context}\nدسته‌های موجود سایت: " . implode( '، ', is_array( $cats ) ? $cats : array() ) . "\nبرخی محتوای موجود: " . implode( ' | ', array_slice( $titles, 0, 40 ) ) . "\n\n" .
 			'یک نقشه موضوعی (Topical Map) برای بازار ایران طراحی کن: ۳ تا ۴ ستون (Pillar) و برای هر کدام خوشه‌های محتوا، جمعاً ۲۴ محتوا برای تقویم ۱۲ هفته‌ای (هفته‌ای ۲ محتوا، از مهم‌ترین شروع کن). محتوای تکراری با محتوای موجود پیشنهاد نده. ' .
 			'خروجی فقط JSON: {"items":[{"week":1,"pillar":"","title":"","keyword":"","intent":"اطلاعاتی|تجاری|خرید|محلی","type":"مقاله ستون|مقاله خوشه|راهنمای خرید|مقایسه|لندینگ دسته|FAQ"}]}',
-			'',
-			'',
 			true
 		);
 		if ( ! $resp['success'] || empty( $resp['data']['items'] ) ) {

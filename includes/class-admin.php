@@ -29,6 +29,8 @@ class God_Seo_Admin {
 			img.emoji, img.wp-smiley { display: none !important; }
 			.god-seo-menu-badge-new { display:inline-block; background:#ef4444; color:#fff; font-size:10px; font-weight:700; padding:1px 5px; border-radius:4px; margin-right:4px; line-height:1.3; }
 			.god-seo-menu-dot { display:inline-block; width:8px; height:8px; background:#ef4444; border-radius:50%; margin-right:5px; vertical-align:middle; }
+			#toplevel_page_god-seo .wp-menu-image img { width:20px; height:20px; padding:7px 0 0; border-radius:5px; opacity:1; }
+			#wpadminbar .god-brand-ab { width:18px; height:18px; border-radius:4px; vertical-align:middle; margin-inline-end:6px; margin-top:-3px; }
 		</style>';
 	}
 
@@ -84,14 +86,13 @@ class God_Seo_Admin {
 	 * Register WordPress Admin Menus (Clean text without Unicode emojis to prevent broken s.w.org images).
 	 */
 	public function register_admin_menus() {
-		$menu_svg = 'data:image/svg+xml;base64,' . base64_encode( '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#00bfa5" d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10c4.84 0 8.87-3.44 9.8-8h-6.3v3h2.85c-.78 1.76-2.54 3-4.6 3-2.76 0-5-2.24-5-5s2.24-5 5-5c1.38 0 2.63.56 3.54 1.46L17.4 6.3C15.96 4.88 14.08 4 12 4zm2 5l2.29 2.29-4.88 4.88-2-2L5 18.59 6.41 20l3-3 2 2 6.29-6.29L20 15V7h-6z"/></svg>' );
 		add_menu_page(
 			'GOD SEO — داشبورد سئو و هوش مصنوعی',
 			'GOD SEO',
 			'edit_posts',
 			'god-seo',
 			array( $this, 'render_admin_app' ),
-			$menu_svg,
+			God_Seo_Helper::brand( 'seo', 'icon-32' ),
 			58
 		);
 
@@ -138,11 +139,10 @@ class God_Seo_Admin {
 		}
 
 		// 1. Top-Level Node: GOD SEO (with Rank Math-style rising bar-chart SVG icon)
-		$seo_svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" style="vertical-align:middle;margin-inline-end:5px;fill:currentColor;"><path d="M3 17h3v4H3v-4zm5-5h3v9H8v-9zm5-4h3v13h-3V8zm5-5h3v18h-3V3z"/></svg>';
 		$wp_admin_bar->add_node(
 			array(
 				'id'    => 'god-seo-bar',
-				'title' => $seo_svg . '<span class="ab-label">GOD SEO</span>',
+				'title' => '<img class="god-brand-ab" src="' . esc_url( God_Seo_Helper::brand( 'seo', 'icon-32' ) ) . '" alt="" width="18" height="18" /><span class="ab-label">GOD SEO</span>',
 				'href'  => admin_url( 'admin.php?page=god-seo' ),
 			)
 		);
@@ -217,7 +217,7 @@ class God_Seo_Admin {
 			$wp_admin_bar->add_node(
 				array(
 					'id'    => 'god-rocket-bar',
-					'title' => '<span class="ab-label">GOD Rocket</span>',
+					'title' => '<img class="god-brand-ab" src="' . esc_url( God_Seo_Helper::brand( 'rocket', 'icon-32' ) ) . '" alt="" width="18" height="18" /><span class="ab-label">GOD Rocket</span>',
 					'href'  => admin_url( 'admin.php?page=god-seo-speed' ),
 				)
 			);
@@ -394,8 +394,8 @@ class God_Seo_Admin {
 			<!-- Top Hero Header -->
 			<header class="god-seo-hero">
 				<div class="god-seo-hero-brand">
-					<div style="background:#ffffff;padding:6px 12px;border-radius:12px;display:inline-flex;align-items:center;box-shadow:0 4px 12px rgba(0,0,0,0.18);flex-shrink:0;">
-						<img src="<?php echo esc_url( GOD_SEO_URL . 'assets/images/logo.png' ); ?>" alt="GOD SEO" style="height:44px;width:auto;display:block;" />
+					<div style="display:inline-flex;align-items:center;flex-shrink:0;">
+						<img src="<?php echo esc_url( God_Seo_Helper::brand( 'seo', 'logo' ) ); ?>" alt="GOD SEO" style="height:46px;width:auto;display:block;" />
 					</div>
 					<div>
 						<h1>پکیج جامع سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده GOD Rocket <span class="god-seo-ver">نسخه <?php echo esc_html( GOD_SEO_VERSION ); ?> PRO</span></h1>
@@ -458,7 +458,11 @@ class God_Seo_Admin {
 						<div class="god-seo-module-card <?php echo $is_on ? 'is-active' : ''; ?>">
 							<div class="god-seo-module-card-top">
 								<div class="god-seo-module-icon">
-									<span class="dashicons <?php echo esc_attr( $mod['icon'] ); ?>"></span>
+									<?php if ( ! empty( $mod['brand'] ) ) : ?>
+										<img src="<?php echo esc_url( God_Seo_Helper::brand( $mod['brand'], 'icon-64' ) ); ?>" alt="" width="32" height="32" style="border-radius:8px;display:block;" />
+									<?php else : ?>
+										<span class="dashicons <?php echo esc_attr( $mod['icon'] ); ?>"></span>
+									<?php endif; ?>
 								</div>
 								<div class="god-seo-module-title-wrap">
 									<h3><?php echo esc_html( $mod['title'] ); ?></h3>
@@ -1514,6 +1518,10 @@ class God_Seo_Admin {
 			     SECTION 7.5: پکیج سرعت، کش و بهینه‌ساز بومی (GOD Rocket PRO Engine)
 			     ========================================================= -->
 			<section class="god-seo-view" id="god-seo-view-speed">
+				<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#0f172a;border-radius:14px;padding:14px 18px;margin-bottom:16px;">
+					<img src="<?php echo esc_url( God_Seo_Helper::brand( 'rocket', 'logo' ) ); ?>" alt="GOD Rocket" style="height:40px;width:auto;" />
+					<a class="god-seo-btn-sm" style="background:#f97316;color:#fff;border:0;" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-speed-doctor' ) ); ?>">GOD Rocket Doctor — آنالیز CX/UX/UI ←</a>
+				</div>
 				<div class="god-seo-kpi-grid">
 					<div class="god-seo-kpi-card">
 						<span class="god-seo-kpi-title">وضعیت موتور کش تمام‌صفحه (GOD Rocket)</span>
