@@ -170,7 +170,13 @@ class God_Seo_Growth_Ai {
 	public static function reserve() {
 		global $wpdb;
 		$key = self::day_key();
-		if ( add_option( $key, '0', '', 'no' ) ) {
+		// Create today's counter without ever overwriting it. add_option() uses
+		// INSERT ... ON DUPLICATE KEY UPDATE option_value = VALUES(option_value), so a
+		// second request racing past the "missing" check would reset a counter another
+		// request had already incremented. INSERT IGNORE is a no-op when it exists.
+		$created = (int) $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, '0', 'no')", $key ) );
+		if ( 1 === $created ) {
+			wp_cache_delete( 'notoptions', 'options' );
 			// First request of the day: drop older per-day counters.
 			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name <> %s", $wpdb->esc_like( 'god_seo_ai_day_' ) . '%', $key ) );
 		}

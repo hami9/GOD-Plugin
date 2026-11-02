@@ -111,9 +111,18 @@ class God_Seo_Frontend {
 			$paged       = max( 1, (int) get_query_var( 'paged' ) );
 
 			if ( is_singular() ) {
-				// Static front page (may itself be multipage).
-				$front     = get_queried_object();
-				$canonical = $front instanceof WP_Post ? $this->singular_page_url( $front, max( 1, (int) get_query_var( 'page' ) ) ) : home_url( '/' );
+				// Static front page (may itself be multipage). Robots and canonical come
+				// from the same shared post policy the sitemap uses (explicit noindex,
+				// post-type default, manual canonical); only the homepage title and
+				// description templates stay specific to the front page.
+				$front = get_queried_object();
+				if ( $front instanceof WP_Post ) {
+					$state      = God_Seo_Ownership::post_index_state( $front, max( 1, (int) get_query_var( 'page' ) ) );
+					$canonical  = $state['canonical'];
+					$robots_str = $this->build_singular_robots_string( $front, $state );
+				} else {
+					$canonical = home_url( '/' );
+				}
 			} elseif ( is_home() && ! is_front_page() ) {
 				// Posts page: canonical is the posts page itself, never "/".
 				$posts_page = (int) get_option( 'page_for_posts' );
