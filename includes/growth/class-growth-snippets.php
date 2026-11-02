@@ -334,11 +334,43 @@ class God_Seo_Growth_Snippets {
 		// as their file, so deferred failures are still caught, while a timeout or
 		// memory fatal elsewhere (which anyone could provoke by hitting a heavy URL)
 		// can never switch off healthy snippets.
-		$in_eval = false !== strpos( (string) $err['file'], "eval()'d code" );
+		$in_eval = self::fatal_from_snippet_code( $err );
 		if ( ! $in_eval ) {
 			return;
 		}
 		self::record_fatal( array_values( self::$ran ), $msg, $in_eval );
+	}
+
+	/**
+	 * Did this fatal originate in snippet code? True when the error is raised in
+	 * eval'd code, or when it is an uncaught Throwable whose stack trace passes
+	 * through eval'd code (a snippet callback calling into another plugin that
+	 * throws). Resource fatals (timeouts, memory) carry no trace and are only
+	 * blamed when raised inside snippet code itself. Public for tests.
+	 *
+	 * @param array $err error_get_last() result.
+	 * @return bool
+	 */
+	public static function fatal_from_snippet_code( $err ) {
+		if ( ! is_array( $err ) ) {
+			return false;
+		}
+		$marker = "eval()'d code";
+		if ( false !== strpos( (string) ( isset( $err['file'] ) ? $err['file'] : '' ), $marker ) ) {
+			return true;
+		}
+		$msg = (string) ( isset( $err['message'] ) ? $err['message'] : '' );
+		if ( 0 !== strpos( $msg, 'Uncaught ' ) ) {
+			return false;
+		}
+		// Use PHP's own trace (the LAST "Stack trace:"; the exception message, which
+		// may contain request data, comes before it) and require a real frame line
+		// "#N /path(LINE) : eval()'d code(LINE): ...".
+		$pos = strrpos( $msg, "\nStack trace:\n" );
+		if ( false === $pos ) {
+			return false;
+		}
+		return 1 === preg_match( "/^#\d+ [^\n]*\(\d+\) : eval\(\)'d code\(\d+\): /m", substr( $msg, $pos ) );
 	}
 
 	/**

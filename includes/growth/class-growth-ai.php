@@ -91,13 +91,6 @@ class God_Seo_Growth_Ai {
 		if ( 'req' === $kind ) {
 			$l['m'][ $month ]['in']  += isset( $usage['prompt_tokens'] ) ? (int) $usage['prompt_tokens'] : 0;
 			$l['m'][ $month ]['out'] += isset( $usage['completion_tokens'] ) ? (int) $usage['completion_tokens'] : 0;
-			$l['d']                   = ( isset( $l['d']['day'] ) && $l['d']['day'] === $day ) ? array(
-				'day' => $day,
-				'n'   => $l['d']['n'] + 1,
-			) : array(
-				'day' => $day,
-				'n'   => 1,
-			);
 		}
 		$l['m'] = array_slice( $l['m'], -12, 12, true );
 		update_option( 'god_seo_ai_usage', $l, false );
@@ -129,24 +122,90 @@ class God_Seo_Growth_Ai {
 	}
 
 	/**
-	 * Has the configured daily request cap been reached?
+	 * Configured daily cap (0 = unlimited).
+	 *
+	 * @return int
+	 */
+	private static function cap() {
+		$s = God_Seo_Growth_Data::settings();
+		return max( 0, (int) $s['ai_daily_cap'] );
+	}
+
+	/**
+	 * Per-day counter option name.
+	 *
+	 * @return string
+	 */
+	private static function day_key() {
+		return 'god_seo_ai_day_' . current_time( 'Ymd' );
+	}
+
+	/**
+	 * Has the configured daily request cap been reached? (advisory; reserve() is the atomic gate)
 	 *
 	 * @return bool
 	 */
 	public static function daily_cap_reached() {
-		$s   = God_Seo_Growth_Data::settings();
-		$cap = (int) $s['ai_daily_cap'];
+		$cap = self::cap();
 		return $cap > 0 && self::today_count() >= $cap;
 	}
 
 	/**
-	 * Requests made today.
+	 * Requests made (reserved) today. Read straight from the DB to avoid stale caches.
 	 *
 	 * @return int
 	 */
 	public static function today_count() {
-		$l = self::ledger();
-		return ( isset( $l['d']['day'] ) && current_time( 'Y-m-d' ) === $l['d']['day'] ) ? (int) $l['d']['n'] : 0;
+		global $wpdb;
+		$v = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", self::day_key() ) );
+		return null === $v ? 0 : max( 0, (int) $v );
+	}
+
+	/**
+	 * Atomically reserve one request slot for today before calling the provider.
+	 * A single conditional UPDATE guarantees concurrent requests cannot overshoot the cap.
+	 *
+	 * @return bool True when a slot was reserved.
+	 */
+	public static function reserve() {
+		global $wpdb;
+		$key = self::day_key();
+		if ( add_option( $key, '0', '', 'no' ) ) {
+			// First request of the day: drop older per-day counters.
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND option_name <> %s", $wpdb->esc_like( 'god_seo_ai_day_' ) . '%', $key ) );
+		}
+		$cap = self::cap();
+		if ( $cap > 0 ) {
+			$n = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = CAST(option_value AS UNSIGNED) + 1 WHERE option_name = %s AND CAST(option_value AS UNSIGNED) < %d", $key, $cap ) );
+		} else {
+			$n = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = CAST(option_value AS UNSIGNED) + 1 WHERE option_name = %s", $key ) );
+		}
+		wp_cache_delete( $key, 'options' );
+		wp_cache_delete( 'notoptions', 'options' );
+		return 1 === (int) $n;
+	}
+
+	/**
+	 * Give back a reservation for a call that never reached the provider.
+	 */
+	public static function release() {
+		global $wpdb;
+		$key = self::day_key();
+		$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = CAST(option_value AS UNSIGNED) - 1 WHERE option_name = %s AND CAST(option_value AS UNSIGNED) > 0", $key ) );
+		wp_cache_delete( $key, 'options' );
+	}
+
+	/**
+	 * Response cache key: includes provider endpoint and model so switching provider never reuses answers.
+	 *
+	 * @param string $task     Task key.
+	 * @param string $model    Model.
+	 * @param string $prompt   Prompt.
+	 * @param string $base_url Provider base URL.
+	 * @return string
+	 */
+	public static function cache_key( $task, $model, $prompt, $base_url ) {
+		return 'god_seo_ai_c_' . md5( strtolower( rtrim( (string) $base_url, '/' ) ) . '|' . $task . '|' . $model . '|' . $prompt );
 	}
 
 	/**
@@ -182,7 +241,7 @@ class God_Seo_Growth_Ai {
 
 		$settings = god_seo()->ai->get_settings();
 		$model    = 'full' === $mode && ! empty( $settings['analysis_model'] ) ? $settings['analysis_model'] : $settings['default_model'];
-		$key      = 'god_seo_ai_c_' . md5( $task . '|' . $model . '|' . $prompt );
+		$key      = self::cache_key( $task, $model, $prompt, isset( $settings['base_url'] ) ? $settings['base_url'] : '' );
 		$hit      = get_transient( $key );
 		if ( is_array( $hit ) ) {
 			self::record( 'hit' );
@@ -190,9 +249,8 @@ class God_Seo_Growth_Ai {
 			return $hit;
 		}
 
-		$s   = God_Seo_Growth_Data::settings();
-		$cap = (int) $s['ai_daily_cap'];
-		if ( $cap > 0 && self::today_count() >= $cap ) {
+		$cap = self::cap();
+		if ( ! self::reserve() ) {
 			self::record( 'blocked' );
 			return $fail( 'سقف روزانه درخواست AI (' . $cap . ') پر شده است؛ از نسخه بدون AI استفاده کنید یا سقف را در «هوش مصنوعی و مصرف» تغییر دهید.' );
 		}
@@ -206,6 +264,9 @@ class God_Seo_Growth_Ai {
 			self::$gateway = false;
 		}
 		if ( empty( $res['success'] ) ) {
+			if ( ! empty( $res['pre_provider'] ) ) {
+				self::release();
+			}
 			return $fail( ! empty( $res['error'] ) ? $res['error'] : 'خطای ناشناخته AI' );
 		}
 		self::record( 'req', isset( $res['usage'] ) ? $res['usage'] : array() );

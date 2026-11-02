@@ -32,11 +32,6 @@ god_test( 'upgrade: old risky Rocket defaults are switched off once, AI option s
 	God_Seo_Installer::migrate_safe_defaults( '2.4.0' );
 	god_assert_same( 'weekly', get_option( 'god_seo_speed' )['schedule_db_cleanup'], 'explicit re-enable respected' );
 
-	// Fresh installs are not touched by the migration.
-	delete_option( 'god_seo_safe_defaults_241' );
-	God_Seo_Installer::migrate_safe_defaults( '' );
-	god_assert( ! get_option( 'god_seo_safe_defaults_241' ), 'fresh install skips migration' );
-
 	update_option( 'god_seo_speed', $speed_before );
 	delete_option( 'god_seo_ai' );
 	if ( false !== $ai_before ) {

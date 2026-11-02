@@ -651,7 +651,10 @@ class God_Seo_Speed_Engine {
 		if ( ! empty( $this->settings['enable_page_cache'] ) && $this->is_cacheable_request() ) {
 			$http_code = function_exists( 'http_response_code' ) ? (int) http_response_code() : 200;
 			if ( self::response_allows_cache( $http_code ) ) {
-				self::write_cache_file( $this->get_cache_file_path(), $html );
+				if ( self::write_cache_file( $this->get_cache_file_path(), $html ) ) {
+					$req_uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
+					self::register_paginated_path( self::normalize_host( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), self::normalize_path( wp_parse_url( $req_uri, PHP_URL_PATH ) ) );
+				}
 			}
 		}
 
@@ -1267,21 +1270,125 @@ class God_Seo_Speed_Engine {
 			if ( empty( $p['host'] ) ) {
 				continue;
 			}
-			$host = self::normalize_host( $p['host'] . ( ! empty( $p['port'] ) ? ':' . $p['port'] : '' ) );
+			// Same key as the writer (get_cache_file_path): host without port.
+			$host = self::normalize_host( $p['host'] );
 			$path = self::normalize_path( isset( $p['path'] ) ? $p['path'] : '/' );
-			foreach ( array_unique( array( $path, trailingslashit( $path ), untrailingslashit( $path ) ?: '/' ) ) as $variant ) {
-				$hash  = self::url_hash( $host, $variant );
-				$files = array_merge(
-					(array) glob( $dir . $hash . '-*.html' ),
-					(array) glob( $dir . 'users/*/' . $hash . '-*.html' )
-				);
-				foreach ( $files as $file ) {
-					if ( is_file( $file ) && @unlink( $file ) ) {
-						$deleted++;
-					}
+			$deleted += self::delete_path_files( $host, $path );
+			$deleted += self::purge_paginated( $host, $path );
+		}
+		return $deleted;
+	}
+
+	/**
+	 * Split a paginated path (/x/page/2/, /x/comment-page-3/) into its base path.
+	 *
+	 * @param string $path Normalized path.
+	 * @return string|null Base path with trailing slash, or null when not paginated.
+	 */
+	private static function pagination_base( $path ) {
+		if ( preg_match( '#^(.*?)/(?:page/\d+|comment-page-\d+)/?$#', (string) $path, $m ) ) {
+			return trailingslashit( '' === $m[1] ? '/' : $m[1] );
+		}
+		return null;
+	}
+
+	/**
+	 * Index file listing the cached paginated paths of one base path. Cache file names are hashes,
+	 * so purge cannot glob /page/N/ by prefix; this small per-base index makes it exact and cheap
+	 * (no page-count guessing, so shrinking/growing archives are both handled).
+	 *
+	 * @param string $host Normalized host.
+	 * @param string $base Base path with trailing slash.
+	 * @return string
+	 */
+	private static function pages_index_file( $host, $base ) {
+		return self::cache_base_dir() . self::url_hash( $host, $base ) . '.pages';
+	}
+
+	/**
+	 * Remember that a paginated path was cached, so purging its base path purges it too.
+	 *
+	 * @param string $host Normalized host.
+	 * @param string $path Normalized request path.
+	 */
+	private static function register_paginated_path( $host, $path ) {
+		$base = self::pagination_base( $path );
+		if ( null === $base ) {
+			return;
+		}
+		// phpcs:disable WordPress.WP.AlternativeFunctions
+		$fh = @fopen( self::pages_index_file( $host, $base ), 'c+' );
+		if ( ! $fh ) {
+			return;
+		}
+		if ( flock( $fh, LOCK_EX ) ) {
+			$lines = array_filter( array_map( 'trim', explode( "\n", (string) stream_get_contents( $fh ) ) ) );
+			if ( ! in_array( $path, $lines, true ) ) {
+				$lines[] = $path;
+				$lines   = array_slice( $lines, -500 ); // Hard cap keeps the index small.
+				ftruncate( $fh, 0 );
+				rewind( $fh );
+				fwrite( $fh, implode( "\n", $lines ) . "\n" );
+			}
+			flock( $fh, LOCK_UN );
+		}
+		fclose( $fh );
+		// phpcs:enable
+	}
+
+	/**
+	 * Delete all cached copies (guest, user, device/variant) of one path.
+	 *
+	 * @param string $host Normalized host.
+	 * @param string $path Normalized path.
+	 * @return int Files deleted.
+	 */
+	private static function delete_path_files( $host, $path ) {
+		$dir     = self::cache_base_dir();
+		$deleted = 0;
+		foreach ( array_unique( array( $path, trailingslashit( $path ), untrailingslashit( $path ) ?: '/' ) ) as $variant ) {
+			$hash  = self::url_hash( $host, $variant );
+			$files = array_merge(
+				(array) glob( $dir . $hash . '-*.html' ),
+				(array) glob( $dir . 'users/*/' . $hash . '-*.html' )
+			);
+			foreach ( $files as $file ) {
+				if ( is_file( $file ) && @unlink( $file ) ) {
+					$deleted++;
 				}
 			}
 		}
+		return $deleted;
+	}
+
+	/**
+	 * Purge every indexed paginated page under a base path, then drop the index.
+	 *
+	 * @param string $host Normalized host.
+	 * @param string $path Normalized base path.
+	 * @return int Files deleted.
+	 */
+	private static function purge_paginated( $host, $path ) {
+		$file = self::pages_index_file( $host, trailingslashit( $path ) );
+		if ( ! is_file( $file ) ) {
+			return 0;
+		}
+		$deleted = 0;
+		// phpcs:disable WordPress.WP.AlternativeFunctions
+		$fh = @fopen( $file, 'c+' );
+		if ( ! $fh ) {
+			return 0;
+		}
+		if ( flock( $fh, LOCK_EX ) ) {
+			foreach ( array_filter( array_map( 'trim', explode( "\n", (string) stream_get_contents( $fh ) ) ) ) as $p ) {
+				$deleted += self::delete_path_files( $host, self::normalize_path( $p ) );
+			}
+			ftruncate( $fh, 0 );
+			flock( $fh, LOCK_UN );
+		}
+		fclose( $fh );
+		@unlink( $file );
+		// phpcs:enable
 		return $deleted;
 	}
 
@@ -1306,6 +1413,9 @@ class God_Seo_Speed_Engine {
 	 */
 	public static function purge_all() {
 		$deleted = 0;
+		foreach ( (array) glob( self::cache_base_dir() . '*.pages' ) as $idx ) {
+			@unlink( $idx );
+		}
 		foreach ( self::cache_files() as $file ) {
 			if ( is_file( $file ) && @unlink( $file ) ) {
 				$deleted++;

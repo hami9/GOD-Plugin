@@ -13,11 +13,35 @@ class God_Seo_Installer {
 	 * Run on plugin activation.
 	 */
 	public static function activate() {
+		// Decide before defaults are written: did this site already have settings?
+		$had_settings = self::has_existing_settings();
 		self::create_tables();
 		self::set_default_options();
 		self::register_capabilities();
+		if ( $had_settings ) {
+			// Reactivating an older install (e.g. files replaced while deactivated):
+			// run the same one-time migrations as an in-place upgrade.
+			self::migrate_safe_defaults();
+		} else {
+			// Fresh install: defaults are already the safe ones.
+			update_option( 'god_seo_safe_defaults_241', 1, false );
+		}
 		update_option( 'god_seo_db_version', GOD_SEO_VERSION );
 		flush_rewrite_rules();
+	}
+
+	/**
+	 * Does this site hold settings from an earlier install of the plugin?
+	 *
+	 * @return bool
+	 */
+	public static function has_existing_settings() {
+		foreach ( array( 'god_seo_speed', 'god_seo_options', 'god_seo_db_version', 'god_seo_ai' ) as $opt ) {
+			if ( false !== get_option( $opt ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -40,7 +64,7 @@ class God_Seo_Installer {
 			self::create_tables();
 			self::set_default_options();
 			self::register_capabilities();
-			self::migrate_safe_defaults( $installed );
+			self::migrate_safe_defaults();
 			update_option( 'god_seo_db_version', GOD_SEO_VERSION );
 		}
 	}
@@ -52,10 +76,15 @@ class God_Seo_Installer {
 	 * opt-ins; admins can re-enable them in GOD Rocket settings. Also stop
 	 * autoloading the option that holds the AI API key.
 	 *
-	 * @param string $from Previously installed version ('' on fresh install).
+	 * Runs once per site, keyed on the god_seo_safe_defaults_241 flag (set
+	 * immediately on fresh installs), not on the version string: 2.4.1's
+	 * activate() stamped the version without migrating, so sites reactivated on
+	 * 2.4.1 still lack the flag and are migrated on their next upgrade.
+	 *
+	 * @param string|null $from Unused; kept for backward compatibility.
 	 */
-	public static function migrate_safe_defaults( $from ) {
-		if ( '' === (string) $from || get_option( 'god_seo_safe_defaults_241' ) ) {
+	public static function migrate_safe_defaults( $from = null ) {
+		if ( get_option( 'god_seo_safe_defaults_241' ) ) {
 			return;
 		}
 		$speed = get_option( 'god_seo_speed' );

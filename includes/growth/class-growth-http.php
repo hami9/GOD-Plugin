@@ -63,12 +63,8 @@ class God_Seo_Growth_Http {
 			'error'          => '',
 		);
 
-		$ok = God_Seo_Http_Policy::validate( $url, array( 'allow_self' => true ) );
-		if ( is_wp_error( $ok ) ) {
-			$result['error'] = $ok->get_error_message();
-			return $result;
-		}
-
+		// Both paths below validate every hop and connect only to the IP approved
+		// in that same check (one DNS lookup per hop: no rebinding window).
 		if ( function_exists( 'curl_init' ) ) {
 			return self::fetch_curl( $url, $args, $result );
 		}
@@ -125,9 +121,13 @@ class God_Seo_Growth_Http {
 		$total_ms  = 0;
 		$redirects = array();
 		for ( $hop = 0; $hop <= 5; $hop++ ) {
-			$ok = God_Seo_Http_Policy::validate( $current, array( 'allow_self' => true ) );
-			if ( is_wp_error( $ok ) ) {
-				$result['error'] = $ok->get_error_message();
+			$target = God_Seo_Http_Policy::check( $current, array( 'allow_self' => true ) );
+			if ( is_wp_error( $target ) ) {
+				$result['error'] = $target->get_error_message();
+				return $result;
+			}
+			if ( $target['pin'] && ( ! defined( 'CURLOPT_RESOLVE' ) || ( defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ) ) ) {
+				$result['error'] = God_Seo_Http_Policy::pin_unavailable_error()->get_error_message();
 				return $result;
 			}
 			$headers   = array();
@@ -173,28 +173,17 @@ class God_Seo_Growth_Http {
 					},
 				)
 			);
-			// Pin the validated address (the hop was resolved by validate()).
-			$parts = wp_parse_url( $current );
-			$host  = isset( $parts['host'] ) ? $parts['host'] : '';
-			if ( '' !== $host && ! filter_var( trim( $host, '[]' ), FILTER_VALIDATE_IP ) && ! God_Seo_Http_Policy::is_own_host( $host ) ) {
-				$ip4 = '';
-				foreach ( God_Seo_Http_Policy::resolve( $host ) as $ip ) {
-					if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
-						$ip4 = $ip;
-						break;
-					}
-				}
-				if ( '' !== $ip4 ) {
-					$port = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === strtolower( $parts['scheme'] ) ? 443 : 80 );
-					curl_setopt( $ch, CURLOPT_RESOLVE, array( $host . ':' . $port . ':' . $ip4 ) );
-				}
+			// Connect only to the address check() approved: never resolve the name again.
+			if ( $target['pin'] ) {
+				curl_setopt( $ch, CURLOPT_RESOLVE, array( $target['pin'] ) );
 			}
-			if ( defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ) {
+			if ( ! $target['pin'] && defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ) {
 				curl_setopt( $ch, CURLOPT_PROXY, WP_PROXY_HOST . ( defined( 'WP_PROXY_PORT' ) ? ':' . WP_PROXY_PORT : '' ) );
 			}
 			$exec = curl_exec( $ch );
 			if ( false === $exec && ! $truncated ) {
-				$result['error'] = curl_error( $ch );
+				$result['error']      = curl_error( $ch );
+				$result['primary_ip'] = (string) curl_getinfo( $ch, CURLINFO_PRIMARY_IP );
 				curl_close( $ch );
 				return $result;
 			}
@@ -214,6 +203,7 @@ class God_Seo_Growth_Http {
 			$result['body']           = $body;
 			$result['ttfb']           = (int) round( $info['starttransfer_time'] * 1000 );
 			$result['ttfb_available'] = true;
+			$result['primary_ip']     = isset( $info['primary_ip'] ) ? (string) $info['primary_ip'] : '';
 			$result['total']          = $total_ms;
 			$result['size']           = strlen( $body );
 			$result['final_url']      = $current;
@@ -244,22 +234,16 @@ class God_Seo_Growth_Http {
 				break;
 			}
 			$seen[ $cur ] = true;
-			$ok           = God_Seo_Http_Policy::validate( $cur, array( 'allow_self' => true ) );
-			if ( is_wp_error( $ok ) ) {
-				$chain[] = array(
-					'url'    => $cur,
-					'status' => 0,
-				);
-				break;
-			}
-			$r            = wp_remote_head(
+			// One validated, IP-pinned hop at a time (redirects are not followed here).
+			$r = God_Seo_Http_Policy::request(
 				$cur,
 				array(
+					'method'      => 'HEAD',
 					'redirection' => 0,
 					'timeout'     => 10,
-					'sslverify'   => God_Seo_Http_Policy::ssl_verify( $cur ),
 					'user-agent'  => self::DESKTOP_UA,
-				)
+				),
+				array( 'allow_self' => true )
 			);
 			if ( is_wp_error( $r ) ) {
 				$chain[] = array(
@@ -308,7 +292,10 @@ class God_Seo_Growth_Http {
 		$bundle   = ABSPATH . WPINC . '/certificates/ca-bundle.crt';
 		foreach ( $urls as $u ) {
 			// Policy: public hosts (or this site) only; blocked URLs are never requested.
-			if ( is_wp_error( God_Seo_Http_Policy::validate( $u, array( 'allow_self' => true ) ) ) ) {
+			// Third-party hosts are pinned to the approved IP via a cURL hook; if this
+			// PHP cannot pin, they are not requested at all.
+			$target = God_Seo_Http_Policy::check( $u, array( 'allow_self' => true ) );
+			if ( is_wp_error( $target ) || ( $target['pin'] && ! God_Seo_Http_Policy::can_pin() ) ) {
 				$out[ $u ] = array(
 					'status'   => 0,
 					'bytes'    => 0,
@@ -318,14 +305,27 @@ class God_Seo_Growth_Http {
 				);
 				continue;
 			}
+			$req_options = array(
+				'verify' => God_Seo_Http_Policy::ssl_verify( $u ) ? ( file_exists( $bundle ) ? $bundle : true ) : false,
+			);
+			if ( $target['pin'] ) {
+				$hooks_class = class_exists( '\WpOrg\Requests\Hooks' ) ? '\WpOrg\Requests\Hooks' : 'Requests_Hooks';
+				$hooks       = new $hooks_class();
+				$entry       = $target['pin'];
+				$hooks->register(
+					'curl.before_request',
+					function ( &$handle ) use ( $entry ) {
+						curl_setopt( $handle, CURLOPT_RESOLVE, array( $entry ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+					}
+				);
+				$req_options['hooks'] = $hooks;
+			}
 			$map[]                         = $u;
 			$requests[ count( $map ) - 1 ] = array(
 				'url'     => $u,
 				'type'    => 'HEAD',
 				'headers' => array( 'Accept-Encoding' => 'gzip, br' ),
-				'options' => array(
-					'verify' => God_Seo_Http_Policy::ssl_verify( $u ) ? ( file_exists( $bundle ) ? $bundle : true ) : false,
-				),
+				'options' => $req_options,
 			);
 		}
 		if ( empty( $requests ) ) {

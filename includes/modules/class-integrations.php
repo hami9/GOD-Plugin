@@ -7,6 +7,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! class_exists( 'God_Seo_Ownership' ) ) {
+	require_once dirname( __DIR__ ) . '/class-seo-ownership.php';
+}
+
 class God_Seo_Integrations {
 
 	/**
@@ -149,7 +153,7 @@ class God_Seo_Integrations {
 	 * Output SEO Meta & Schema in Classic AMP templates.
 	 */
 	public function output_amp_seo_meta() {
-		if ( ! is_singular() ) {
+		if ( ! is_singular() || ! God_Seo_Ownership::owns( 'head' ) ) {
 			return;
 		}
 		$post = get_queried_object();
@@ -164,6 +168,9 @@ class God_Seo_Integrations {
 	 * Output QAPage Schema for bbPress topics.
 	 */
 	public function maybe_output_bbpress_qa_schema() {
+		if ( ! God_Seo_Ownership::owns( 'schema' ) ) {
+			return;
+		}
 		if ( function_exists( 'bbp_is_single_topic' ) && bbp_is_single_topic() ) {
 			$topic_id = get_the_ID();
 			if ( ! God_Seo_Helper::is_post_publicly_readable( $topic_id ) ) {

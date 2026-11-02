@@ -3,7 +3,7 @@
  * Plugin Name:       GOD SEO & GOD Rocket – Persian AI SEO, GEO & Speed Suite
  * Plugin URI:        https://hami9.ir/
  * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
- * Version:           2.4.1
+ * Version:           2.4.2
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.4.1' );
+define( 'GOD_SEO_VERSION', '2.4.2' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -76,6 +76,7 @@ final class God_Seo_Main {
 	private function includes() {
 		require_once GOD_SEO_PATH . 'includes/class-helper.php';
 		require_once GOD_SEO_PATH . 'includes/class-http-policy.php';
+		require_once GOD_SEO_PATH . 'includes/class-seo-ownership.php';
 		require_once GOD_SEO_PATH . 'includes/class-installer.php';
 		require_once GOD_SEO_PATH . 'includes/class-avalai-client.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-module-manager.php';

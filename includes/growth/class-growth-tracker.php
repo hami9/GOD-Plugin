@@ -23,7 +23,8 @@ class God_Seo_Growth_Tracker {
 	const BUFFER_HEADER    = "<?php exit; ?>\n";
 	const VITALS_PER_KEY   = 40;      // Reservoir size per day/path/device per batch.
 	const LIVE_MAX         = 500;     // Sessions kept in the realtime activity window.
-	const RATE_LIMIT       = 120;     // Beacons per IP per minute (shared CDN/NAT IPs need headroom).
+	const RATE_MAP_MAX     = 5000;    // Max distinct IP hashes per minute window (bounds the counter file).
+	const RATE_LIMIT       = 120;    // Beacons per IP per minute (shared CDN/NAT IPs need headroom).
 
 	/**
 	 * Constructor: front-end hooks only.
@@ -195,14 +196,13 @@ class God_Seo_Growth_Tracker {
 			return false;
 		}
 		// wp_salt() is not available this early in the load; use the config constants directly.
-		$salt = ( defined( 'AUTH_SALT' ) ? AUTH_SALT : '' ) . ( defined( 'NONCE_SALT' ) ? NONCE_SALT : '' ) . ( defined( 'DB_NAME' ) ? DB_NAME : '' );
-		$key  = 'god_seo_rl_' . substr( hash( 'sha256', $ip . $salt . gmdate( 'YmdHi' ) ), 0, 20 );
-		$max  = (int) apply_filters( 'god_seo_collect_rate_limit', self::RATE_LIMIT );
-		// The collector is designed to avoid DB writes per beacon. With a persistent
-		// object cache the counter is cheap; without one, limiting would cost an
-		// options-table write per page view, so it is opt-in via this filter.
+		$salt   = ( defined( 'AUTH_SALT' ) ? AUTH_SALT : '' ) . ( defined( 'NONCE_SALT' ) ? NONCE_SALT : '' ) . ( defined( 'DB_NAME' ) ? DB_NAME : '' );
+		$window = gmdate( 'YmdHi' );
+		$hash   = hash( 'sha256', $ip . $salt . $window );
+		$max    = (int) apply_filters( 'god_seo_collect_rate_limit', self::RATE_LIMIT );
 		if ( wp_using_ext_object_cache() ) {
-			$n = (int) wp_cache_get( $key, 'god_seo_rl' );
+			$key = 'god_seo_rl_' . substr( $hash, 0, 20 );
+			$n   = (int) wp_cache_get( $key, 'god_seo_rl' );
 			if ( $n >= $max ) {
 				return true;
 			}
@@ -211,15 +211,61 @@ class God_Seo_Growth_Tracker {
 			}
 			return false;
 		}
-		if ( ! apply_filters( 'god_seo_collect_rate_limit_db', false ) ) {
+		return self::file_rate_limited( substr( $hash, 0, 16 ), $window, $max );
+	}
+
+	/**
+	 * File-based fixed-window counter: one JSON map (hash => count) per minute, guarded by flock.
+	 * No DB write per beacon. Fails open on any I/O problem. Counter files older than two minutes
+	 * are deleted opportunistically when a new window file is created.
+	 *
+	 * @param string $id     Salted IP hash (truncated).
+	 * @param string $window Minute window (YmdHi).
+	 * @param int    $max    Limit per window.
+	 * @return bool True when the limit is exceeded.
+	 */
+	private static function file_rate_limited( $id, $window, $max ) {
+		$dir = self::ensure_dir();
+		$fh  = @fopen( $dir . 'rl-' . $window . '.php', 'c+' ); // phpcs:ignore
+		if ( ! $fh ) {
 			return false;
 		}
-		$n    = (int) get_transient( $key );
-		if ( $n >= $max ) {
-			return true;
+		$limited = false;
+		$fresh   = false;
+		if ( flock( $fh, LOCK_EX ) ) {
+			$stat = fstat( $fh );
+			$size = $stat ? (int) $stat['size'] : 0;
+			$map  = array();
+			$hl   = strlen( self::BUFFER_HEADER );
+			if ( $size > $hl ) {
+				fseek( $fh, $hl );
+				$map = json_decode( (string) fread( $fh, $size - $hl ), true );
+				$map = is_array( $map ) ? $map : array();
+			} else {
+				$fresh = true;
+			}
+			$n = isset( $map[ $id ] ) ? (int) $map[ $id ] : 0;
+			if ( $n >= $max ) {
+				$limited = true;
+			} elseif ( isset( $map[ $id ] ) || count( $map ) < self::RATE_MAP_MAX ) {
+				$map[ $id ] = $n + 1;
+				ftruncate( $fh, 0 );
+				rewind( $fh );
+				fwrite( $fh, self::BUFFER_HEADER . wp_json_encode( $map ) ); // phpcs:ignore
+				fflush( $fh );
+			}
+			flock( $fh, LOCK_UN );
 		}
-		set_transient( $key, $n + 1, 90 );
-		return false;
+		fclose( $fh ); // phpcs:ignore
+		if ( $fresh ) {
+			$cut = time() - 120;
+			foreach ( (array) glob( $dir . 'rl-*.php' ) as $old ) {
+				if ( @filemtime( $old ) < $cut ) { // phpcs:ignore
+					@unlink( $old ); // phpcs:ignore
+				}
+			}
+		}
+		return $limited;
 	}
 
 	/**
@@ -345,11 +391,11 @@ class God_Seo_Growth_Tracker {
 	}
 
 	/**
-	 * Append a row to the buffer file (size cap checked inside the append lock).
+	 * Create the buffer directory (with deny rules) if needed.
 	 *
-	 * @param array $row Row.
+	 * @return string Directory path with trailing slash.
 	 */
-	public static function append_buffer( $row ) {
+	private static function ensure_dir() {
 		$dir = self::buffer_dir();
 		if ( ! is_dir( $dir ) ) {
 			wp_mkdir_p( $dir );
@@ -358,20 +404,96 @@ class God_Seo_Growth_Tracker {
 			@file_put_contents( $dir . '.htaccess', "Require all denied\nDeny from all\n" );
 			// phpcs:enable
 		}
-		$fh = @fopen( $dir . 'buffer.php', 'ab' ); // phpcs:ignore
-		if ( ! $fh ) {
-			return;
-		}
-		if ( flock( $fh, LOCK_EX ) ) {
-			$stat = fstat( $fh );
-			$size = $stat ? (int) $stat['size'] : 0;
-			if ( $size <= self::MAX_BUFFER_BYTES ) {
-				fwrite( $fh, ( 0 === $size ? self::BUFFER_HEADER : '' ) . wp_json_encode( $row ) . "\n" ); // phpcs:ignore
-				fflush( $fh );
+		return $dir;
+	}
+
+	/**
+	 * Append a row to the buffer file (size cap checked inside the append lock). The aggregator
+	 * rotates the buffer by renaming it, so after taking the lock the handle is verified to still be
+	 * the file at the buffer path; otherwise the path is reopened (bounded retries).
+	 *
+	 * @param array $row Row.
+	 */
+	public static function append_buffer( $row ) {
+		$dir  = self::ensure_dir();
+		$path = $dir . 'buffer.php';
+		// Appenders and rotation serialize on a separate lock file. The buffer is
+		// opened and closed while the lock is held, so no handle to it is open when
+		// rotation renames it (Windows cannot rename a file with open handles).
+		$lock = self::buffer_lock( $dir );
+		for ( $attempt = 0; $attempt < 3; $attempt++ ) {
+			$fh = @fopen( $path, 'ab' ); // phpcs:ignore
+			if ( ! $fh ) {
+				break;
 			}
-			flock( $fh, LOCK_UN );
+			$done = self::write_locked( $fh, $path, $row );
+			fclose( $fh ); // phpcs:ignore
+			if ( null !== $done ) {
+				break;
+			}
 		}
-		fclose( $fh ); // phpcs:ignore
+		self::buffer_unlock( $lock );
+	}
+
+	/**
+	 * Take the exclusive buffer lock (lock file next to the buffer).
+	 *
+	 * @param string $dir Buffer directory.
+	 * @return resource|null Lock handle, or null when locking is unavailable.
+	 */
+	private static function buffer_lock( $dir ) {
+		$lock = @fopen( $dir . 'buffer.lock', 'c' ); // phpcs:ignore
+		if ( ! $lock ) {
+			return null;
+		}
+		if ( ! flock( $lock, LOCK_EX ) ) {
+			fclose( $lock ); // phpcs:ignore
+			return null;
+		}
+		return $lock;
+	}
+
+	/**
+	 * Release the buffer lock.
+	 *
+	 * @param resource|null $lock Lock handle.
+	 */
+	private static function buffer_unlock( $lock ) {
+		if ( $lock ) {
+			flock( $lock, LOCK_UN );
+			fclose( $lock ); // phpcs:ignore
+		}
+	}
+
+	/**
+	 * Lock an open buffer handle, make sure it is still the file at $path, and append the row.
+	 *
+	 * @param resource $fh   Handle opened in append mode.
+	 * @param string   $path Buffer path.
+	 * @param array    $row  Row.
+	 * @return bool|null True when written, false when skipped (size cap / lock failure), null when the
+	 *                   handle is stale (file rotated away) and the caller must reopen.
+	 */
+	public static function write_locked( $fh, $path, $row ) {
+		if ( ! flock( $fh, LOCK_EX ) ) {
+			return false;
+		}
+		clearstatcache( true, $path );
+		$stat = fstat( $fh );
+		$disk = @stat( $path ); // phpcs:ignore
+		if ( ! $disk || ! $stat || ( ! empty( $stat['ino'] ) && ( $stat['ino'] !== $disk['ino'] || $stat['dev'] !== $disk['dev'] ) ) ) {
+			flock( $fh, LOCK_UN );
+			return null;
+		}
+		$size    = (int) $stat['size'];
+		$written = false;
+		if ( $size <= self::MAX_BUFFER_BYTES ) {
+			fwrite( $fh, ( 0 === $size ? self::BUFFER_HEADER : '' ) . wp_json_encode( $row ) . "\n" ); // phpcs:ignore
+			fflush( $fh );
+			$written = true;
+		}
+		flock( $fh, LOCK_UN );
+		return $written;
 	}
 
 	/**
@@ -432,8 +554,8 @@ class God_Seo_Growth_Tracker {
 	 * Cron: fold the buffer into aggregated tables.
 	 *
 	 * One worker at a time (flock on a lock file, released automatically if the process dies).
-	 * The live buffer is rotated into a uniquely named processing file under the same LOCK_EX the
-	 * appenders use; processing files left over by crashed runs are recovered first. Each file is
+	 * The live buffer is rotated into a uniquely named processing file by an atomic rename under the
+	 * same LOCK_EX the appenders use; processing files left over by crashed runs are recovered first. Each file is
 	 * written in ONE DB transaction with atomic upserts and deleted only after COMMIT; on any
 	 * failure it is kept and retried on the next run.
 	 *
@@ -473,41 +595,35 @@ class God_Seo_Growth_Tracker {
 	}
 
 	/**
-	 * Move the live buffer into a uniquely named processing file while holding the appenders' lock.
+	 * Move the live buffer to a uniquely named processing file with an atomic rename() while holding
+	 * the appenders' lock. Nothing is copied or truncated, so a crash can neither duplicate nor lose
+	 * events: before the rename they are in the buffer, after it in the processing file. Appenders
+	 * holding a handle to the old file detect the rotation and reopen the buffer path.
+	 *
+	 * @return string|null Processing file path, or null when nothing was rotated.
 	 */
-	private static function rotate_buffer() {
-		$file = self::buffer_dir() . 'buffer.php';
+	public static function rotate_buffer() {
+		$dir  = self::buffer_dir();
+		$file = $dir . 'buffer.php';
 		if ( ! file_exists( $file ) ) {
-			return;
+			return null;
 		}
-		$fh = @fopen( $file, 'r+' ); // phpcs:ignore
-		if ( ! $fh ) {
-			return;
+		$lock = self::buffer_lock( $dir );
+		if ( ! $lock ) {
+			return null; // Never rotate without the lock: an appender could be mid-write.
 		}
-		if ( flock( $fh, LOCK_EX ) ) {
-			$stat = fstat( $fh );
-			$size = $stat ? (int) $stat['size'] : 0;
-			if ( $size > strlen( self::BUFFER_HEADER ) ) {
-				$work = self::buffer_dir() . 'processing-' . time() . '-' . str_replace( '.', '', uniqid( '', true ) ) . '.php';
-				$out  = @fopen( $work, 'xb' ); // phpcs:ignore
-				if ( $out ) {
-					rewind( $fh );
-					$copied = stream_copy_to_stream( $fh, $out );
-					fflush( $out );
-					fclose( $out ); // phpcs:ignore
-					if ( $copied === $size ) {
-						ftruncate( $fh, 0 );
-						rewind( $fh );
-						fwrite( $fh, self::BUFFER_HEADER ); // phpcs:ignore
-						fflush( $fh );
-					} else {
-						@unlink( $work ); // phpcs:ignore
-					}
-				}
+		$work = null;
+		clearstatcache( true, $file );
+		// No buffer handle is open here (appenders close it before releasing the
+		// lock), so rename() also works on Windows.
+		if ( file_exists( $file ) && (int) filesize( $file ) > strlen( self::BUFFER_HEADER ) ) {
+			$target = $dir . 'processing-' . time() . '-' . str_replace( '.', '', uniqid( '', true ) ) . '.php';
+			if ( @rename( $file, $target ) ) { // phpcs:ignore
+				$work = $target;
 			}
-			flock( $fh, LOCK_UN );
 		}
-		fclose( $fh ); // phpcs:ignore
+		self::buffer_unlock( $lock );
+		return $work;
 	}
 
 	/**

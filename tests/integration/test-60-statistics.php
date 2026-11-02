@@ -317,15 +317,12 @@ god_test( 'F15: collector rejects cross-origin beacons and floods', function () 
 	god_assert( ! God_Seo_Growth_Tracker::origin_allowed( 'null', '' ), 'opaque origin rejected' );
 
 	$ip = 'godtest-ip-' . wp_generate_password( 6, false );
-	// Without a persistent object cache the limiter is off unless opted in (no DB write per beacon).
-	god_assert( ! God_Seo_Growth_Tracker::rate_limited( $ip . 'off' ) || wp_using_ext_object_cache(), 'off by default without object cache' );
-	add_filter( 'god_seo_collect_rate_limit_db', '__return_true' );
+	// Without a persistent object cache the limiter is file-based (no DB write per beacon).
 	for ( $i = 0; $i < God_Seo_Growth_Tracker::RATE_LIMIT; $i++ ) {
 		god_assert( ! God_Seo_Growth_Tracker::rate_limited( $ip ), 'under the limit #' . $i );
 	}
 	god_assert( God_Seo_Growth_Tracker::rate_limited( $ip ), 'over the limit blocked' );
 	god_assert( ! God_Seo_Growth_Tracker::rate_limited( $ip . 'other' ), 'other IP unaffected' );
-	remove_filter( 'god_seo_collect_rate_limit_db', '__return_true' );
 	$stored = $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE '%god_seo_rl_%'" ); // phpcs:ignore
 	foreach ( $stored as $name ) {
 		god_assert_not_contains( $ip, $name, 'raw IP is not stored' );

@@ -157,6 +157,22 @@ class God_Seo_Http_Policy {
 	 * @return true|WP_Error
 	 */
 	public static function validate( $url, $policy = array() ) {
+		$target = self::check( $url, $policy );
+		return is_wp_error( $target ) ? $target : true;
+	}
+
+	/**
+	 * Validate a URL and return the exact connection target that was approved.
+	 *
+	 * Callers that connect must use the returned 'pin' (cURL CURLOPT_RESOLVE entry)
+	 * so the connection goes to the IP checked here: resolving the name a second
+	 * time would reopen a DNS-rebinding window.
+	 *
+	 * @param string $url    URL.
+	 * @param array  $policy See validate().
+	 * @return array|WP_Error { host, port, ips (approved IPs, empty when no pin is needed), pin (string|null) }
+	 */
+	public static function check( $url, $policy = array() ) {
 		$policy = wp_parse_args(
 			$policy,
 			array(
@@ -178,12 +194,26 @@ class God_Seo_Http_Policy {
 		if ( isset( $parts['user'] ) || isset( $parts['pass'] ) ) {
 			return new WP_Error( 'god_seo_url_userinfo', 'آدرس نباید شامل نام کاربری یا رمز باشد.' );
 		}
-		$host = $parts['host'];
-		if ( $policy['allow_self'] && self::is_own_host( $host ) ) {
-			return true;
-		}
+		$host = trim( (string) $parts['host'], '[]' );
 		$port = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === $scheme ? 443 : 80 );
-		if ( ! in_array( $port, (array) apply_filters( 'god_seo_http_policy_ports', self::ALLOWED_PORTS ), true ) ) {
+		$none = array(
+			'host' => $host,
+			'port' => $port,
+			'ips'  => array(),
+			'pin'  => null,
+		);
+		$allowed_ports = (array) apply_filters( 'god_seo_http_policy_ports', self::ALLOWED_PORTS );
+		if ( $policy['allow_self'] && self::is_own_host( $host ) ) {
+			// The site's own host is trusted (no pin), but only on web ports or the
+			// port the site itself runs on: never e.g. own-host:6379 or :22.
+			$home      = wp_parse_url( home_url() );
+			$home_port = isset( $home['port'] ) ? (int) $home['port'] : ( isset( $home['scheme'] ) && 'https' === strtolower( $home['scheme'] ) ? 443 : 80 );
+			if ( $port !== $home_port && ! in_array( $port, $allowed_ports, true ) ) {
+				return new WP_Error( 'god_seo_url_port', 'پورت مقصد مجاز نیست.' );
+			}
+			return $none;
+		}
+		if ( ! in_array( $port, $allowed_ports, true ) ) {
 			return new WP_Error( 'god_seo_url_port', 'پورت مقصد مجاز نیست.' );
 		}
 		$ips = self::resolve( $host );
@@ -195,7 +225,45 @@ class God_Seo_Http_Policy {
 				return new WP_Error( 'god_seo_url_private', 'درخواست به آدرس‌های داخلی/خصوصی مجاز نیست.' );
 			}
 		}
-		return true;
+		if ( filter_var( $host, FILTER_VALIDATE_IP ) ) {
+			return $none; // An IP literal is connected to as-is; nothing to re-resolve.
+		}
+		$ip           = $ips[0];
+		$none['ips']  = $ips;
+		$none['pin']  = $host . ':' . $port . ':' . ( false !== strpos( $ip, ':' ) ? '[' . $ip . ']' : $ip );
+		return $none;
+	}
+
+	/**
+	 * Can this PHP pin connections (cURL with CURLOPT_RESOLVE)? Without it a
+	 * hostname would be resolved again by the transport, so requests to
+	 * third-party hosts are refused rather than sent unpinned.
+	 *
+	 * @return bool
+	 */
+	public static function can_pin() {
+		if ( ! function_exists( 'curl_init' ) || ! defined( 'CURLOPT_RESOLVE' ) ) {
+			return false;
+		}
+		if ( defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ) {
+			return false; // The proxy resolves the name itself; the pin would not apply.
+		}
+		if ( class_exists( '\WpOrg\Requests\Transport\Curl' ) ) {
+			return (bool) \WpOrg\Requests\Transport\Curl::test();
+		}
+		if ( class_exists( 'Requests_Transport_cURL' ) ) {
+			return (bool) Requests_Transport_cURL::test();
+		}
+		return false;
+	}
+
+	/**
+	 * Error returned when a third-party host would have to be resolved twice.
+	 *
+	 * @return WP_Error
+	 */
+	public static function pin_unavailable_error() {
+		return new WP_Error( 'god_seo_url_unpinnable', 'برای درخواست امن به سایت‌های دیگر، افزونه cURL در PHP لازم است (و نباید از پروکسی استفاده شود).' );
 	}
 
 	/**
@@ -235,15 +303,40 @@ class God_Seo_Http_Policy {
 		$hops                = array();
 		$current             = $url;
 		for ( $i = 0; $i <= $max_redirects; $i++ ) {
-			$ok = self::validate( $current, $policy );
-			if ( is_wp_error( $ok ) ) {
-				return $ok;
+			$target = self::check( $current, $policy );
+			if ( is_wp_error( $target ) ) {
+				return $target;
+			}
+			if ( $target['pin'] && ! self::can_pin() ) {
+				return self::pin_unavailable_error();
 			}
 			$args['sslverify'] = self::ssl_verify( $current );
-			$pin               = self::pin_resolved_ip( $current );
-			$resp              = wp_remote_request( $current, $args );
-			if ( $pin ) {
-				remove_action( 'http_api_curl', $pin, 10 );
+			$pinned            = false;
+			$short             = false;
+			$hook              = null;
+			$observer          = null;
+			if ( $target['pin'] ) {
+				$entry    = $target['pin'];
+				$hook     = function ( $handle ) use ( $entry, &$pinned ) {
+					curl_setopt( $handle, CURLOPT_RESOLVE, array( $entry ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+					$pinned = true;
+				};
+				$observer = function ( $pre ) use ( &$short ) {
+					$short = false !== $pre; // Answered without a network connection.
+					return $pre;
+				};
+				add_action( 'http_api_curl', $hook, PHP_INT_MAX, 1 );
+				add_filter( 'pre_http_request', $observer, PHP_INT_MAX, 1 );
+			}
+			$resp = wp_remote_request( $current, $args );
+			if ( $hook ) {
+				remove_action( 'http_api_curl', $hook, PHP_INT_MAX );
+				remove_filter( 'pre_http_request', $observer, PHP_INT_MAX );
+				if ( ! $pinned && ! $short ) {
+					// The transport did not use cURL: the response came from an unpinned
+					// connection, so do not hand it to the caller.
+					return self::pin_unavailable_error();
+				}
 			}
 			if ( is_wp_error( $resp ) ) {
 				return $resp;
@@ -264,39 +357,6 @@ class God_Seo_Http_Policy {
 			return $resp;
 		}
 		return new WP_Error( 'god_seo_too_many_redirects', 'تعداد ریدایرکت‌ها بیش از حد مجاز است.' );
-	}
-
-	/**
-	 * DNS-rebinding guard: when cURL performs the request, connect to the IP that
-	 * validate() just approved instead of resolving the name a second time.
-	 * Returns the hooked callback (to remove after the request) or null.
-	 *
-	 * @param string $url Validated URL.
-	 * @return callable|null
-	 */
-	private static function pin_resolved_ip( $url ) {
-		$parts = wp_parse_url( $url );
-		$host  = isset( $parts['host'] ) ? trim( $parts['host'], '[]' ) : '';
-		if ( '' === $host || filter_var( $host, FILTER_VALIDATE_IP ) || self::is_own_host( $host ) || ! defined( 'CURLOPT_RESOLVE' ) ) {
-			return null;
-		}
-		$ips = self::resolve( $host );
-		if ( empty( $ips ) ) {
-			return null;
-		}
-		foreach ( $ips as $ip ) {
-			if ( ! self::is_public_ip( $ip ) ) {
-				return null; // validate() will reject on the next hop; never pin a private IP.
-			}
-		}
-		$port = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === strtolower( (string) $parts['scheme'] ) ? 443 : 80 );
-		$ip   = $ips[0];
-		$pin  = function ( $handle ) use ( $host, $port, $ip ) {
-			$addr = false !== strpos( $ip, ':' ) ? '[' . $ip . ']' : $ip;
-			curl_setopt( $handle, CURLOPT_RESOLVE, array( $host . ':' . $port . ':' . $addr ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		};
-		add_action( 'http_api_curl', $pin, 10, 1 );
-		return $pin;
 	}
 
 	/**
