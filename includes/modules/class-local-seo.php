@@ -23,22 +23,44 @@ class God_Seo_Local_Seo {
 	 */
 	public function output_geo_location_meta() {
 		$local = get_option( 'god_seo_local', array() );
-		if ( empty( $local['latitude'] ) || empty( $local['longitude'] ) ) {
+		if ( ! self::has_real_geo( $local ) ) {
 			return;
 		}
 
-		$lat  = sanitize_text_field( $local['latitude'] );
-		$lng  = sanitize_text_field( $local['longitude'] );
-		$city = ! empty( $local['city'] ) ? sanitize_text_field( $local['city'] ) : 'تهران';
+		$lat    = sanitize_text_field( $local['latitude'] );
+		$lng    = sanitize_text_field( $local['longitude'] );
+		$city   = ! empty( $local['city'] ) ? sanitize_text_field( $local['city'] ) : '';
+		$region = ! empty( $local['country'] ) ? sanitize_text_field( $local['country'] ) : 'IR';
 
-		echo '<meta name="geo.region" content="IR" />' . "\n";
-		echo '<meta name="geo.placename" content="' . esc_attr( $city ) . '" />' . "\n";
+		echo '<meta name="geo.region" content="' . esc_attr( $region ) . '" />' . "\n";
+		if ( '' !== $city ) {
+			echo '<meta name="geo.placename" content="' . esc_attr( $city ) . '" />' . "\n";
+		}
 		echo '<meta name="geo.position" content="' . esc_attr( $lat . ';' . $lng ) . '" />' . "\n";
 		echo '<meta name="ICBM" content="' . esc_attr( $lat . ', ' . $lng ) . '" />' . "\n";
 	}
 
 	/**
+	 * Installer placeholder coordinates (Tehran) are not a real business location.
+	 *
+	 * @param array $local Local SEO settings.
+	 * @return bool
+	 */
+	private static function has_real_geo( $local ) {
+		if ( empty( $local['latitude'] ) || empty( $local['longitude'] ) ) {
+			return false;
+		}
+		$is_default = abs( (float) $local['latitude'] - 35.6892 ) < 0.00001 && abs( (float) $local['longitude'] - 51.3890 ) < 0.00001;
+		return ! $is_default;
+	}
+
+	/**
 	 * Build Organization / LocalBusiness Schema node for @graph.
+	 *
+	 * The full LocalBusiness node (address, hours, geo, price range) is only
+	 * emitted once a real street address is saved; installer defaults are never
+	 * published as facts. Until then a minimal Organization node is returned so
+	 * the publisher reference stays valid.
 	 *
 	 * @return array
 	 */
@@ -54,40 +76,67 @@ class God_Seo_Local_Seo {
 			}
 		}
 
-		$days = ! empty( $local['opening_days'] ) ? array_map( 'trim', explode( ',', $local['opening_days'] ) ) : array( 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday' );
+		$has_address = ! empty( $local['street_address'] );
+		// The installer seeds the admin e-mail; do not publish it as a business contact.
+		$email = ! empty( $local['email'] ) && get_option( 'admin_email' ) !== $local['email'] ? $local['email'] : '';
 
 		$node = array(
-			'@type'       => $type,
-			'@id'         => home_url( '/#organization' ),
-			'name'        => $name,
-			'url'         => home_url( '/' ),
-			'telephone'   => ! empty( $local['phone'] ) ? $local['phone'] : '',
-			'email'       => ! empty( $local['email'] ) ? $local['email'] : get_option( 'admin_email' ),
-			'priceRange'  => ! empty( $local['price_range'] ) ? $local['price_range'] : '$$',
-			'address'     => array(
-				'@type'           => 'PostalAddress',
-				'streetAddress'   => ! empty( $local['street_address'] ) ? $local['street_address'] : '',
-				'addressLocality' => ! empty( $local['city'] ) ? $local['city'] : 'تهران',
-				'addressRegion'   => ! empty( $local['province'] ) ? $local['province'] : 'تهران',
-				'postalCode'      => ! empty( $local['postal_code'] ) ? $local['postal_code'] : '',
-				'addressCountry'  => ! empty( $local['country'] ) ? $local['country'] : 'IR',
-			),
-			'openingHoursSpecification' => array(
-				array(
-					'@type'     => 'OpeningHoursSpecification',
-					'dayOfWeek' => $days,
-					'opens'     => ! empty( $local['opens'] ) ? $local['opens'] : '09:00',
-					'closes'    => ! empty( $local['closes'] ) ? $local['closes'] : '18:00',
-				),
-			),
+			'@type' => $has_address ? $type : 'Organization',
+			'@id'   => home_url( '/#organization' ),
+			'name'  => $name,
+			'url'   => home_url( '/' ),
 		);
+		if ( ! empty( $local['phone'] ) ) {
+			$node['telephone'] = $local['phone'];
+		}
+		if ( '' !== $email ) {
+			$node['email'] = $email;
+		}
+
+		if ( $has_address ) {
+			$address = array(
+				'@type'         => 'PostalAddress',
+				'streetAddress' => $local['street_address'],
+			);
+			foreach ( array(
+				'addressLocality' => 'city',
+				'addressRegion'   => 'province',
+				'postalCode'      => 'postal_code',
+				'addressCountry'  => 'country',
+			) as $schema_key => $opt_key ) {
+				if ( ! empty( $local[ $opt_key ] ) ) {
+					$address[ $schema_key ] = $local[ $opt_key ];
+				}
+			}
+			$node['address'] = $address;
+
+			// Price range and hours are omitted while they still equal the installer defaults.
+			if ( ! empty( $local['price_range'] ) && '$$' !== $local['price_range'] ) {
+				$node['priceRange'] = $local['price_range'];
+			}
+
+			$days_raw = ! empty( $local['opening_days'] ) ? (string) $local['opening_days'] : '';
+			$opens    = ! empty( $local['opens'] ) ? (string) $local['opens'] : '';
+			$closes   = ! empty( $local['closes'] ) ? (string) $local['closes'] : '';
+			$is_default_hours = 'Saturday,Sunday,Monday,Tuesday,Wednesday,Thursday' === $days_raw && '09:00' === $opens && '18:00' === $closes;
+			if ( '' !== $days_raw && '' !== $opens && '' !== $closes && ! $is_default_hours ) {
+				$node['openingHoursSpecification'] = array(
+					array(
+						'@type'     => 'OpeningHoursSpecification',
+						'dayOfWeek' => array_map( 'trim', explode( ',', $days_raw ) ),
+						'opens'     => $opens,
+						'closes'    => $closes,
+					),
+				);
+			}
+		}
 
 		if ( ! empty( $local['logo_url'] ) ) {
 			$node['logo']  = $local['logo_url'];
 			$node['image'] = $local['logo_url'];
 		}
 
-		if ( ! empty( $local['latitude'] ) && ! empty( $local['longitude'] ) ) {
+		if ( $has_address && self::has_real_geo( $local ) ) {
 			$node['geo'] = array(
 				'@type'     => 'GeoCoordinates',
 				'latitude'  => (float) $local['latitude'],

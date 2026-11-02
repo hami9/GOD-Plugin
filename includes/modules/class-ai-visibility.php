@@ -114,7 +114,7 @@ class God_Seo_Ai_Visibility {
 			$country
 		);
 
-		$res = god_seo()->ai->chat( $query_prompt, $system_prompt, $ai_model, false );
+		$res = god_seo()->ai->chat( $query_prompt, $system_prompt, $ai_model, false, 900 );
 
 		if ( $res['success'] && ! empty( $res['content'] ) ) {
 			$transcript = $res['content'];

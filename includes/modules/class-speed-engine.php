@@ -10,6 +10,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class God_Seo_Speed_Engine {
 
 	/**
+	 * Cron hook of the optional scheduled database cleanup.
+	 */
+	const CLEANUP_HOOK = 'god_rocket_scheduled_db_cleanup';
+
+	/**
 	 * Disk cache base directory.
 	 *
 	 * @var string
@@ -34,15 +39,18 @@ class God_Seo_Speed_Engine {
 	 * Constructor.
 	 */
 	public function __construct() {
-		$this->cache_dir = WP_CONTENT_DIR . '/cache/god-seo-rocket/';
+		$this->cache_dir = self::cache_base_dir();
 		$this->settings  = self::get_settings();
 
 		// Avoid duplicate HTML buffering if third-party WP Rocket is also active and user didn't force native engine.
 		$external_rocket = defined( 'ROCKET_VERSION' ) && empty( $this->settings['force_when_wp_rocket_active'] );
 
 		if ( ! $external_rocket ) {
-			// 1. Full-Page Cache Serve & Output Buffering (runs after Redirections/Sitemaps/Feeds at priority 5).
-			add_action( 'template_redirect', array( $this, 'maybe_serve_or_buffer_page' ), 5 );
+			// 1. Full-Page Cache Serve & Output Buffering.
+			// Priority 11 on purpose: WordPress canonical redirection runs at template_redirect:10 and plugin
+			// access-control / redirect hooks normally run at <= 10, so a cache hit (which exits) must not
+			// pre-empt them. The GOD SEO redirections module runs at priority 0 and is unaffected.
+			add_action( 'template_redirect', array( $this, 'maybe_serve_or_buffer_page' ), 11 );
 
 			// 2. Media, LCP fetchpriority="high" & LazyLoad filters.
 			if ( ! empty( $this->settings['optimize_lcp_and_lazyload'] ) || ! empty( $this->settings['lcp_fetchpriority_high'] ) || ! empty( $this->settings['lazyload_images'] ) ) {
@@ -67,21 +75,57 @@ class God_Seo_Speed_Engine {
 		add_filter( 'heartbeat_settings', array( $this, 'filter_heartbeat_frequency' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'optimize_frontend_assets_and_wc_fragments' ), 999 );
 
-		// 6. Automatic Cache Invalidation Hooks.
-		add_action( 'save_post', array( $this, 'on_content_change_purge' ), 50 );
-		add_action( 'comment_post', array( $this, 'on_content_change_purge' ), 50 );
+		// 6. Automatic (targeted) Cache Invalidation Hooks.
+		add_action( 'save_post', array( $this, 'on_content_change_purge' ), 50, 2 );
+		add_action( 'before_delete_post', array( $this, 'on_content_change_purge' ), 50, 2 );
+		add_action( 'deleted_post', array( $this, 'on_content_change_purge' ), 50, 2 );
+		add_action( 'comment_post', array( $this, 'on_comment_change_purge' ), 50 );
 		add_action( 'wp_update_nav_menu', array( $this, 'purge_all_cache' ) );
 		add_action( 'switch_theme', array( $this, 'purge_all_cache' ) );
-		add_action( 'woocommerce_product_set_stock', array( $this, 'purge_all_cache' ) );
+		add_action( 'edited_term', array( $this, 'purge_all_cache' ) );
+		add_action( 'delete_term', array( $this, 'purge_all_cache' ) );
+		add_action( 'woocommerce_product_set_stock', array( $this, 'on_stock_change_purge' ) );
+		add_action( 'woocommerce_variation_set_stock', array( $this, 'on_stock_change_purge' ) );
 
-		// 7. Scheduled Automatic Database Cleanup (WP Rocket Database Schedule).
-		add_action( 'god_rocket_scheduled_db_cleanup', array( __CLASS__, 'optimize_database' ) );
-		if ( ! empty( $this->settings['schedule_db_cleanup'] ) && 'none' !== $this->settings['schedule_db_cleanup'] ) {
-			if ( ! wp_next_scheduled( 'god_rocket_scheduled_db_cleanup' ) ) {
-				$recurrence = 'daily' === $this->settings['schedule_db_cleanup'] ? 'daily' : 'weekly';
-				wp_schedule_event( time() + HOUR_IN_SECONDS, $recurrence, 'god_rocket_scheduled_db_cleanup' );
+		// 7. Optional scheduled database cleanup (OFF by default). The cron event always follows the saved setting.
+		add_action( self::CLEANUP_HOOK, array( __CLASS__, 'optimize_database' ) );
+		add_action( 'update_option_god_seo_speed', array( __CLASS__, 'reconcile_cleanup_schedule' ) );
+		add_action( 'add_option_god_seo_speed', array( __CLASS__, 'reconcile_cleanup_schedule' ) );
+		add_action( 'init', array( __CLASS__, 'reconcile_cleanup_schedule' ), 20 );
+	}
+
+	/**
+	 * Absolute cache base directory (with trailing slash).
+	 *
+	 * @return string
+	 */
+	public static function cache_base_dir() {
+		return WP_CONTENT_DIR . '/cache/god-seo-rocket/';
+	}
+
+	/**
+	 * Make the cron event match the saved schedule_db_cleanup setting:
+	 * 'none' clears it, a changed recurrence reschedules it. Cheap enough to run on init.
+	 */
+	public static function reconcile_cleanup_schedule() {
+		$settings = self::get_settings();
+		$wanted   = isset( $settings['schedule_db_cleanup'] ) ? (string) $settings['schedule_db_cleanup'] : 'none';
+		$wanted   = in_array( $wanted, array( 'daily', 'weekly' ), true ) ? $wanted : 'none';
+		$event    = wp_get_scheduled_event( self::CLEANUP_HOOK );
+
+		if ( 'none' === $wanted ) {
+			if ( $event ) {
+				wp_clear_scheduled_hook( self::CLEANUP_HOOK );
 			}
+			return;
 		}
+		if ( $event && $event->schedule === $wanted ) {
+			return;
+		}
+		if ( $event ) {
+			wp_clear_scheduled_hook( self::CLEANUP_HOOK );
+		}
+		wp_schedule_event( time() + HOUR_IN_SECONDS, $wanted, self::CLEANUP_HOOK );
 	}
 
 	/**
@@ -125,7 +169,7 @@ class God_Seo_Speed_Engine {
 			'disable_emojis'              => 1,
 			'disable_embeds'              => 1,
 			'disable_dashicons_guests'    => 1,
-			'remove_query_strings'        => 1,
+			'remove_query_strings'        => 0,
 			'disable_xmlrpc'              => 1,
 			'heartbeat_Freq'              => 60,
 			'heartbeat_disable_frontend'  => 0,
@@ -136,7 +180,7 @@ class God_Seo_Speed_Engine {
 			'exclude_cache_uris'          => "/cart/\n/checkout/\n/my-account/\n/llms.txt\n/sitemap",
 			'exclude_cache_cookies'       => "woocommerce_items_in_cart\nwp_woocommerce_session_",
 			'exclude_user_agents'         => '',
-			'schedule_db_cleanup'         => 'weekly',
+			'schedule_db_cleanup'         => 'none',
 			'force_when_wp_rocket_active' => 0,
 		);
 
@@ -165,10 +209,14 @@ class God_Seo_Speed_Engine {
 
 	/**
 	 * Determine if current request is eligible for Full-Page Caching / HTML Optimization.
+	 * Evaluated both before serving a hit and again before writing a new entry.
 	 *
 	 * @return bool
 	 */
 	private function is_cacheable_request() {
+		if ( defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE ) {
+			return false;
+		}
 		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return false;
 		}
@@ -186,8 +234,33 @@ class God_Seo_Speed_Engine {
 				return false;
 			}
 		}
-		if ( is_singular() && post_password_required() ) {
+		// Never cache password-protected posts: once a visitor unlocks one,
+		// post_password_required() is false and the full text would be cached for everyone.
+		if ( is_singular() && ( post_password_required() || '' !== (string) get_post_field( 'post_password', get_queried_object_id() ) ) ) {
 			return false;
+		}
+
+		// Only cache this site's own host, so arbitrary Host headers cannot create
+		// entries that are never purged.
+		$req_host = isset( $_SERVER['HTTP_HOST'] ) ? strtolower( preg_replace( '/:\d+$/', '', sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ) ) ) : '';
+		if ( '' === $req_host || ! God_Seo_Http_Policy::is_own_host( $req_host ) ) {
+			return false;
+		}
+
+		// Personalized responses: commenter details/unapproved comments, unlocked
+		// password posts, WooCommerce sessions, stale login cookies.
+		if ( ! empty( $_COOKIE ) ) {
+			$private_prefixes = array( 'comment_author_', 'wp-postpass_', 'wp_woocommerce_session_', 'woocommerce_cart_hash' );
+			if ( ! is_user_logged_in() ) {
+				$private_prefixes[] = 'wordpress_logged_in_';
+			}
+			foreach ( array_keys( $_COOKIE ) as $c_name ) {
+				foreach ( $private_prefixes as $prefix ) {
+					if ( 0 === strpos( (string) $c_name, $prefix ) ) {
+						return false;
+					}
+				}
+			}
 		}
 		if ( is_singular() ) {
 			$queried_id = get_queried_object_id();
@@ -254,7 +327,118 @@ class God_Seo_Speed_Engine {
 			}
 		}
 
+		/**
+		 * Last word on request-level cache eligibility (return false to bypass the page cache).
+		 *
+		 * @param bool   $can_cache Whether this request may be served from / written to the cache.
+		 * @param string $uri       Request URI.
+		 */
+		return (bool) apply_filters( 'god_seo_rocket_can_cache', true, $uri );
+	}
+
+	/**
+	 * Response-level cache policy: may a rendered response with these headers/status be stored?
+	 * Rejects DONOTCACHEPAGE, non-200 statuses, Set-Cookie and Cache-Control private/no-store/no-cache.
+	 *
+	 * @param int        $status     HTTP status (0/false = unknown, treated as 200 for CLI).
+	 * @param array|null $headers    Raw "Name: value" header lines (default headers_list()).
+	 * @param bool|null  $donotcache Override for the DONOTCACHEPAGE constant (null = read the constant).
+	 * @return bool
+	 */
+	public static function response_allows_cache( $status = 200, $headers = null, $donotcache = null ) {
+		if ( null === $donotcache ) {
+			$donotcache = defined( 'DONOTCACHEPAGE' ) && DONOTCACHEPAGE;
+		}
+		if ( $donotcache ) {
+			return false;
+		}
+		$status = (int) $status;
+		if ( 0 !== $status && 200 !== $status ) {
+			return false;
+		}
+		if ( null === $headers ) {
+			$headers = function_exists( 'headers_list' ) ? headers_list() : array();
+		}
+		foreach ( (array) $headers as $line ) {
+			$line = (string) $line;
+			if ( 0 === stripos( $line, 'Set-Cookie:' ) ) {
+				return false;
+			}
+			if ( 0 === stripos( $line, 'Cache-Control:' ) && preg_match( '/\b(?:private|no-store|no-cache)\b/i', $line ) ) {
+				return false;
+			}
+		}
 		return true;
+	}
+
+	/**
+	 * Normalize a host for cache keys.
+	 *
+	 * @param string $host Host (optionally with port).
+	 * @return string
+	 */
+	private static function normalize_host( $host ) {
+		$host = strtolower( sanitize_file_name( (string) $host ) );
+		return '' === $host ? 'default' : $host;
+	}
+
+	/**
+	 * Normalize a URL path for cache keys (stable percent-encoding case).
+	 *
+	 * @param string|null $path Path.
+	 * @return string
+	 */
+	private static function normalize_path( $path ) {
+		$path = '/' . ltrim( (string) $path, '/' );
+		return preg_replace_callback(
+			'/%[0-9a-f]{2}/i',
+			function( $m ) {
+				return strtoupper( $m[0] );
+			},
+			$path
+		);
+	}
+
+	/**
+	 * Hash identifying one URL (all device/variant/user copies share it, which makes targeted purge possible).
+	 *
+	 * @param string $host Normalized host.
+	 * @param string $path Normalized path.
+	 * @return string
+	 */
+	private static function url_hash( $host, $path ) {
+		return md5( $host . '|' . $path );
+	}
+
+	/**
+	 * Non-guessable per-user cache sub-directory name.
+	 *
+	 * @param int $user_id User ID.
+	 * @return string
+	 */
+	private static function user_dir_name( $user_id ) {
+		return substr( hash_hmac( 'sha256', 'god-seo-rocket-user-' . (int) $user_id, wp_salt( 'auth' ) ), 0, 32 );
+	}
+
+	/**
+	 * Cache file for a set of key parts.
+	 *
+	 * @param array $parts   Key parts: host, path, device (+ any extra variant parts).
+	 * @param int   $user_id Logged-in user ID or 0.
+	 * @return string
+	 */
+	public static function cache_file_for_parts( array $parts, $user_id = 0 ) {
+		$host   = isset( $parts['host'] ) ? (string) $parts['host'] : 'default';
+		$path   = isset( $parts['path'] ) ? (string) $parts['path'] : '/';
+		$device = isset( $parts['device'] ) ? preg_replace( '/[^a-z0-9]/', '', strtolower( (string) $parts['device'] ) ) : 'desktop';
+		$extra  = array_diff_key( $parts, array_flip( array( 'host', 'path', 'device' ) ) );
+		ksort( $extra );
+		$variant = $extra ? '-' . substr( md5( wp_json_encode( $extra ) ), 0, 12 ) : '';
+		$dir     = self::cache_base_dir();
+		if ( $user_id ) {
+			$dir .= 'users/' . self::user_dir_name( $user_id ) . '/';
+		}
+		return $dir . self::url_hash( $host, $path ) . '-' . $device . $variant . '.html';
 	}
 
 	/**
@@ -263,14 +447,108 @@ class God_Seo_Speed_Engine {
 	 * @return string
 	 */
 	private function get_cache_file_path() {
-		$host      = isset( $_SERVER['HTTP_HOST'] ) ? sanitize_file_name( wp_unslash( $_SERVER['HTTP_HOST'] ) ) : 'default';
+		// The gate only admits this site's own host, so key on the canonical host:
+		// purge builds keys the same way and always finds the entry.
+		$host      = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		$uri       = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
 		$path_only = wp_parse_url( $uri, PHP_URL_PATH );
-		$is_mobile = ( ! empty( $this->settings['separate_mobile_cache'] ) && wp_is_mobile() ) ? '-mobile' : '-desktop';
-		$user_key  = ( is_user_logged_in() && ! empty( $this->settings['cache_logged_in_users'] ) ) ? '-u' . get_current_user_id() : '';
-		$hash      = md5( $host . $path_only . $is_mobile . $user_key );
 
-		return $this->cache_dir . $hash . '.html';
+		$parts = array(
+			'host'   => self::normalize_host( $host ),
+			'path'   => self::normalize_path( $path_only ),
+			'device' => ( ! empty( $this->settings['separate_mobile_cache'] ) && wp_is_mobile() ) ? 'mobile' : 'desktop',
+		);
+
+		/**
+		 * Vary the page cache (language, currency, consent...). Add scalar parts to the array; requests
+		 * with different extra parts are cached separately. Unsupported contexts should bypass via
+		 * 'god_seo_rocket_can_cache' instead.
+		 *
+		 * @param array $parts    Key parts (host, path, device).
+		 * @param array $settings Speed settings.
+		 */
+		$filtered = apply_filters( 'god_seo_rocket_cache_key_parts', $parts, $this->settings );
+		if ( is_array( $filtered ) ) {
+			$parts = $filtered;
+		}
+
+		$user_id = ( is_user_logged_in() && ! empty( $this->settings['cache_logged_in_users'] ) ) ? get_current_user_id() : 0;
+		return self::cache_file_for_parts( $parts, $user_id );
+	}
+
+	/**
+	 * Create a cache directory and deny direct HTTP access to it.
+	 *
+	 * @param string $dir Directory.
+	 */
+	private static function prepare_cache_dir( $dir ) {
+		if ( ! is_dir( $dir ) ) {
+			wp_mkdir_p( $dir );
+		}
+		if ( ! is_dir( $dir ) ) {
+			return;
+		}
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_read_file_put_contents
+		if ( ! file_exists( $dir . 'index.php' ) ) {
+			@file_put_contents( $dir . 'index.php', "<?php\n// Silence is golden.\n" );
+		}
+		if ( ! file_exists( $dir . '.htaccess' ) ) {
+			@file_put_contents(
+				$dir . '.htaccess',
+				"# Cached pages are served by PHP only; never directly over HTTP.\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n"
+			);
+		}
+		// phpcs:enable
+	}
+
+	/**
+	 * Atomically publish a cache file (temp file in the same directory + rename).
+	 *
+	 * @param string $file Final path.
+	 * @param string $html Content.
+	 * @return bool
+	 */
+	private static function write_cache_file( $file, $html ) {
+		$dir = trailingslashit( dirname( $file ) );
+		self::prepare_cache_dir( self::cache_base_dir() );
+		if ( $dir !== self::cache_base_dir() ) {
+			self::prepare_cache_dir( self::cache_base_dir() . 'users/' );
+			self::prepare_cache_dir( $dir );
+		}
+		if ( ! is_dir( $dir ) ) {
+			return false;
+		}
+		$tmp = $dir . '.' . wp_generate_password( 12, false ) . '.tmp';
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_file_put_contents
+		if ( false === @file_put_contents( $tmp, $html ) ) {
+			@unlink( $tmp );
+			return false;
+		}
+		if ( ! @rename( $tmp, $file ) ) {
+			@unlink( $tmp );
+			return false;
+		}
+		return true;
+	}
+
+	/**
+	 * Read a fresh, complete cache entry or null (missing, stale, unreadable or truncated).
+	 *
+	 * @param string $file     Cache file.
+	 * @param int    $lifespan Seconds.
+	 * @return string|null
+	 */
+	private static function read_cache_file( $file, $lifespan ) {
+		$mtime = @filemtime( $file );
+		if ( ! $mtime || ( time() - $mtime ) >= $lifespan ) {
+			return null;
+		}
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$html = @file_get_contents( $file );
+		if ( ! is_string( $html ) || '' === $html || false === stripos( $html, '</html>' ) ) {
+			return null;
+		}
+		return $html;
 	}
 
 	/**
@@ -285,12 +563,14 @@ class God_Seo_Speed_Engine {
 		$cache_file    = $this->get_cache_file_path();
 		$lifespan_sec  = max( 1, (int) $this->settings['cache_lifespan_hours'] ) * HOUR_IN_SECONDS;
 
-		if ( $cache_enabled && file_exists( $cache_file ) && ( time() - filemtime( $cache_file ) ) < $lifespan_sec ) {
-			header( 'X-GOD-Rocket-Cache: HIT' );
-			header( 'Content-Type: text/html; charset=UTF-8' );
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_readfile
-			readfile( $cache_file );
-			exit;
+		if ( $cache_enabled ) {
+			$cached = self::read_cache_file( $cache_file, $lifespan_sec );
+			if ( null !== $cached ) {
+				header( 'X-GOD-Rocket-Cache: HIT' );
+				header( 'Content-Type: text/html; charset=UTF-8' );
+				echo $cached; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- stored full-page HTML.
+				exit;
+			}
 		}
 
 		header( 'X-GOD-Rocket-Cache: MISS' );
@@ -366,17 +646,13 @@ class God_Seo_Speed_Engine {
 		$stamp = "\n<!-- Cached & Optimized by GOD Rocket PRO Engine by hami (https://hami9.ir) (" . current_time( 'mysql' ) . ") -->";
 		$html .= $stamp;
 
-		// 7. Save to Disk Cache if enabled and response is HTTP 200.
-		$http_code = function_exists( 'http_response_code' ) ? (int) http_response_code() : 200;
-		if ( ! empty( $this->settings['enable_page_cache'] ) && ( 200 === $http_code || 0 === $http_code ) && ! is_404() ) {
-			if ( ! is_dir( $this->cache_dir ) ) {
-				wp_mkdir_p( $this->cache_dir );
-				// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_file_put_contents
-				@file_put_contents( $this->cache_dir . 'index.php', "<?php\n// Silence is golden.\n" );
+		// 7. Save to Disk Cache only when the *final* response is cacheable: request gate re-evaluated
+		// (DONOTCACHEPAGE may have been set during rendering), HTTP 200, no Set-Cookie, no private/no-store.
+		if ( ! empty( $this->settings['enable_page_cache'] ) && $this->is_cacheable_request() ) {
+			$http_code = function_exists( 'http_response_code' ) ? (int) http_response_code() : 200;
+			if ( self::response_allows_cache( $http_code ) ) {
+				self::write_cache_file( $this->get_cache_file_path(), $html );
 			}
-			$cache_file = $this->get_cache_file_path();
-			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_file_put_contents
-			@file_put_contents( $cache_file, $html );
 		}
 
 		return $html;
@@ -384,17 +660,21 @@ class God_Seo_Speed_Engine {
 
 	/**
 	 * Convert render-blocking stylesheets into non-blocking preload links with noscript fallback (WP Rocket Optimize CSS Delivery).
+	 * Every original attribute (media, integrity, crossorigin, referrerpolicy, id, nonce, data-*) is kept.
 	 *
 	 * @param string $html Page HTML.
 	 * @return string
 	 */
-	private function apply_async_css_delivery( $html ) {
+	public function apply_async_css_delivery( $html ) {
 		$safelist = array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['rucss_safelist'] ) ) );
 		return preg_replace_callback(
-			'/<link\b([^>]*\brel=(["\'])stylesheet\2[^>]*)>/i',
+			'/<link\b[^>]*>/i',
 			function( $m ) use ( $safelist ) {
 				$tag = $m[0];
-				if ( false !== stripos( $tag, 'media="print"' ) || false !== stripos( $tag, 'onload=' ) ) {
+				if ( ! preg_match( '/(?<![\w-])rel\s*=\s*(["\'])stylesheet\1/i', $tag ) ) {
+					return $tag;
+				}
+				if ( preg_match( '/(?<![\w-])media\s*=\s*(["\'])print\1/i', $tag ) || preg_match( '/(?<![\w-])(?:onload|as)\s*=/i', $tag ) ) {
 					return $tag;
 				}
 				foreach ( $safelist as $safe ) {
@@ -402,12 +682,12 @@ class God_Seo_Speed_Engine {
 						return $tag;
 					}
 				}
-				if ( ! preg_match( '/\bhref=(["\'])([^"\']+)\1/i', $tag, $href_m ) ) {
+				if ( ! preg_match( '/(?<![\w-])href\s*=\s*(["\'])[^"\']+\1/i', $tag ) ) {
 					return $tag;
 				}
-				$href = $href_m[2];
-				return '<link rel="preload" as="style" href="' . esc_attr( $href ) . '" onload="this.onload=null;this.rel=\'stylesheet\'">' .
-					'<noscript>' . $tag . '</noscript>';
+				$async = preg_replace( '/(?<![\w-])rel\s*=\s*(["\'])stylesheet\1/i', 'rel="preload" as="style"', $tag, 1 );
+				$async = preg_replace( '/\s*(\/?)>$/', ' onload="this.onload=null;this.rel=\'stylesheet\'"$1>', $async, 1 );
+				return $async . '<noscript>' . $tag . '</noscript>';
 			},
 			$html
 		);
@@ -478,40 +758,78 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
-	 * Add `defer` attribute to external scripts (excluding jQuery core to prevent inline dependency errors).
+	 * Does an attribute string contain the named attribute (not merely a substring such as data-src)?
+	 *
+	 * @param string $attrs Attribute string.
+	 * @param string $name  Attribute name.
+	 * @return bool
+	 */
+	private static function has_attr( $attrs, $name ) {
+		return (bool) preg_match( '/(?<![\w-])' . preg_quote( $name, '/' ) . '(?=[\s=\/>]|$)/i', $attrs );
+	}
+
+	/**
+	 * Add `defer` attribute to external classic scripts. Honors the exclude_defer_js setting and skips
+	 * scripts that are already async/defer, ES modules / nomodule, delayed scripts and jQuery core.
 	 *
 	 * @param string $html Page HTML.
 	 * @return string
 	 */
-	private function apply_defer_js( $html ) {
+	public function apply_defer_js( $html ) {
+		$excluded = array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['exclude_defer_js'] ) ) );
 		return preg_replace_callback(
-			'/<script\b([^>]*\bsrc=(["\'])([^"\']+)\2[^>]*)><\/script>/i',
-			function( $m ) {
+			'/<script\b([^>]*(?<![\w-])src=(["\'])([^"\']+)\2[^>]*)><\/script>/i',
+			function( $m ) use ( $excluded ) {
 				$attrs = $m[1];
 				$src   = $m[3];
-				if ( false !== stripos( $attrs, 'defer' ) || false !== stripos( $attrs, 'async' ) || false !== stripos( $attrs, 'type="module"' ) || false !== stripos( $attrs, 'god-rocket/lazyload' ) ) {
+				if ( self::has_attr( $attrs, 'defer' ) || self::has_attr( $attrs, 'async' ) || self::has_attr( $attrs, 'nomodule' ) ) {
 					return $m[0];
 				}
-				if ( false !== stripos( $src, 'jquery.min.js' ) || false !== stripos( $src, 'jquery.js' ) || false !== stripos( $src, 'wp-includes/js/dist/' ) ) {
+				if ( preg_match( '/(?<![\w-])type\s*=\s*["\']?\s*(?:module|god-rocket\/lazyload)/i', $attrs ) ) {
 					return $m[0];
 				}
-				return '<script ' . $attrs . ' defer></script>';
+				if ( preg_match( '#/jquery(?:\.min)?\.js(?:\?|$)#i', $src ) || false !== stripos( $src, 'wp-includes/js/dist/' ) ) {
+					return $m[0];
+				}
+				foreach ( $excluded as $ex ) {
+					if ( '' !== $ex && ( false !== stripos( $src, $ex ) || false !== stripos( $attrs, $ex ) ) ) {
+						return $m[0];
+					}
+				}
+				return '<script' . $attrs . ' defer></script>';
 			},
 			$html
 		);
 	}
 
 	/**
-	 * Safely minify HTML document while preserving <pre>, <textarea>, <script>, and <style>.
+	 * Safely minify HTML document. <script>, <style>, <pre> and <textarea> blocks are lifted out
+	 * behind placeholders first and restored byte-for-byte afterwards.
 	 *
 	 * @param string $html Raw HTML.
 	 * @return string
 	 */
-	private function minify_html_document( $html ) {
+	public function minify_html_document( $html ) {
+		$blocks = array();
+		$salt   = wp_generate_password( 10, false );
+		$html   = preg_replace_callback(
+			'#<(script|style|pre|textarea)\b[^>]*>.*?</\1\s*>#is',
+			function( $m ) use ( &$blocks, $salt ) {
+				$key            = '@@GODRKEEP' . $salt . count( $blocks ) . '@@';
+				$blocks[ $key ] = $m[0];
+				return $key;
+			},
+			$html
+		);
+
 		// Strip standard HTML comments (except IE conditionals or GOD SEO markers).
 		$html = preg_replace( '/<!--(?!\s*(?:\[if [^\]]+]|<!|>|Optimized|GOD SEO))(?:(?!-->).)*-->/s', '', $html );
 		// Collapse multiple spaces/newlines between tags.
 		$html = preg_replace( '/>\s{2,}</u', '> <', $html );
+
+		if ( $blocks ) {
+			$html = strtr( $html, $blocks );
+		}
 		return trim( $html );
 	}
 
@@ -536,9 +854,36 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
+	 * Real intrinsic dimensions for an <img> that is a WordPress attachment (wp-image-ID class), or null.
+	 * Never invents a size.
+	 *
+	 * @param string $attrs Attribute string of the img tag.
+	 * @return array|null array( width, height ).
+	 */
+	private static function attachment_dimensions( $attrs ) {
+		if ( ! preg_match( '/\bwp-image-(\d+)\b/', $attrs, $id_m ) || ! preg_match( '/(?<![\w-])src=(["\'])([^"\']+)\1/i', $attrs, $src_m ) ) {
+			return null;
+		}
+		$attachment_id = (int) $id_m[1];
+		if ( ! function_exists( 'wp_image_src_get_dimensions' ) || ! function_exists( 'wp_get_attachment_metadata' ) ) {
+			return null;
+		}
+		$meta = wp_get_attachment_metadata( $attachment_id );
+		if ( ! is_array( $meta ) ) {
+			return null;
+		}
+		$dims = wp_image_src_get_dimensions( $src_m[2], $meta, $attachment_id );
+		if ( is_array( $dims ) && ! empty( $dims[0] ) && ! empty( $dims[1] ) ) {
+			return array( (int) $dims[0], (int) $dims[1] );
+		}
+		return null;
+	}
+
+	/**
 	 * Optimize content images & iframes:
 	 * - 1st image (if LCP not yet processed): fetchpriority="high", no loading="lazy".
-	 * - 2nd+ images: loading="lazy" (without fetchpriority="low" per modern-web-guidance `optimize-image-priority`), missing width/height injection, WebP replacement.
+	 * - 2nd+ images: loading="lazy" (without fetchpriority="low" per modern-web-guidance `optimize-image-priority`), WebP replacement.
+	 * - width/height are only added from real attachment metadata, never invented.
 	 * - iframes: loading="lazy".
 	 *
 	 * @param string $content Post content HTML.
@@ -563,8 +908,8 @@ class God_Seo_Speed_Engine {
 				$attrs = rtrim( trim( $m[1] ), '/' );
 				$img_index++;
 
-				// Optional WebP local replacement if .webp file exists alongside .jpg/.png.
-				if ( $webp_on && preg_match( '/\bsrc=(["\'])(https?:\/\/[^"\']+\.(?:jpe?g|png))\1/i', $attrs, $src_m ) ) {
+				// Optional WebP local replacement if .webp file exists alongside .jpg/.png (only for single-source images).
+				if ( $webp_on && ! self::has_attr( $attrs, 'srcset' ) && preg_match( '/(?<![\w-])src=(["\'])(https?:\/\/[^"\']+\.(?:jpe?g|png))\1/i', $attrs, $src_m ) ) {
 					$img_url = $src_m[2];
 					if ( ! empty( $upload_dir['baseurl'] ) && 0 === strpos( $img_url, $upload_dir['baseurl'] ) ) {
 						$rel_file  = substr( $img_url, strlen( $upload_dir['baseurl'] ) );
@@ -576,21 +921,30 @@ class God_Seo_Speed_Engine {
 					}
 				}
 
-				// Inject missing width and height attributes to prevent CLS if missing.
-				if ( $add_dims && ( false === stripos( $attrs, 'width=' ) || false === stripos( $attrs, 'height=' ) ) ) {
-					$attrs .= ' width="800" height="450"';
+				// Add width/height (CLS) only from real attachment metadata, and only when BOTH are absent.
+				if ( $add_dims && ! self::has_attr( $attrs, 'width' ) && ! self::has_attr( $attrs, 'height' ) ) {
+					$dims = self::attachment_dimensions( $attrs );
+					if ( $dims ) {
+						$attrs .= ' width="' . $dims[0] . '" height="' . $dims[1] . '"';
+					}
 				}
 
 				if ( 1 === $img_index && ! $this->lcp_image_processed && $lcp_boost ) {
 					$this->lcp_image_processed = true;
 					$attrs                     = preg_replace( '/\s*\bloading=(["\'])lazy\1/i', '', $attrs );
-					if ( false === stripos( $attrs, 'fetchpriority=' ) ) {
-						$attrs .= ' fetchpriority="high" decoding="async"';
+					if ( ! self::has_attr( $attrs, 'fetchpriority' ) ) {
+						$attrs .= ' fetchpriority="high"';
+					}
+					if ( ! self::has_attr( $attrs, 'decoding' ) ) {
+						$attrs .= ' decoding="async"';
 					}
 				} elseif ( $lazy_imgs ) {
 					// Standard below-the-fold image: use loading="lazy" ALONE (omit fetchpriority="low" or "auto").
-					if ( false === stripos( $attrs, 'loading=' ) && false === stripos( $attrs, 'fetchpriority="high"' ) ) {
-						$attrs .= ' loading="lazy" decoding="async"';
+					if ( ! self::has_attr( $attrs, 'loading' ) && ! preg_match( '/fetchpriority=(["\'])high\1/i', $attrs ) ) {
+						$attrs .= ' loading="lazy"';
+						if ( ! self::has_attr( $attrs, 'decoding' ) ) {
+							$attrs .= ' decoding="async"';
+						}
 					}
 				}
 
@@ -605,7 +959,7 @@ class God_Seo_Speed_Engine {
 				'/<iframe\s([^>]+)>/i',
 				function( $m ) {
 					$attrs = rtrim( trim( $m[1] ), '/' );
-					if ( false === stripos( $attrs, 'loading=' ) ) {
+					if ( ! self::has_attr( $attrs, 'loading' ) ) {
 						$attrs .= ' loading="lazy"';
 					}
 					return '<iframe ' . trim( $attrs ) . '>';
@@ -618,6 +972,59 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
+	 * Build the speculation rules array (public for tests). Excludes admin/login/logout, any URL with a
+	 * query string, and cart/checkout/account pages (the site's real WooCommerce permalinks plus defaults).
+	 *
+	 * @return array
+	 */
+	public function build_speculation_rules() {
+		$eagerness = ! empty( $this->settings['speculation_eagerness'] ) ? $this->settings['speculation_eagerness'] : 'moderate';
+		if ( ! in_array( $eagerness, array( 'conservative', 'moderate', 'eager' ), true ) ) {
+			$eagerness = 'moderate';
+		}
+
+		$paths = array( '/wp-admin/*', '/wp-login.php*', '/*logout*', '/cart/*', '/checkout/*', '/my-account/*' );
+		if ( function_exists( 'wc_get_page_permalink' ) ) {
+			foreach ( array( 'cart', 'checkout', 'myaccount' ) as $page ) {
+				$link = wc_get_page_permalink( $page );
+				$path = $link ? (string) wp_parse_url( $link, PHP_URL_PATH ) : '';
+				$path = rtrim( $path, '/' );
+				if ( '' !== $path ) {
+					$paths[] = $path;
+					$paths[] = $path . '/*';
+				}
+			}
+		}
+		/**
+		 * Extra href_matches patterns that must never be speculated.
+		 *
+		 * @param string[] $paths URL-pattern paths.
+		 */
+		$paths = array_values( array_unique( (array) apply_filters( 'god_seo_rocket_speculation_exclusions', $paths ) ) );
+
+		$and = array(
+			array( 'href_matches' => '/*' ),
+			array( 'not' => array( 'href_matches' => '/*\\?*' ) ),
+		);
+		foreach ( $paths as $p ) {
+			$and[] = array( 'not' => array( 'href_matches' => (string) $p ) );
+		}
+		$and[] = array( 'not' => array( 'selector_matches' => '.do-not-prerender' ) );
+		$and[] = array( 'not' => array( 'selector_matches' => '[rel~=nofollow]' ) );
+
+		$rule = array(
+			'where'     => array( 'and' => $and ),
+			'eagerness' => $eagerness,
+		);
+
+		return array(
+			'tag'       => 'god-seo-rocket-speculations',
+			'prefetch'  => array( $rule ),
+			'prerender' => array( $rule ),
+		);
+	}
+
+	/**
 	 * Output Speculation Rules API (<script type="speculationrules">) for instant next-page navigation
 	 * (Modern Web Guidance `improve-next-page-load-performance`).
 	 */
@@ -625,53 +1032,7 @@ class God_Seo_Speed_Engine {
 		if ( is_user_logged_in() ) {
 			return;
 		}
-
-		$eagerness = ! empty( $this->settings['speculation_eagerness'] ) ? $this->settings['speculation_eagerness'] : 'moderate';
-		if ( ! in_array( $eagerness, array( 'conservative', 'moderate', 'eager' ), true ) ) {
-			$eagerness = 'moderate';
-		}
-
-		$rules = array(
-			'tag'       => 'god-seo-rocket-speculations',
-			'prefetch'  => array(
-				array(
-					'where'     => array(
-						'and' => array(
-							array( 'href_matches' => '/*' ),
-							array( 'not' => array( 'href_matches' => '/wp-admin/*' ) ),
-							array( 'not' => array( 'href_matches' => '/wp-login.php*' ) ),
-							array( 'not' => array( 'href_matches' => '/*\\?*(^|&)add-to-cart=*' ) ),
-							array( 'not' => array( 'href_matches' => '/cart/*' ) ),
-							array( 'not' => array( 'href_matches' => '/checkout/*' ) ),
-							array( 'not' => array( 'href_matches' => '/my-account/*' ) ),
-							array( 'not' => array( 'selector_matches' => '.do-not-prerender' ) ),
-							array( 'not' => array( 'selector_matches' => '[rel~=nofollow]' ) ),
-						),
-					),
-					'eagerness' => 'eager',
-				),
-			),
-			'prerender' => array(
-				array(
-					'where'     => array(
-						'and' => array(
-							array( 'href_matches' => '/*' ),
-							array( 'not' => array( 'href_matches' => '/wp-admin/*' ) ),
-							array( 'not' => array( 'href_matches' => '/wp-login.php*' ) ),
-							array( 'not' => array( 'href_matches' => '/*\\?*(^|&)add-to-cart=*' ) ),
-							array( 'not' => array( 'href_matches' => '/cart/*' ) ),
-							array( 'not' => array( 'href_matches' => '/checkout/*' ) ),
-							array( 'not' => array( 'href_matches' => '/my-account/*' ) ),
-							array( 'not' => array( 'selector_matches' => '.do-not-prerender' ) ),
-							array( 'not' => array( 'selector_matches' => '[rel~=nofollow]' ) ),
-						),
-					),
-					'eagerness' => $eagerness,
-				),
-			),
-		);
-
-		echo '<script type="speculationrules">' . wp_json_encode( $rules, JSON_UNESCAPED_SLASHES ) . "</script>\n";
+		echo God_Seo_Helper::json_script_tag( $this->build_speculation_rules(), 'speculationrules' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- script-safe JSON.
 	}
 
 	/**
@@ -753,12 +1114,16 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
-	 * Remove ?ver= query parameter from static CSS/JS URLs.
+	 * Remove ?ver= query parameter from static CSS/JS URLs. Only when the (default-off) setting is enabled:
+	 * stripping versions defeats cache busting after plugin/theme updates.
 	 *
 	 * @param string $src Asset URL.
 	 * @return string
 	 */
 	public function strip_ver_query_arg( $src ) {
+		if ( empty( $this->settings['remove_query_strings'] ) ) {
+			return $src;
+		}
 		if ( false !== strpos( $src, '?ver=' ) || false !== strpos( $src, '&ver=' ) ) {
 			$src = remove_query_arg( 'ver', $src );
 		}
@@ -798,10 +1163,164 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
-	 * Purge cache when a post/product is updated.
+	 * Targeted purge when a post/product changes: its URL, home, post type archive, posts page,
+	 * author archive and term archives. Deliberately does not flush the object cache.
+	 *
+	 * @param int          $post_id Post ID.
+	 * @param WP_Post|null $post    Post (optional).
 	 */
-	public function on_content_change_purge() {
-		$this->purge_all_cache();
+	public function on_content_change_purge( $post_id = 0, $post = null ) {
+		$post = ( $post instanceof WP_Post ) ? $post : get_post( $post_id );
+		if ( ! $post || wp_is_post_revision( $post->ID ) || wp_is_post_autosave( $post->ID ) || 'auto-draft' === $post->post_status ) {
+			return;
+		}
+		self::purge_post_urls( $post );
+	}
+
+	/**
+	 * Purge the page a new comment belongs to.
+	 *
+	 * @param int $comment_id Comment ID.
+	 */
+	public function on_comment_change_purge( $comment_id ) {
+		$comment = get_comment( $comment_id );
+		if ( $comment && $comment->comment_post_ID ) {
+			self::purge_post_urls( get_post( $comment->comment_post_ID ) );
+		}
+	}
+
+	/**
+	 * Purge a product (or the parent of a variation) and the shop page when stock changes.
+	 *
+	 * @param object $product WC_Product or WC_Product_Variation.
+	 */
+	public function on_stock_change_purge( $product ) {
+		if ( ! is_object( $product ) || ! method_exists( $product, 'get_id' ) ) {
+			return;
+		}
+		$id = ( method_exists( $product, 'get_parent_id' ) && $product->get_parent_id() ) ? $product->get_parent_id() : $product->get_id();
+		self::purge_post_urls( get_post( $id ) );
+		if ( function_exists( 'wc_get_page_permalink' ) ) {
+			self::purge_urls( array( wc_get_page_permalink( 'shop' ) ) );
+		}
+	}
+
+	/**
+	 * Purge the cache entries related to one post.
+	 *
+	 * @param WP_Post|null $post Post.
+	 * @return int Files deleted.
+	 */
+	public static function purge_post_urls( $post ) {
+		if ( ! $post instanceof WP_Post ) {
+			return 0;
+		}
+		$urls = array( home_url( '/' ), get_permalink( $post ) );
+
+		$archive = get_post_type_archive_link( $post->post_type );
+		if ( $archive ) {
+			$urls[] = $archive;
+		}
+		$posts_page = (int) get_option( 'page_for_posts' );
+		if ( $posts_page ) {
+			$urls[] = get_permalink( $posts_page );
+		}
+		$urls[] = get_author_posts_url( (int) $post->post_author );
+
+		foreach ( get_object_taxonomies( $post->post_type ) as $taxonomy ) {
+			$terms = wp_get_object_terms( $post->ID, $taxonomy );
+			if ( is_wp_error( $terms ) ) {
+				continue;
+			}
+			foreach ( $terms as $term ) {
+				$link = get_term_link( $term );
+				if ( ! is_wp_error( $link ) ) {
+					$urls[] = $link;
+				}
+			}
+		}
+
+		/**
+		 * URLs whose cached copies are removed when this post changes.
+		 *
+		 * @param string[] $urls URLs.
+		 * @param WP_Post  $post Post.
+		 */
+		$urls = apply_filters( 'god_seo_rocket_purge_urls', $urls, $post );
+		return self::purge_urls( (array) $urls );
+	}
+
+	/**
+	 * Delete the cached copies (all devices, variants and users) of specific URLs.
+	 *
+	 * @param string[] $urls Absolute URLs.
+	 * @return int Files deleted.
+	 */
+	public static function purge_urls( array $urls ) {
+		$dir     = self::cache_base_dir();
+		$deleted = 0;
+		if ( ! is_dir( $dir ) ) {
+			return 0;
+		}
+		foreach ( array_unique( array_filter( $urls ) ) as $url ) {
+			$p = wp_parse_url( (string) $url );
+			if ( empty( $p['host'] ) ) {
+				continue;
+			}
+			$host = self::normalize_host( $p['host'] . ( ! empty( $p['port'] ) ? ':' . $p['port'] : '' ) );
+			$path = self::normalize_path( isset( $p['path'] ) ? $p['path'] : '/' );
+			foreach ( array_unique( array( $path, trailingslashit( $path ), untrailingslashit( $path ) ?: '/' ) ) as $variant ) {
+				$hash  = self::url_hash( $host, $variant );
+				$files = array_merge(
+					(array) glob( $dir . $hash . '-*.html' ),
+					(array) glob( $dir . 'users/*/' . $hash . '-*.html' )
+				);
+				foreach ( $files as $file ) {
+					if ( is_file( $file ) && @unlink( $file ) ) {
+						$deleted++;
+					}
+				}
+			}
+		}
+		return $deleted;
+	}
+
+	/**
+	 * All cached HTML files (guest and per-user).
+	 *
+	 * @return string[]
+	 */
+	private static function cache_files() {
+		$dir = self::cache_base_dir();
+		if ( ! is_dir( $dir ) ) {
+			return array();
+		}
+		return array_merge( (array) glob( $dir . '*.html' ), (array) glob( $dir . 'users/*/*.html' ) );
+	}
+
+	/**
+	 * Static full purge: no hooks are registered, safe to call from any module. Does not touch the
+	 * object cache.
+	 *
+	 * @return array Summary.
+	 */
+	public static function purge_all() {
+		$deleted = 0;
+		foreach ( self::cache_files() as $file ) {
+			if ( is_file( $file ) && @unlink( $file ) ) {
+				$deleted++;
+			}
+		}
+
+		if ( function_exists( 'rocket_clean_domain' ) ) {
+			rocket_clean_domain();
+		}
+
+		return array(
+			'success' => true,
+			'deleted' => $deleted,
+			'message' => sprintf( 'کش صفحات با موفقیت پاکسازی شد (%d فایل کش HTML بازنشانی گردید).', $deleted ),
+		);
 	}
 
 	/**
@@ -810,28 +1329,7 @@ class God_Seo_Speed_Engine {
 	 * @return array Summary.
 	 */
 	public function purge_all_cache() {
-		$deleted = 0;
-		if ( is_dir( $this->cache_dir ) ) {
-			$files = glob( $this->cache_dir . '*.html' );
-			if ( is_array( $files ) ) {
-				foreach ( $files as $file ) {
-					if ( is_file( $file ) && @unlink( $file ) ) {
-						$deleted++;
-					}
-				}
-			}
-		}
-
-		if ( function_exists( 'rocket_clean_domain' ) ) {
-			rocket_clean_domain();
-		}
-		wp_cache_flush();
-
-		return array(
-			'success' => true,
-			'deleted' => $deleted,
-			'message' => sprintf( 'کش صفحات با موفقیت پاکسازی شد (%d فایل کش HTML بازنشانی گردید).', $deleted ),
-		);
+		return self::purge_all();
 	}
 
 	/**
@@ -864,7 +1362,7 @@ class God_Seo_Speed_Engine {
 				array(
 					'timeout'   => 4,
 					'blocking'  => false,
-					'sslverify' => false,
+					'sslverify' => class_exists( 'God_Seo_Http_Policy' ) ? God_Seo_Http_Policy::ssl_verify( $u ) : true,
 					'headers'   => array(
 						'User-Agent' => 'GOD-SEO-Rocket-Preloader/2.0',
 					),
@@ -885,31 +1383,109 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
-	 * Run 1-Click Database Cleaner & MySQL Table Optimizer (WP Rocket Database Tab + Rank Math DB Tools).
+	 * Delete rows selected by an ID query through a WordPress deletion API.
 	 *
-	 * @return array Summary of cleaned items.
+	 * @param string   $label    Category label for error messages.
+	 * @param string   $query    Prepared SELECT returning IDs.
+	 * @param callable $deleter  Receives the ID, returns truthy on success.
+	 * @param array    $errors   Error accumulator.
+	 * @return int Deleted count.
+	 */
+	private static function delete_selected( $label, $query, $deleter, array &$errors ) {
+		global $wpdb;
+		$ids = $wpdb->get_col( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		if ( '' !== $wpdb->last_error ) {
+			$errors[] = $label . ': ' . $wpdb->last_error;
+			return 0;
+		}
+		$ok     = 0;
+		$failed = 0;
+		foreach ( (array) $ids as $id ) {
+			$res = call_user_func( $deleter, (int) $id );
+			if ( $res && ! is_wp_error( $res ) ) {
+				$ok++;
+			} else {
+				$failed++;
+			}
+		}
+		if ( $failed ) {
+			$errors[] = sprintf( '%s: %d مورد حذف نشد.', $label, $failed );
+		}
+		return $ok;
+	}
+
+	/**
+	 * Run 1-Click Database Cleaner & MySQL Table Optimizer (WP Rocket Database Tab + Rank Math DB Tools).
+	 * Only items older than the retention window (filter 'god_seo_rocket_cleanup_retention_days', default 30)
+	 * are removed, through WordPress deletion APIs, in bounded batches
+	 * (filter 'god_seo_rocket_cleanup_batch_size', default 200 per category per run).
+	 *
+	 * @return array Per-category counts, 'errors' list and overall 'success'.
 	 */
 	public static function optimize_database() {
 		global $wpdb;
 
-		// 1. Delete Post Revisions.
-		$revisions = (int) $wpdb->query( "DELETE FROM {$wpdb->posts} WHERE post_type = 'revision'" );
+		$days   = max( 0, (int) apply_filters( 'god_seo_rocket_cleanup_retention_days', 30 ) );
+		$limit  = max( 10, (int) apply_filters( 'god_seo_rocket_cleanup_batch_size', 200 ) );
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
+		$errors = array();
 
-		// 2. Delete Auto-Drafts.
-		$autodrafts = (int) $wpdb->query( "DELETE FROM {$wpdb->posts} WHERE post_status = 'auto-draft'" );
+		// 1. Old post revisions.
+		$revisions = self::delete_selected(
+			'رونوشت‌ها',
+			$wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'revision' AND post_modified_gmt < %s ORDER BY ID ASC LIMIT %d", $cutoff, $limit ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			'wp_delete_post_revision',
+			$errors
+		);
 
-		// 3. Delete Trashed Posts.
-		$trashed = (int) $wpdb->query( "DELETE FROM {$wpdb->posts} WHERE post_status = 'trash'" );
+		// 2. Old auto-drafts.
+		$autodrafts = self::delete_selected(
+			'پیش‌نویس‌های خودکار',
+			$wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'auto-draft' AND post_modified_gmt < %s ORDER BY ID ASC LIMIT %d", $cutoff, $limit ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			function( $id ) {
+				return wp_delete_post( $id, true );
+			},
+			$errors
+		);
 
-		// 4. Delete Spam & Trashed Comments.
-		$comments = (int) $wpdb->query( "DELETE FROM {$wpdb->comments} WHERE comment_approved IN ('spam', 'trash')" );
+		// 3. Posts that have been in the trash longer than the retention window.
+		$trashed = self::delete_selected(
+			'زباله‌دان',
+			$wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'trash' AND post_type <> 'revision' AND post_modified_gmt < %s ORDER BY ID ASC LIMIT %d", $cutoff, $limit ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			function( $id ) {
+				return wp_delete_post( $id, true );
+			},
+			$errors
+		);
 
-		// 5. Delete Orphan Postmeta.
-		$orphan_meta = (int) $wpdb->query( "DELETE pm FROM {$wpdb->postmeta} pm LEFT JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE p.ID IS NULL" );
+		// 4. Old spam & trashed comments.
+		$comments = self::delete_selected(
+			'دیدگاه‌های اسپم/زباله',
+			$wpdb->prepare( "SELECT comment_ID FROM {$wpdb->comments} WHERE comment_approved IN ('spam', 'trash') AND comment_date_gmt < %s ORDER BY comment_ID ASC LIMIT %d", $cutoff, $limit ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			function( $id ) {
+				return wp_delete_comment( $id, true );
+			},
+			$errors
+		);
 
-		// 6. Delete Expired Transients.
-		$now        = time();
-		$transients = (int) $wpdb->query(
+		// 5. Orphan postmeta (rows pointing at posts that no longer exist), bounded.
+		$orphan_meta = 0;
+		$meta_ids    = $wpdb->get_col( $wpdb->prepare( "SELECT pm.meta_id FROM {$wpdb->postmeta} pm LEFT JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE p.ID IS NULL LIMIT %d", $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( '' !== $wpdb->last_error ) {
+			$errors[] = 'متای یتیم: ' . $wpdb->last_error;
+		} elseif ( $meta_ids ) {
+			$in  = implode( ',', array_map( 'intval', $meta_ids ) );
+			$res = $wpdb->query( "DELETE FROM {$wpdb->postmeta} WHERE meta_id IN ({$in})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			if ( false === $res ) {
+				$errors[] = 'متای یتیم: ' . $wpdb->last_error;
+			} else {
+				$orphan_meta = (int) $res;
+			}
+		}
+
+		// 6. Expired transients.
+		$transients = 0;
+		$res        = $wpdb->query(
 			$wpdb->prepare(
 				"DELETE a, b FROM {$wpdb->options} a, {$wpdb->options} b
 				 WHERE a.option_name LIKE %s
@@ -918,11 +1494,16 @@ class God_Seo_Speed_Engine {
 				   AND b.option_value < %d",
 				$wpdb->esc_like( '_transient_' ) . '%',
 				$wpdb->esc_like( '_transient_timeout_' ) . '%',
-				$now
+				time()
 			)
 		);
+		if ( false === $res ) {
+			$errors[] = 'ترنزینت‌ها: ' . $wpdb->last_error;
+		} else {
+			$transients = (int) $res;
+		}
 
-		// 7. Optimize GOD SEO custom tables.
+		// 7. Optimize GOD SEO custom tables (existing ones only).
 		$tables = array(
 			$wpdb->prefix . 'god_seo_404_logs',
 			$wpdb->prefix . 'god_seo_redirections',
@@ -932,14 +1513,34 @@ class God_Seo_Speed_Engine {
 			$wpdb->prefix . 'god_seo_analytics',
 		);
 		foreach ( $tables as $t ) {
+			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $t ) ) ) !== $t ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				continue;
+			}
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$wpdb->query( "OPTIMIZE TABLE {$t}" );
+			if ( false === $wpdb->query( "OPTIMIZE TABLE {$t}" ) ) {
+				$errors[] = 'OPTIMIZE ' . $t . ': ' . $wpdb->last_error;
+			}
 		}
 
 		$total = $revisions + $autodrafts + $trashed + $comments + $orphan_meta + $transients;
 
+		$message = sprintf(
+			'بهینه‌سازی دیتابیس انجام شد (فقط موارد قدیمی‌تر از %d روز): مجموعاً %d رکورد (%d رونوشت، %d پیش‌نویس خودکار، %d زباله‌دان، %d دیدگاه اسپم، %d متای یتیم و %d ترنزینت منقضی) پاکسازی شد.',
+			$days,
+			$total,
+			$revisions,
+			$autodrafts,
+			$trashed,
+			$comments,
+			$orphan_meta,
+			$transients
+		);
+		if ( $errors ) {
+			$message .= ' خطاها: ' . implode( ' | ', $errors );
+		}
+
 		return array(
-			'success'     => true,
+			'success'     => empty( $errors ),
 			'total'       => $total,
 			'revisions'   => $revisions,
 			'autodrafts'  => $autodrafts,
@@ -947,16 +1548,8 @@ class God_Seo_Speed_Engine {
 			'comments'    => $comments,
 			'orphan_meta' => $orphan_meta,
 			'transients'  => $transients,
-			'message'     => sprintf(
-				'بهینه‌سازی دیتابیس کامل شد: مجموعاً %d رکورد اضافی (%d رونوشت، %d پیش‌نویس خودکار، %d زباله‌دان، %d دیدگاه اسپم، %d متای یتیم و %d ترنزینت منقضی) پاکسازی و جداول بهینه شدند.',
-				$total,
-				$revisions,
-				$autodrafts,
-				$trashed,
-				$comments,
-				$orphan_meta,
-				$transients
-			),
+			'errors'      => $errors,
+			'message'     => $message,
 		);
 	}
 
@@ -966,18 +1559,11 @@ class God_Seo_Speed_Engine {
 	 * @return array
 	 */
 	public static function get_cache_stats() {
-		$dir   = WP_CONTENT_DIR . '/cache/god-seo-rocket/';
-		$count = 0;
+		$files = self::cache_files();
+		$count = count( $files );
 		$bytes = 0;
-
-		if ( is_dir( $dir ) ) {
-			$files = glob( $dir . '*.html' );
-			if ( is_array( $files ) ) {
-				$count = count( $files );
-				foreach ( $files as $f ) {
-					$bytes += (int) @filesize( $f );
-				}
-			}
+		foreach ( $files as $f ) {
+			$bytes += (int) @filesize( $f );
 		}
 
 		return array(

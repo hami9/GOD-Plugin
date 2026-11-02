@@ -630,6 +630,36 @@ class God_Seo_Growth_Statistics {
 	}
 
 	/**
+	 * Neutralize spreadsheet formulas: cells starting with = + - @ TAB CR get a leading single quote.
+	 *
+	 * @param mixed $v Cell value.
+	 * @return mixed
+	 */
+	public static function csv_safe_cell( $v ) {
+		if ( is_string( $v ) && '' !== $v && false !== strpos( "=+-@\t\r", $v[0] ) ) {
+			return "'" . $v;
+		}
+		return $v;
+	}
+
+	/**
+	 * RFC 4180 CSV serialization with formula neutralization.
+	 *
+	 * @param array $rows Rows of cells.
+	 * @return string
+	 */
+	public static function csv_encode( $rows ) {
+		$fh = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		foreach ( $rows as $row ) {
+			fputcsv( $fh, array_map( array( __CLASS__, 'csv_safe_cell' ), $row ) ); // phpcs:ignore
+		}
+		rewind( $fh );
+		$out = (string) stream_get_contents( $fh );
+		fclose( $fh ); // phpcs:ignore
+		return $out;
+	}
+
+	/**
 	 * CSV export of page metrics.
 	 *
 	 * @return array{ok:bool,message:string,download:array}
@@ -637,19 +667,17 @@ class God_Seo_Growth_Statistics {
 	public static function export_csv() {
 		$days            = in_array( (int) God_Seo_Growth_Data::$range, array( 1, 7, 30, 90 ), true ) ? (int) God_Seo_Growth_Data::$range : 30;
 		list( $from, $to ) = self::window( $days );
-		$lines           = array( 'path,title,views,visitors,entries,avg_time_sec,bounce_rate,exit_rate' );
+		$rows            = array( array( 'path', 'title', 'views', 'visitors', 'entries', 'avg_time_sec', 'bounce_rate', 'exit_rate' ) );
 		foreach ( self::top_pages( $from, $to, 2000 ) as $p ) {
-			$title   = $p['post_id'] ? str_replace( array( '"', "\n" ), array( '""', ' ' ), get_the_title( $p['post_id'] ) ) : '';
-			$lines[] = sprintf(
-				'"%s","%s",%d,%d,%d,%d,%s,%s',
+			$rows[] = array(
 				rawurldecode( $p['path'] ),
-				$title,
+				$p['post_id'] ? get_the_title( $p['post_id'] ) : '',
 				$p['views'],
 				$p['visitors'],
 				$p['entries'],
 				$p['views'] ? round( $p['time_ms'] / $p['views'] / 1000 ) : 0,
 				$p['sessions'] ? round( $p['bounces'] / $p['sessions'] * 100, 1 ) : '',
-				$p['views'] ? round( $p['exits'] / $p['views'] * 100, 1 ) : ''
+				$p['views'] ? round( $p['exits'] / $p['views'] * 100, 1 ) : '',
 			);
 		}
 		return array(
@@ -657,7 +685,7 @@ class God_Seo_Growth_Statistics {
 			'message'  => 'فایل CSV آماده شد.',
 			'download' => array(
 				'filename' => 'god-statistics-' . $from . '_' . $to . '.csv',
-				'content'  => "\xEF\xBB\xBF" . implode( "\n", $lines ),
+				'content'  => "\xEF\xBB\xBF" . self::csv_encode( $rows ),
 			),
 		);
 	}

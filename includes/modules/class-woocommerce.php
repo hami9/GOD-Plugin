@@ -54,6 +54,7 @@ class God_Seo_Woocommerce {
 		$reg_price   = get_post_meta( $product_id, '_regular_price', true );
 		$stock_state = get_post_meta( $product_id, '_stock_status', true );
 		$guarantee   = get_post_meta( $product_id, '_god_seo_product_guarantee', true );
+		$display     = $price;
 
 		if ( function_exists( 'wc_get_product' ) ) {
 			$wc_prod = wc_get_product( $product_id );
@@ -61,13 +62,14 @@ class God_Seo_Woocommerce {
 				$price       = $wc_prod->get_price();
 				$reg_price   = $wc_prod->get_regular_price();
 				$stock_state = $wc_prod->is_in_stock() ? 'instock' : 'outofstock';
+				$display     = ( '' !== (string) $price && function_exists( 'wc_get_price_to_display' ) ) ? wc_get_price_to_display( $wc_prod ) : $price;
 			}
 		}
 
 		$availability = ( 'instock' === $stock_state ) ? 'instock' : 'outofstock';
 		$currency     = function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : 'IRT';
 		$fix_irr      = (bool) God_Seo_Helper::get_opt( 'god_seo_options', 'wc_fix_irr_currency', 1 );
-		$og_price     = ( $fix_irr && in_array( strtoupper( (string) $currency ), array( 'IRT', 'TOMAN', 'IRHT' ), true ) ) ? ( (float) $price * 10 ) : (float) $price;
+		$og           = self::schema_price_and_currency( $display, $currency, $fix_irr );
 
 		echo "\n<!-- GOD SEO: WooCommerce, Torob & Emalls Product Meta -->\n";
 		echo '<meta name="product_id" content="' . esc_attr( (string) $product_id ) . '" />' . "\n";
@@ -80,9 +82,108 @@ class God_Seo_Woocommerce {
 		if ( ! empty( $guarantee ) ) {
 			echo '<meta name="guarantee" content="' . esc_attr( $guarantee ) . '" />' . "\n";
 		}
-		echo '<meta property="product:price:amount" content="' . esc_attr( (string) round( $og_price ) ) . '" />' . "\n";
-		echo '<meta property="product:price:currency" content="IRR" />' . "\n";
+		if ( '' !== $og['price'] ) {
+			echo '<meta property="product:price:amount" content="' . esc_attr( $og['price'] ) . '" />' . "\n";
+			echo '<meta property="product:price:currency" content="' . esc_attr( $og['currency'] ) . '" />' . "\n";
+		}
 		echo '<meta property="product:availability" content="' . esc_attr( 'instock' === $availability ? 'in stock' : 'out of stock' ) . '" />' . "\n";
+	}
+
+	/**
+	 * Decimal places for prices (WooCommerce setting, 2 when WooCommerce is absent).
+	 *
+	 * @return int
+	 */
+	private static function price_decimals() {
+		return function_exists( 'wc_get_price_decimals' ) ? max( 0, (int) wc_get_price_decimals() ) : 2;
+	}
+
+	/**
+	 * Format a price for schema/meta output: dot decimal separator, no thousands separator,
+	 * rounded only to the given decimal precision. '' for non-numeric/empty input.
+	 *
+	 * @param mixed $amount   Numeric price.
+	 * @param int   $decimals Decimal places.
+	 * @return string
+	 */
+	public static function format_price( $amount, $decimals = 2 ) {
+		if ( '' === $amount || null === $amount || ! is_numeric( $amount ) ) {
+			return '';
+		}
+		return number_format( round( (float) $amount, (int) $decimals ), (int) $decimals, '.', '' );
+	}
+
+	/**
+	 * Convert a store price/currency to the schema price/currency, applying the Toman -> Rial
+	 * (x10) conversion when enabled. Price is '' when no usable price was given.
+	 *
+	 * @param mixed  $amount   Price in store currency.
+	 * @param string $currency Store currency code.
+	 * @param bool   $fix_irr  Convert IRT/Toman to IRR.
+	 * @return array array( 'price' => string, 'currency' => string )
+	 */
+	public static function schema_price_and_currency( $amount, $currency, $fix_irr = true ) {
+		$decimals = self::price_decimals();
+		$code     = (string) $currency;
+		$numeric  = ( '' !== $amount && null !== $amount && is_numeric( $amount ) );
+
+		if ( $fix_irr && in_array( strtoupper( $code ), array( 'IRT', 'TOMAN', 'IRHT' ), true ) ) {
+			return array(
+				'price'    => $numeric ? self::format_price( (float) $amount * 10, $decimals ) : '',
+				'currency' => 'IRR',
+			);
+		}
+		return array(
+			'price'    => $numeric ? self::format_price( $amount, $decimals ) : '',
+			'currency' => '' === $code ? 'IRR' : $code,
+		);
+	}
+
+	/**
+	 * Is the digit string a valid GTIN (length 8, 12, 13 or 14 with a correct GS1 check digit)?
+	 *
+	 * @param string $code Digits only.
+	 * @return bool
+	 */
+	public static function gtin_is_valid( $code ) {
+		$code = (string) $code;
+		if ( ! preg_match( '/^\d+$/', $code ) || ! in_array( strlen( $code ), array( 8, 12, 13, 14 ), true ) ) {
+			return false;
+		}
+		$digits = array_map( 'intval', str_split( $code ) );
+		$check  = array_pop( $digits );
+		$sum    = 0;
+		$weight = 3;
+		for ( $i = count( $digits ) - 1; $i >= 0; $i-- ) {
+			$sum   += $digits[ $i ] * $weight;
+			$weight = ( 3 === $weight ) ? 1 : 3;
+		}
+		return ( ( 10 - ( $sum % 10 ) ) % 10 ) === $check;
+	}
+
+	/**
+	 * Schema.org property for a GTIN ('gtin8'|'gtin12'|'gtin13'|'gtin14'), or '' when invalid.
+	 * Spaces and hyphens are ignored.
+	 *
+	 * @param string $raw Raw identifier.
+	 * @return string
+	 */
+	public static function gtin_property( $raw ) {
+		$code = preg_replace( '/[\s-]+/', '', (string) $raw );
+		return self::gtin_is_valid( $code ) ? 'gtin' . strlen( $code ) : '';
+	}
+
+	/**
+	 * Map a stock status to a schema.org availability URL.
+	 *
+	 * @param string $status instock|outofstock|onbackorder.
+	 * @return string
+	 */
+	public static function availability_url( $status ) {
+		if ( 'onbackorder' === $status ) {
+			return 'https://schema.org/BackOrder';
+		}
+		return ( 'outofstock' === $status ) ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock';
 	}
 
 	/**
@@ -98,7 +199,10 @@ class God_Seo_Woocommerce {
 		$desc       = ! empty( $desc ) ? God_Seo_Helper::replace_vars( $desc, $post ) : God_Seo_Helper::replace_vars( '%excerpt%', $post );
 		$thumb_url  = get_the_post_thumbnail_url( $post, 'full' );
 
-		$sku        = get_post_meta( $post->ID, '_sku', true );
+		$product = function_exists( 'wc_get_product' ) ? wc_get_product( $post->ID ) : null;
+		$product = ( $product && is_object( $product ) ) ? $product : null;
+
+		$sku        = $product ? $product->get_sku() : get_post_meta( $post->ID, '_sku', true );
 		$gtin       = get_post_meta( $post->ID, '_god_seo_product_gtin', true );
 		$mpn        = get_post_meta( $post->ID, '_god_seo_product_mpn', true );
 		$brand_name = get_post_meta( $post->ID, '_god_seo_product_brand', true );
@@ -107,26 +211,24 @@ class God_Seo_Woocommerce {
 			$brand_name = $brand_term ? $brand_term->name : '';
 		}
 		if ( empty( $brand_name ) ) {
-			$brand_name = God_Seo_Helper::get_opt( 'god_seo_options', 'wc_default_brand', get_bloginfo( 'name' ) );
+			// Only an explicitly configured default brand; never fall back to the site name.
+			$brand_name = God_Seo_Helper::get_opt( 'god_seo_options', 'wc_default_brand', '' );
 		}
 
-		$raw_price  = (float) get_post_meta( $post->ID, '_price', true );
-		$stock      = get_post_meta( $post->ID, '_stock_status', true );
-		$rating_avg = (float) get_post_meta( $post->ID, '_wc_average_rating', true );
-		$rating_cnt = (int) get_post_meta( $post->ID, '_wc_review_count', true );
+		if ( $product ) {
+			$rating_avg = (float) $product->get_average_rating();
+			$rating_cnt = (int) $product->get_review_count();
+		} else {
+			$rating_avg = (float) get_post_meta( $post->ID, '_wc_average_rating', true );
+			$rating_cnt = (int) get_post_meta( $post->ID, '_wc_review_count', true );
+		}
 
 		$currency = function_exists( 'get_woocommerce_currency' ) ? get_woocommerce_currency() : 'IRT';
 		$fix_irr  = (bool) God_Seo_Helper::get_opt( 'god_seo_options', 'wc_fix_irr_currency', 1 );
-
-		// Convert Iranian Toman (IRT / TOMAN / تومان) to ISO-4217 Rial (IRR) for Google Schema compliance!
-		$schema_price    = $raw_price;
-		$schema_currency = $currency;
-		if ( $fix_irr && in_array( strtoupper( (string) $currency ), array( 'IRT', 'TOMAN', 'IRHT' ), true ) ) {
-			$schema_price    = $raw_price * 10;
-			$schema_currency = 'IRR';
-		} elseif ( empty( $schema_currency ) ) {
-			$schema_currency = 'IRR';
-		}
+		$seller   = array(
+			'@type' => 'Organization',
+			'name'  => get_bloginfo( 'name' ),
+		);
 
 		$node = array(
 			'@type'       => 'Product',
@@ -134,25 +236,82 @@ class God_Seo_Woocommerce {
 			'name'        => $title,
 			'description' => $desc,
 			'url'         => $permalink,
-			'sku'         => ! empty( $sku ) ? (string) $sku : 'PROD-' . $post->ID,
-			'brand'       => array(
+		);
+		if ( ! empty( $sku ) ) {
+			$node['sku'] = (string) $sku;
+		}
+		if ( ! empty( $brand_name ) ) {
+			$node['brand'] = array(
 				'@type' => 'Brand',
 				'name'  => $brand_name,
-			),
-			'offers'      => array(
-				'@type'           => 'Offer',
-				'url'             => $permalink,
-				'priceCurrency'   => $schema_currency,
-				'price'           => (string) round( $schema_price ),
-				'priceValidUntil' => gmdate( 'Y-12-31', strtotime( '+1 year' ) ),
-				'itemCondition'   => 'https://schema.org/NewCondition',
-				'availability'    => ( 'outofstock' === $stock ) ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
-				'seller'          => array(
-					'@type' => 'Organization',
-					'name'  => get_bloginfo( 'name' ),
-				),
-			),
-		);
+			);
+		}
+
+		// Offers: only when a real price exists.
+		$stock_status = $product ? (string) $product->get_stock_status() : (string) get_post_meta( $post->ID, '_stock_status', true );
+		$availability = self::availability_url( $stock_status );
+		$is_variable  = $product && method_exists( $product, 'is_type' ) && $product->is_type( 'variable' ) && method_exists( $product, 'get_variation_prices' );
+
+		$offer = null;
+		if ( $is_variable ) {
+			$vp     = $product->get_variation_prices( true );
+			$prices = ( is_array( $vp ) && ! empty( $vp['price'] ) ) ? array_values( array_filter( $vp['price'], 'is_numeric' ) ) : array();
+			if ( $prices ) {
+				$low  = self::schema_price_and_currency( min( $prices ), $currency, $fix_irr );
+				$high = self::schema_price_and_currency( max( $prices ), $currency, $fix_irr );
+				if ( '' !== $low['price'] && '' !== $high['price'] ) {
+					$offer = array(
+						'@type'         => 'AggregateOffer',
+						'url'           => $permalink,
+						'priceCurrency' => $low['currency'],
+						'lowPrice'      => $low['price'],
+						'highPrice'     => $high['price'],
+						'offerCount'    => count( $prices ),
+						'availability'  => $availability,
+						'seller'        => $seller,
+					);
+				}
+			}
+		} else {
+			if ( $product ) {
+				$raw_price = $product->get_price();
+				if ( '' !== (string) $raw_price && function_exists( 'wc_get_price_to_display' ) ) {
+					$raw_price = wc_get_price_to_display( $product );
+				}
+			} else {
+				$raw_price = get_post_meta( $post->ID, '_price', true );
+			}
+			$conv = self::schema_price_and_currency( $raw_price, $currency, $fix_irr );
+			if ( '' !== $conv['price'] ) {
+				$offer = array(
+					'@type'         => 'Offer',
+					'url'           => $permalink,
+					'priceCurrency' => $conv['currency'],
+					'price'         => $conv['price'],
+					'availability'  => $availability,
+					'seller'        => $seller,
+				);
+				if ( $product && $product->is_on_sale() && method_exists( $product, 'get_date_on_sale_to' ) ) {
+					$sale_to = $product->get_date_on_sale_to();
+					if ( $sale_to && method_exists( $sale_to, 'date' ) ) {
+						$offer['priceValidUntil'] = $sale_to->date( 'Y-m-d' );
+					}
+				}
+				$condition = strtolower( (string) get_post_meta( $post->ID, '_god_seo_product_condition', true ) );
+				$cond_map  = array(
+					'new'         => 'https://schema.org/NewCondition',
+					'used'        => 'https://schema.org/UsedCondition',
+					'refurbished' => 'https://schema.org/RefurbishedCondition',
+					'damaged'     => 'https://schema.org/DamagedCondition',
+				);
+				if ( isset( $cond_map[ $condition ] ) ) {
+					$offer['itemCondition'] = $cond_map[ $condition ];
+				}
+			}
+		}
+		if ( $offer ) {
+			$node['offers'] = $offer;
+		}
 
 		if ( ! empty( $thumb_url ) ) {
 			$node['image'] = array( $thumb_url );
@@ -164,7 +323,10 @@ class God_Seo_Woocommerce {
 			}
 		}
 		if ( ! empty( $gtin ) ) {
-			$node['gtin13'] = (string) $gtin;
+			$gtin_prop = self::gtin_property( $gtin );
+			if ( '' !== $gtin_prop ) {
+				$node[ $gtin_prop ] = preg_replace( '/[\s-]+/', '', (string) $gtin );
+			}
 		}
 		if ( ! empty( $mpn ) ) {
 			$node['mpn'] = (string) $mpn;

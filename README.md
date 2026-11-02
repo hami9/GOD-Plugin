@@ -22,9 +22,9 @@ All-in-one open-source WordPress SEO, Generative Engine Optimization (GEO), Aval
 
 ## Overview
 
-**GOD SEO & GOD Rocket** combines the complete feature sets of commercial SEO plugins (Rank Math PRO / Yoast PRO) and premium caching engines (WP Rocket PRO) into a unified, lightweight, and open-source suite.
+**GOD SEO & GOD Rocket** is an open-source suite that brings SEO, structured data, page caching/asset optimization, first-party analytics and an optional AI layer into one plugin. It covers many features people use in commercial SEO and caching plugins, but it is not a drop-in replacement for them and has not been benchmarked against them.
 
-Designed specifically for Iranian e-commerce and content publishers, it includes native integrations for **AvalAI**, **Torob**, **Emalls**, **Aparat**, **Shamsi (Jalali) dates**, and real-time **Generative Engine Optimization (GEO)** tracking across ChatGPT, Gemini, Claude, and Perplexity.
+Designed specifically for Iranian e-commerce and content publishers, it includes native integrations for **AvalAI**, **Torob**, **Emalls**, **Aparat**, **Shamsi (Jalali) dates**, plus **Generative Engine Optimization (GEO)** helpers: AI-referral traffic classification (ChatGPT, Gemini, Claude, Perplexity) and model-response probes. Probes ask a model about your brand; they do not measure live visibility inside consumer AI search products.
 
 ![GOD SEO Dashboard](assets/images/dashboard.png)
 
@@ -32,7 +32,7 @@ Designed specifically for Iranian e-commerce and content publishers, it includes
 
 ## Features
 
-### 1. Comprehensive SEO & Schema Engine (Rank Math PRO Parity)
+### 1. SEO & Schema Engine
 - **Modular Architecture**: 23 independent modules that can be toggled without bloat, paired with 17 dedicated WordPress sidebar submenus for 1-click access.
 - **6-Step Interactive Setup Wizard**: Guided onboarding (`Getting Started` -> `Your Site` -> `Analytics & AI` -> `Sitemaps` -> `Optimization` -> `Ready`) with **Easy**, **Advanced**, and **Custom JSON Mode** plus automatic server compatibility verification.
 - **Rank Math Exact Snippet Editor Modal («پیش نمایش اسنیپت ویرایشگر»)**:
@@ -63,18 +63,18 @@ Optimize and audit how AI search engines (ChatGPT Search, Perplexity, Google Gem
 
 ![AI Search Visibility](assets/images/ai-visibility.png)
 
-- **AI Search Visibility Tracker**: Live audits measuring Brand Mentions, Citation & Link Rate, and Positive Sentiment score against top competitors.
-- **Public GEO Endpoints**: Automated, ultra-fast generation of `/llms.txt` and `/llms-full.txt` to feed large language models with clean, structured website knowledge.
+- **AI Visibility probes**: asks AI models about your brand and competitors and parses mentions, links and sentiment from the answers. These are model probes, not measurements of real AI-search rankings.
+- **Optional `/llms.txt` export**: `/llms.txt` and `/llms-full.txt` summaries of public content (password-protected and non-public posts are excluded). Google Search does not use llms.txt; treat it as an optional export.
 - **Native AvalAI Content Copilot**: Direct API connectivity with Iranian AI provider AvalAI (`gpt-4o-mini`, `gemini-1.5-flash`, `deepseek-chat`) for generating high-CTR SEO titles, meta descriptions, FAQ schemas, and competitor content gap analysis.
 
 ---
 
-### 3. GOD Rocket PRO Speed & Caching Engine (WP Rocket PRO Parity)
-A full-fledged caching and asset optimization engine engineered to hit 95+ scores on Google PageSpeed Insights and Core Web Vitals (LCP, INP, CLS).
+### 3. GOD Rocket Speed & Caching Engine
+A page cache and asset optimization engine. Results depend on your theme, plugins and hosting; no specific PageSpeed score is guaranteed. Lab scores (Lighthouse) and field Core Web Vitals are different measurements.
 
 ![GOD Rocket Speed Engine](assets/images/speed-engine.png)
 
-- **Full-Page Disk HTML Cache**: Zero-PHP execution cache delivery with separate mobile caching and dedicated logged-in user cache.
+- **Full-Page Disk HTML Cache**: cached pages are served in `template_redirect` after core canonical redirects (WordPress still boots, theme rendering is skipped). Separate mobile cache and an optional logged-in cache kept in an access-denied directory. Pages that set cookies, send `Cache-Control: private/no-store`, or define `DONOTCACHEPAGE` are never cached.
 - **Per-Post & Per-Product Optimization Metabox («تنظیمات GOD Rocket»)**:
   - Per-item cache bypass toggle (`_god_rocket_never_cache`).
   - 9 granular per-post toggles: Minify CSS, Remove Unused CSS (RUCSS), Async CSS, Minify JS, Defer JS, Delay JS, LazyLoad Images, LazyLoad Iframes, and LazyLoad Background CSS.
@@ -84,24 +84,24 @@ A full-fledged caching and asset optimization engine engineered to hit 95+ score
 
 - **Delay JavaScript Execution**: Defers non-critical JavaScript (`gtag`, `google-analytics`, chat widgets, Yektanet, Raychat, Goftino) until first user interaction (touch, mouse scroll, keydown).
 - **Defer JavaScript**: Safely defers scripts while preserving core jQuery dependencies.
-- **Asynchronous CSS Delivery**: Removes render-blocking CSS stylesheets and inlines critical path styles.
+- **Asynchronous CSS Delivery** (off by default): loads stylesheets without blocking render while keeping their `media`, `integrity`, `crossorigin` and other attributes.
 - **Automatic LCP Optimization**: Eliminates lazy loading on hero images and injects `fetchpriority="high"` directly into WooCommerce product gallery thumbnails.
-- **Speculation Rules API**: Uses native Chromium Speculation Rules for instant sub-second page prerendering on link hover.
-- **Database Optimization**: Scheduled or 1-click MySQL database maintenance (transients, revisions, spam comments, and table overhead).
+- **Speculation Rules API**: Chromium prefetch/prerender of likely next pages. Cart, checkout, account (from your real WooCommerce page URLs), admin/login and URLs with a query string are excluded.
+- **Database Optimization**: 1-click or opt-in scheduled maintenance (off by default). Only revisions/trash/auto-drafts older than a retention window (30 days by default) are removed, through WordPress deletion APIs. Take a backup first.
 
 ---
 
 ### 4. Persian Web & WooCommerce Optimization
-- **Torob & Emalls Engine**: Automated product feed generation (`/torob-products.json`), Rial-to-Toman schema conversion, and brand/MPN/GTIN metadata injection.
+- **Torob & Emalls Engine**: Automated product feed generation (`/torob-products.json`), Toman-to-Rial (`IRR`) schema price conversion, and brand/MPN/GTIN metadata injection.
 - **Shamsi (Jalali) SEO Variables**: Native support for `%jyear%`, `%jmonth%`, `%jday%` in SEO title and meta description templates.
 - **Zero Broken Emojis**: Complete suppression of blocked `s.w.org` external Twemoji scripts, preventing broken image icons across all Iranian ISPs.
 - **WooCommerce Cart Fragments**: Automatically disables `wc-cart-fragments` AJAX overhead when the cart is empty, drastically reducing server load.
 
 ### 5. Growth Hub — Strategy, Analytics & Diagnostics (v2.3.0)
-A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data-driven reports. Heavy audits load only in wp-admin/REST and are cached; the public site only gets a ~1.3 KB (gzipped) tracker plus optional snippet/asset rules.
+A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data-driven reports. Heavy audits load only in wp-admin/REST and are cached; the public site only gets a ~3.6 KB (gzipped) tracker plus optional snippet/asset rules.
 
 - **Strategy OS — Foundation → Growth → Operation**: live checklists per stage, weighted maturity score, daily health snapshots and week-over-week alerts (organic drop, 404 spikes, LCP regressions, AI-traffic growth).
-- **Lightweight first-party tracker**: classifies every visit (organic search, AI search — ChatGPT/Perplexity/Gemini/Copilot/Claude —, social, referral, paid, direct), samples real-user Core Web Vitals (LCP, INP, CLS, TTFB, FCP) and attributes WooCommerce orders to SEO. Beacons are appended to a buffer file (no DB write, no full WordPress boot) and folded into daily tables every 5 minutes. No IPs or user IDs stored.
+- **Lightweight first-party tracker**: classifies every visit (organic search, AI search — ChatGPT/Perplexity/Gemini/Copilot/Claude —, social, referral, paid, direct), samples real-user Core Web Vitals (LCP, INP, CLS, TTFB, FCP) and attributes WooCommerce orders to SEO. Beacons are appended to a buffer file (no DB write, no full WordPress boot) and folded into daily tables every 5 minutes. Raw IPs and user IDs are not stored (see Privacy below for what is).
 - **Search Console intelligence**: CSV import (English/Persian headers) or Service-Account API sync; organic clicks, page monitoring (gainers/decliners), CTR opportunities vs. expected CTR curve with AI title suggestions, query-to-page mapping, striking-distance keywords, keyword brainstorming (Persian intent patterns or AvalAI) and URL Inspection.
 - **Cannibalization**: real SERP competition from GSC data, duplicate focus keywords, near-duplicate titles — with merge/301/canonical/intent advice.
 - **Technical SEO**: index coverage of important URLs (noindex, canonical, robots.txt, orphan, thin, no impressions), crawl errors (404 with suggested redirect targets, 5xx, redirect chains/loops, broken links, live crawler), click-depth architecture, taxonomy health, URL length and core technical checks.
@@ -112,7 +112,7 @@ A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data
 - **Link building & Off-page**: backlink tracker with live verification (live/lost, follow/nofollow/sponsored), anchor-text profile, referring domains, cost tracking, AI outreach assistant. **Local SEO**: NAP completeness & consistency, local keyword generator.
 - **Speed Doctor (CX / UX / UI)**, prioritized: mobile TTFB/LCP with bottleneck diagnosis and optional PageSpeed API → page-cache correctness (HIT test, conflicts, WooCommerce exclusions) → hero & product images → PHP/OPcache → unused JS/CSS → Redis/object cache & DB (autoload, transients, Action Scheduler) → fonts & CDN → HPOS & background jobs. One-click fixes write directly into GOD Rocket.
 - **Asset Manager**: load a plugin/theme JS/CSS handle only on the page types that need it.
-- **Code Snippets (WPCode-style)**: PHP/JS/CSS/HTML with locations, conditions, priorities, shortcode, PHP syntax check before save, automatic deactivation on errors/fatals, `?god-seo-safe-mode=1`, and a curated SEO/speed/security/WooCommerce library. PHP snippets are disabled when `DISALLOW_FILE_EDIT` is set.
+- **Code Snippets (WPCode-style)**: PHP/JS/CSS/HTML with locations, conditions, priorities, shortcode, PHP syntax check before save, automatic deactivation on errors/fatals (including repeated fatals inside callbacks a snippet registers), an admin-only nonce-protected safe-mode link, and a curated SEO/speed/security/WooCommerce library. PHP snippets are disabled when `DISALLOW_FILE_EDIT` is set.
 
 **Also fixed in 2.3.0**: XML sitemaps are now paginated (`post2-sitemap.xml`, …) so large catalogs are fully listed, `product_cat-sitemap.xml` is included in the index, and simulated AI-visibility scans (no API key) are no longer stored as real results.
 
@@ -120,10 +120,10 @@ A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data
 
 ### 6. v2.4.0 — AI-optional, Taxonomy SEO, GOD Coder & GOD Statistics
 - **AI is an optional layer.** Every tool has a rule-based version that works with no API key (CTR titles, keyword ideas, page action plan, content briefs, topical map + 12-week calendar, outreach templates, category copy). AI adds depth only when switched on.
-- **Low AI usage by design**: one focused instruction per task ("return only what was asked"), input trimmed to a per-task budget, `max_tokens` output caps, 14-day response cache, economy/full/off modes, daily request cap and a monthly usage ledger. Nothing runs AI automatically.
+- **Low AI usage by design**: one focused instruction per task ("return only what was asked"), input trimmed to a per-task budget, `max_tokens` output caps, 14-day response cache, economy/full/off modes, a daily request cap shared by all AI features and a monthly usage ledger. The request cap is not a monetary budget. Nothing runs AI automatically.
 - **Taxonomy SEO (categories, brands, tags)**: primary category/brand picker (radio inside the category box, Yoast/Rank Math primaries imported) used for permalinks, hierarchical breadcrumbs, product schema `category`/`brand` and display order; WooCommerce core Brands (`product_brand`) and popular brand plugins; self-canonical paginated archives with "page N" titles; auto-noindex for empty/thin tag & brand archives and filtered/sorted URLs; SEO content below the product grid + FAQ; CollectionPage/ItemList, Brand and FAQPage schema; audit of terms, overlaps and missing primaries with one-click auto-assign.
 - **GOD Coder**: the code-snippet manager, renamed (`[god_coder id="…"]`; the old shortcode still works).
-- **GOD Statistics** (compared with and extended beyond Burst Statistics): pageviews, unique visitors, sessions, bounce rate, engaged time, exits, real-time visitors, period comparison (today/7/30/90 days), referrers, UTM campaigns, devices/browsers/OS, goals (CSS selector, page visit, form, `data-god-goal`), automatic events (phone, WhatsApp, Telegram, Eitaa/Bale, outbound, downloads, forms), WooCommerce funnel, views column in post lists, dashboard widget, weekly e-mail, CSV export, role/IP exclusions and a strict cookieless mode. No IPs or fingerprints stored; collection never boots WordPress fully.
+- **GOD Statistics** (compared with and extended beyond Burst Statistics): pageviews, unique visitors, sessions, bounce rate, engaged time, exits, real-time visitors, period comparison (today/7/30/90 days), referrers, UTM campaigns, devices/browsers/OS, goals (CSS selector, page visit, form, `data-god-goal`), automatic events (phone, WhatsApp, Telegram, Eitaa/Bale, outbound, downloads, forms), WooCommerce funnel, views column in post lists, dashboard widget, weekly e-mail, CSV export, role/IP exclusions and a strict cookieless mode. Raw IPs are not stored; collection never boots WordPress fully.
 - **Brand assets** for all four products (`assets/images/brand/`), used in the admin menu, admin bar, dashboards and module cards.
 
 ---
@@ -132,12 +132,12 @@ A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data
 
 | Feature | Rank Math PRO ($79/yr) | WP Rocket PRO ($59/yr) | GOD SEO & GOD Rocket (Free) |
 | :--- | :---: | :---: | :---: |
-| **Comprehensive SEO & Schema** | Yes | No | **Yes (Full Parity)** |
+| **SEO & Schema** | Yes | No | **Yes** |
 | **Full-Page Disk Cache** | No | Yes | **Yes (Fast Disk Cache)** |
 | **Delay JS & Asynchronous CSS** | No | Yes | **Yes (Native)** |
 | **GEO & LLMs.txt Endpoints** | No | No | **Yes (`/llms.txt`)** |
 | **AvalAI Persian AI Copilot** | No | No | **Yes (Integrated)** |
-| **AI Visibility & Sentiment Audit** | No | No | **Yes (Live Tracker)** |
+| **AI Visibility model probes** | No | No | **Yes** |
 | **Torob & Emalls Integration** | No | No | **Yes (`/torob-products.json`)** |
 | **Speculation Rules Instant Prerender** | No | No | **Yes (Native API)** |
 | **WordPress Emoji Fix for Iran** | No | No | **Yes (Zero s.w.org requests)** |
@@ -187,10 +187,22 @@ curl -I https://example.com/torob-products.json
 | `[god_seo_breadcrumbs]` | Breadcrumbs based on the primary category |
 | `[god_seo_contact_info]` | Local SEO contact block (NAP) |
 | `data-god-goal="goal-id"` | Count clicks on any element as a GOD Statistics goal |
-| `?god-seo-safe-mode=1` | Skip all GOD Coder PHP snippets for one request (recovery) |
+| `?god-seo-safe-mode=<nonce>` | Admins only: skip GOD Coder PHP snippets for one request (use the link shown in GOD Coder). Anonymous visitors cannot trigger it. |
 | `?god_seo_assets_off=1` | Admins: preview a page without Asset Manager rules |
 
-Constants: `GOD_SEO_DISABLE_PHP_SNIPPETS` (block PHP snippets entirely; also blocked when `DISALLOW_FILE_EDIT` is true) and `GOD_SEO_SNIPPETS_SAFE_MODE`.
+Constants: `GOD_SEO_DISABLE_PHP_SNIPPETS` (block PHP snippets entirely; also blocked when `DISALLOW_FILE_EDIT` is true), `GOD_SEO_SNIPPETS_SAFE_MODE` (skip PHP snippets on every request: the recovery switch for `wp-config.php` if a snippet breaks the site) and `GOD_SEO_HTTP_INSECURE_LOCAL` (local development only: skip TLS verification for requests to this site's own host).
+
+### Running the tests
+
+Requires Docker. Starts a disposable WordPress + MariaDB stack, lints every PHP file and runs the integration tests in `tests/integration/`:
+
+```bash
+bash tests/run-tests.sh            # all tests
+bash tests/run-tests.sh rocket     # only files whose name contains "rocket"
+KEEP=1 bash tests/run-tests.sh     # keep the stack running (http://localhost:8089)
+```
+
+Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.4.1` (output in `dist/`).
 
 ### Dynamic SEO Variables
 
@@ -204,11 +216,13 @@ Use standard and Persian dynamic tags in titles and meta descriptions:
 
 ## Privacy & external services
 
-- **GOD Statistics** stores only aggregated daily counts. It stores no IP addresses, user IDs or fingerprints and sends nothing to third parties. Visitor/session detection uses the browser's own `localStorage`. One optional first-party cookie (`god_seo_src`, 30 days) credits WooCommerce orders to their traffic source; enable *strict cookieless mode* to turn it off. Excluded IPs are only compared, never saved.
+- **GOD Statistics** sends nothing to third parties and stores no raw IP addresses or user IDs. It does store: daily aggregate counts; a short-lived buffer of raw events (random session ID, path, referrer, campaign, device/browser) until the next 5-minute aggregation; individual Core Web Vitals samples; and the traffic source on WooCommerce orders. Visitor/session detection uses the browser's `localStorage` (also in cookieless mode). One first-party cookie (`god_seo_src`, 30 days, `Secure` on HTTPS) credits orders to their traffic source; *strict cookieless mode* turns the cookie off. Check whether consent rules apply to you: cookieless does not automatically mean consent-exempt.
+- The **404 monitor** stores request URL, referrer, user agent and a salted hash of the IP; rows older than 90 days are pruned.
+- AI keys and the Google service-account key are stored in the WordPress database (not autoloaded) and are only shown to administrators, masked.
 - External services are **opt-in** and called only from wp-admin when you use them:
   - AvalAI (`api.avalai.ir`) for the optional AI layer.
   - Google Search Console API and PageSpeed Insights API if you add credentials.
-  - IndexNow when you submit URLs.
+  - IndexNow when you submit URLs. IndexNow notifies participating search engines; it does not guarantee indexing (Google does not use IndexNow).
 - Uninstalling with *delete data on uninstall* enabled removes all plugin tables and options.
 
 ---

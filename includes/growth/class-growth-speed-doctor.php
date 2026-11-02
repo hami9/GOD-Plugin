@@ -113,12 +113,19 @@ class God_Seo_Growth_Speed_Doctor {
 					break;
 				}
 			}
-			$bottleneck = $warm['ok'] ? self::bottleneck( $warm['ttfb'], $origin['ttfb'], $prum ) : God_Seo_Growth_Report::badge( 'دریافت نشد: ' . $warm['error'], 'bad' );
+			$ttfb_ok    = ! isset( $warm['ttfb_available'] ) || $warm['ttfb_available'];
+			if ( ! $warm['ok'] ) {
+				$bottleneck = God_Seo_Growth_Report::badge( 'دریافت نشد: ' . $warm['error'], 'bad' );
+			} elseif ( ! $ttfb_ok ) {
+				$bottleneck = God_Seo_Growth_Report::badge( 'TTFB بدون cURL قابل اندازه‌گیری نیست', 'warn' );
+			} else {
+				$bottleneck = self::bottleneck( $warm['ttfb'], $origin['ttfb'], $prum );
+			}
 			$lab[]      = array(
 				'page'   => God_Seo_Growth_Report::link( $label, $url ),
 				'status' => $warm['status'],
-				'cached' => God_Seo_Growth_Report::badge( $warm['ttfb'] . 'ms', $warm['ttfb'] <= 300 ? 'good' : ( $warm['ttfb'] <= 800 ? 'warn' : 'bad' ) ),
-				'origin' => God_Seo_Growth_Report::badge( $origin['ttfb'] . 'ms', $origin['ttfb'] <= 600 ? 'good' : ( $origin['ttfb'] <= 1200 ? 'warn' : 'bad' ) ),
+				'cached' => $ttfb_ok ? God_Seo_Growth_Report::badge( $warm['ttfb'] . 'ms', $warm['ttfb'] <= 300 ? 'good' : ( $warm['ttfb'] <= 800 ? 'warn' : 'bad' ) ) : '—',
+				'origin' => $ttfb_ok ? God_Seo_Growth_Report::badge( $origin['ttfb'] . 'ms', $origin['ttfb'] <= 600 ? 'good' : ( $origin['ttfb'] <= 1200 ? 'warn' : 'bad' ) ) : '—',
 				'cache'  => $cache,
 				'size'   => God_Seo_Growth_Http::kb( $warm['size'] ),
 				'lcp'    => $prum && null !== $prum['lcp'] ? God_Seo_Growth_Report::badge( God_Seo_Growth_Tracker::fmt( 'lcp', $prum['lcp'] ), God_Seo_Growth_Tracker::rate( 'lcp', $prum['lcp'] ) ) : '—',

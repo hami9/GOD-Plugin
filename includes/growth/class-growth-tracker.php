@@ -6,9 +6,11 @@
  *   no third-party requests, works on fully cached pages.
  * - Beacons are appended to a buffer file during plugin load (no DB write, no theme boot);
  *   a 5-minute cron folds them into compact daily tables.
- * - Nothing personal is stored: no IP, no user ID, no fingerprint. Visitor/session flags
- *   come from first-party localStorage; the optional attribution cookie is only used
- *   to credit WooCommerce orders to SEO and can be disabled (strict cookieless mode).
+ * - No IP, user ID or fingerprint is stored in the statistics. Visitor/session state is kept in
+ *   first-party localStorage; the optional attribution cookie (HTTPS: Secure, SameSite=Lax) only
+ *   credits WooCommerce orders to SEO and is neither set nor read in strict cookieless mode.
+ *   Buffered events carry a short random session id; the public collector keeps only a
+ *   salted-hash rate-limit counter per IP for about one minute.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -18,6 +20,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 class God_Seo_Growth_Tracker {
 
 	const MAX_BUFFER_BYTES = 8388608; // 8 MB safety cap.
+	const BUFFER_HEADER    = "<?php exit; ?>\n";
+	const VITALS_PER_KEY   = 40;      // Reservoir size per day/path/device per batch.
+	const LIVE_MAX         = 500;     // Sessions kept in the realtime activity window.
+	const RATE_LIMIT       = 120;     // Beacons per IP per minute (shared CDN/NAT IPs need headroom).
 
 	/**
 	 * Constructor: front-end hooks only.
@@ -86,7 +92,7 @@ class God_Seo_Growth_Tracker {
 			'g' => $goals,
 		);
 		wp_enqueue_script( 'god-statistics', GOD_SEO_URL . 'assets/js/god-statistics.js', array(), GOD_SEO_VERSION, array( 'in_footer' => true, 'strategy' => 'defer' ) );
-		wp_add_inline_script( 'god-statistics', 'window.godStats=' . wp_json_encode( $cfg ) . ';', 'before' );
+		wp_add_inline_script( 'god-statistics', 'window.godStats=' . God_Seo_Helper::json_for_script( $cfg ) . ';', 'before' );
 	}
 
 	/**
@@ -134,6 +140,10 @@ class God_Seo_Growth_Tracker {
 			}
 		}
 
+		if ( ! self::origin_allowed() || self::rate_limited() ) {
+			self::end_beacon();
+		}
+
 		$raw  = file_get_contents( 'php://input', false, null, 0, 2048 ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		$data = json_decode( (string) $raw, true );
 		$line = is_array( $data ) ? self::sanitize_beacon( $data ) : null;
@@ -141,6 +151,75 @@ class God_Seo_Growth_Tracker {
 			self::append_buffer( $line );
 		}
 		self::end_beacon();
+	}
+
+	/**
+	 * Same-site check for the public collector: when an Origin (or, failing that, Referer) header is
+	 * present its host must be this site's host. Requests without either header are allowed.
+	 *
+	 * @param string|null $origin  Origin header (null = read from the request).
+	 * @param string|null $referer Referer header (null = read from the request).
+	 * @return bool
+	 */
+	public static function origin_allowed( $origin = null, $referer = null ) {
+		if ( null === $origin ) {
+			$origin = isset( $_SERVER['HTTP_ORIGIN'] ) ? (string) $_SERVER['HTTP_ORIGIN'] : ''; // phpcs:ignore
+		}
+		if ( null === $referer ) {
+			$referer = isset( $_SERVER['HTTP_REFERER'] ) ? (string) $_SERVER['HTTP_REFERER'] : ''; // phpcs:ignore
+		}
+		$from = ( '' !== $origin ) ? $origin : $referer;
+		if ( '' === $from ) {
+			return true;
+		}
+		$host  = strtolower( (string) wp_parse_url( $from, PHP_URL_HOST ) ); // "Origin: null" has no host and is rejected.
+		$own   = strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
+		$strip = function ( $h ) {
+			return preg_replace( '/^www\./', '', $h );
+		};
+		return '' !== $host && $strip( $host ) === $strip( $own );
+	}
+
+	/**
+	 * Per-IP flood limit for the public collector. The IP is only used to derive a salted hash that
+	 * keys a counter transient living for about one minute; it is never stored.
+	 *
+	 * @param string|null $ip Client IP (null = REMOTE_ADDR).
+	 * @return bool True when the limit is exceeded.
+	 */
+	public static function rate_limited( $ip = null ) {
+		if ( null === $ip ) {
+			$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? (string) $_SERVER['REMOTE_ADDR'] : ''; // phpcs:ignore
+		}
+		if ( '' === $ip ) {
+			return false;
+		}
+		// wp_salt() is not available this early in the load; use the config constants directly.
+		$salt = ( defined( 'AUTH_SALT' ) ? AUTH_SALT : '' ) . ( defined( 'NONCE_SALT' ) ? NONCE_SALT : '' ) . ( defined( 'DB_NAME' ) ? DB_NAME : '' );
+		$key  = 'god_seo_rl_' . substr( hash( 'sha256', $ip . $salt . gmdate( 'YmdHi' ) ), 0, 20 );
+		$max  = (int) apply_filters( 'god_seo_collect_rate_limit', self::RATE_LIMIT );
+		// The collector is designed to avoid DB writes per beacon. With a persistent
+		// object cache the counter is cheap; without one, limiting would cost an
+		// options-table write per page view, so it is opt-in via this filter.
+		if ( wp_using_ext_object_cache() ) {
+			$n = (int) wp_cache_get( $key, 'god_seo_rl' );
+			if ( $n >= $max ) {
+				return true;
+			}
+			if ( ! wp_cache_add( $key, 1, 'god_seo_rl', 90 ) ) {
+				wp_cache_incr( $key, 1, 'god_seo_rl' );
+			}
+			return false;
+		}
+		if ( ! apply_filters( 'god_seo_collect_rate_limit_db', false ) ) {
+			return false;
+		}
+		$n    = (int) get_transient( $key );
+		if ( $n >= $max ) {
+			return true;
+		}
+		set_transient( $key, $n + 1, 90 );
+		return false;
 	}
 
 	/**
@@ -152,6 +231,21 @@ class God_Seo_Growth_Tracker {
 	 */
 	private static function token( $v, $max ) {
 		return substr( preg_replace( '/[^\p{L}\p{N}.\-_\/: ]/u', '', (string) $v ), 0, $max );
+	}
+
+	/**
+	 * IDs of the goals configured by the site owner.
+	 *
+	 * @return array
+	 */
+	private static function goal_ids() {
+		$ids = array();
+		foreach ( God_Seo_Growth_Statistics::goals() as $g ) {
+			if ( is_array( $g ) && ! empty( $g['id'] ) ) {
+				$ids[] = strtolower( (string) $g['id'] );
+			}
+		}
+		return $ids;
 	}
 
 	/**
@@ -170,6 +264,10 @@ class God_Seo_Growth_Tracker {
 			return null;
 		}
 		$path     = preg_replace( '/[\x00-\x20\x7F<>"\'\\\\]/', '', $path );
+		$sid      = isset( $d['sid'] ) && is_string( $d['sid'] ) ? strtolower( $d['sid'] ) : '';
+		if ( ! preg_match( '/^[a-z0-9]{4,12}$/', $sid ) ) {
+			return null;
+		}
 		$channels = array( 'organic', 'ai', 'social', 'referral', 'paid', 'email', 'direct', 'internal' );
 		$row      = array(
 			't'   => $type,
@@ -179,7 +277,7 @@ class God_Seo_Growth_Tracker {
 			'd'   => isset( $d['d'] ) && in_array( $d['d'], array( 'm', 't', 'd' ), true ) ? $d['d'] : 'd',
 			'c'   => isset( $d['c'] ) && in_array( $d['c'], $channels, true ) ? $d['c'] : 'direct',
 			's'   => isset( $d['s'] ) ? substr( preg_replace( '/[^a-z0-9.\-_]/', '', strtolower( (string) $d['s'] ) ), 0, 24 ) : '',
-			'sid' => isset( $d['sid'] ) ? substr( preg_replace( '/[^a-z0-9]/', '', (string) $d['sid'] ), 0, 12 ) : '',
+			'sid' => $sid,
 		);
 		switch ( $type ) {
 			case 'pv':
@@ -205,8 +303,12 @@ class God_Seo_Growth_Tracker {
 				$row['v'] = isset( $d['v'] ) ? self::token( $d['v'], 60 ) : '';
 				return $row;
 			case 'g':
-				$row['g'] = isset( $d['g'] ) ? substr( preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $d['g'] ) ), 0, 32 ) : '';
-				return '' === $row['g'] ? null : $row;
+				$row['g'] = isset( $d['g'] ) && is_string( $d['g'] ) ? substr( preg_replace( '/[^a-z0-9_\-]/', '', strtolower( $d['g'] ) ), 0, 32 ) : '';
+				// Only configured goals are accepted from the browser (server-side commerce goals never are).
+				if ( '' === $row['g'] || ! in_array( $row['g'], self::goal_ids(), true ) ) {
+					return null;
+				}
+				return $row;
 		}
 		// 'x' (exit / engagement, optionally with vitals) and legacy 'v'.
 		$row['dur'] = isset( $d['dur'] ) ? max( 0, min( 1800000, (int) $d['dur'] ) ) : 0;
@@ -221,8 +323,18 @@ class God_Seo_Growth_Tracker {
 			'fcp'  => 60000,
 		);
 		foreach ( $limits as $k => $max ) {
-			$val       = isset( $d[ $k ] ) ? (int) $d[ $k ] : 0;
+			$num = isset( $d[ $k ] ) && is_numeric( $d[ $k ] );
+			$val = $num ? (int) $d[ $k ] : 0;
+			if ( 'cls' === $k ) {
+				// Unsupported/unmeasured CLS stays null (missing); a real 0 is kept.
+				$row[ $k ] = ( $num && $val >= 0 && $val <= $max ) ? $val : null;
+				continue;
+			}
 			$row[ $k ] = ( $val >= 0 && $val <= $max ) ? $val : 0;
+		}
+		if ( $row['vv'] && isset( $d['pid'] ) && is_string( $d['pid'] ) && preg_match( '/^[a-z0-9]{4,12}$/', $d['pid'] ) ) {
+			$row['pid'] = $d['pid'];
+			$row['fin'] = empty( $d['fin'] ) ? 0 : 1;
 		}
 		if ( 'v' === $type ) {
 			$row['t']   = 'x';
@@ -233,7 +345,7 @@ class God_Seo_Growth_Tracker {
 	}
 
 	/**
-	 * Append a row to the buffer file.
+	 * Append a row to the buffer file (size cap checked inside the append lock).
 	 *
 	 * @param array $row Row.
 	 */
@@ -246,12 +358,20 @@ class God_Seo_Growth_Tracker {
 			@file_put_contents( $dir . '.htaccess', "Require all denied\nDeny from all\n" );
 			// phpcs:enable
 		}
-		$file = $dir . 'buffer.php';
-		if ( file_exists( $file ) && filesize( $file ) > self::MAX_BUFFER_BYTES ) {
+		$fh = @fopen( $dir . 'buffer.php', 'ab' ); // phpcs:ignore
+		if ( ! $fh ) {
 			return;
 		}
-		$prefix = file_exists( $file ) ? '' : "<?php exit; ?>\n";
-		@file_put_contents( $file, $prefix . wp_json_encode( $row ) . "\n", FILE_APPEND | LOCK_EX ); // phpcs:ignore
+		if ( flock( $fh, LOCK_EX ) ) {
+			$stat = fstat( $fh );
+			$size = $stat ? (int) $stat['size'] : 0;
+			if ( $size <= self::MAX_BUFFER_BYTES ) {
+				fwrite( $fh, ( 0 === $size ? self::BUFFER_HEADER : '' ) . wp_json_encode( $row ) . "\n" ); // phpcs:ignore
+				fflush( $fh );
+			}
+			flock( $fh, LOCK_UN );
+		}
+		fclose( $fh ); // phpcs:ignore
 	}
 
 	/**
@@ -311,28 +431,127 @@ class God_Seo_Growth_Tracker {
 	/**
 	 * Cron: fold the buffer into aggregated tables.
 	 *
+	 * One worker at a time (flock on a lock file, released automatically if the process dies).
+	 * The live buffer is rotated into a uniquely named processing file under the same LOCK_EX the
+	 * appenders use; processing files left over by crashed runs are recovered first. Each file is
+	 * written in ONE DB transaction with atomic upserts and deleted only after COMMIT; on any
+	 * failure it is kept and retried on the next run.
+	 *
 	 * @return int Rows processed.
 	 */
 	public static function aggregate_buffer() {
-		global $wpdb;
-		$file = self::buffer_dir() . 'buffer.php';
-		if ( ! file_exists( $file ) || ! God_Seo_Growth_Data::table_ready( 'god_seo_traffic' ) ) {
+		$dir = self::buffer_dir();
+		if ( ! is_dir( $dir ) || ! God_Seo_Growth_Data::table_ready( 'god_seo_traffic' ) ) {
 			return 0;
 		}
-		$work = self::buffer_dir() . 'processing-' . time() . '.php';
-		if ( ! @rename( $file, $work ) ) { // phpcs:ignore
+		$lock = @fopen( $dir . 'aggregate.lock', 'c' ); // phpcs:ignore
+		if ( ! $lock ) {
+			return 0;
+		}
+		if ( ! flock( $lock, LOCK_EX | LOCK_NB ) ) {
+			fclose( $lock ); // phpcs:ignore
+			return 0;
+		}
+		$count = 0;
+		try {
+			self::rotate_buffer();
+			$files = (array) glob( $dir . 'processing-*.php' );
+			sort( $files );
+			foreach ( $files as $work ) {
+				$n = self::process_file( $work );
+				if ( false === $n ) {
+					break; // Keep this file and the remaining ones for the next run.
+				}
+				$count += $n;
+			}
+			self::prune_ledger();
+		} finally {
+			flock( $lock, LOCK_UN );
+			fclose( $lock ); // phpcs:ignore
+		}
+		return $count;
+	}
+
+	/**
+	 * Move the live buffer into a uniquely named processing file while holding the appenders' lock.
+	 */
+	private static function rotate_buffer() {
+		$file = self::buffer_dir() . 'buffer.php';
+		if ( ! file_exists( $file ) ) {
+			return;
+		}
+		$fh = @fopen( $file, 'r+' ); // phpcs:ignore
+		if ( ! $fh ) {
+			return;
+		}
+		if ( flock( $fh, LOCK_EX ) ) {
+			$stat = fstat( $fh );
+			$size = $stat ? (int) $stat['size'] : 0;
+			if ( $size > strlen( self::BUFFER_HEADER ) ) {
+				$work = self::buffer_dir() . 'processing-' . time() . '-' . str_replace( '.', '', uniqid( '', true ) ) . '.php';
+				$out  = @fopen( $work, 'xb' ); // phpcs:ignore
+				if ( $out ) {
+					rewind( $fh );
+					$copied = stream_copy_to_stream( $fh, $out );
+					fflush( $out );
+					fclose( $out ); // phpcs:ignore
+					if ( $copied === $size ) {
+						ftruncate( $fh, 0 );
+						rewind( $fh );
+						fwrite( $fh, self::BUFFER_HEADER ); // phpcs:ignore
+						fflush( $fh );
+					} else {
+						@unlink( $work ); // phpcs:ignore
+					}
+				}
+			}
+			flock( $fh, LOCK_UN );
+		}
+		fclose( $fh ); // phpcs:ignore
+	}
+
+	/**
+	 * Parse one processing file and persist it atomically.
+	 *
+	 * @param string $work Processing file path.
+	 * @return int|false Rows processed, or false when it must be retried.
+	 */
+	private static function process_file( $work ) {
+		global $wpdb;
+		$ledger = 'god_seo_growth_done_' . md5( basename( $work ) );
+		// Committed by an earlier run that died before deleting the file: just acknowledge it.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name = %s", $ledger ) ) ) {
+			@unlink( $work ); // phpcs:ignore
 			return 0;
 		}
 		$handle = @fopen( $work, 'r' ); // phpcs:ignore
 		if ( ! $handle ) {
-			return 0;
+			return false;
 		}
+		$b = self::parse_batch( $handle );
+		fclose( $handle ); // phpcs:ignore
+		self::touch_live( $b['live'] );
 
+		if ( ! self::persist_batch( $b, $ledger ) ) {
+			return false;
+		}
+		@unlink( $work ); // phpcs:ignore
+		return $b['count'];
+	}
+
+	/**
+	 * Aggregate a processing file in memory.
+	 *
+	 * @param resource $handle Open file.
+	 * @return array
+	 */
+	private static function parse_batch( $handle ) {
 		$traffic = array();
 		$dims    = array();
 		$goals   = array();
-		$vitals  = array();
-		$per_key = array();
+		$vit     = array();
+		$live    = array();
 		$count   = 0;
 		$tkey    = function ( $row ) use ( &$traffic ) {
 			$source = '' !== $row['s'] ? $row['s'] : $row['c'];
@@ -366,19 +585,26 @@ class God_Seo_Growth_Tracker {
 		// phpcs:ignore WordPress.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
 		while ( false !== ( $line = fgets( $handle ) ) ) {
 			$row = json_decode( trim( $line ), true );
-			if ( ! is_array( $row ) || empty( $row['t'] ) ) {
+			if ( ! is_array( $row ) || empty( $row['t'] ) || empty( $row['day'] ) ) {
 				continue;
 			}
 			$row = array_merge(
 				array(
-					'c' => 'direct',
-					's' => '',
-					'd' => 'd',
+					'c'   => 'direct',
+					's'   => '',
+					'd'   => 'd',
+					'p'   => '/',
+					'l'   => 0,
+					'ts'  => 0,
+					'sid' => '',
 				),
 				$row
 			);
 			$count++;
 			$day = $row['day'];
+			if ( '' !== $row['sid'] && ( ! isset( $live[ $row['sid'] ] ) || 'pv' === $row['t'] ) ) {
+				$live[ $row['sid'] ] = array( (int) $row['ts'], (string) $row['p'] );
+			}
 			switch ( $row['t'] ) {
 				case 'pv':
 					$k                         = $tkey( $row );
@@ -405,117 +631,248 @@ class God_Seo_Growth_Tracker {
 					break;
 				case 'x':
 					$k                        = $tkey( $row );
-					$traffic[ $k ]['time_ms'] += (int) $row['dur'];
-					$traffic[ $k ]['exits']   += (int) $row['ex'];
-					$traffic[ $k ]['bounces'] += (int) $row['b'];
+					$traffic[ $k ]['time_ms'] += isset( $row['dur'] ) ? (int) $row['dur'] : 0;
+					$traffic[ $k ]['exits']   += isset( $row['ex'] ) ? (int) $row['ex'] : 0;
+					$traffic[ $k ]['bounces'] += isset( $row['b'] ) ? (int) $row['b'] : 0;
 					if ( ! empty( $row['vv'] ) ) {
-						$vk             = $day . '|' . $row['p'] . '|' . $row['d'];
-						$per_key[ $vk ] = isset( $per_key[ $vk ] ) ? $per_key[ $vk ] + 1 : 1;
-						if ( $per_key[ $vk ] <= 40 ) {
-							$vitals[] = $row;
+						// One sample per page view: a later or final beacon of the same page view replaces earlier ones.
+						$pk = ! empty( $row['pid'] ) ? $row['sid'] . '.' . $row['pid'] : '#' . $count;
+						if ( ! isset( $vit[ $pk ] ) || ! empty( $row['fin'] ) || empty( $vit[ $pk ]['fin'] ) ) {
+							$vit[ $pk ] = $row;
 						}
 					}
 					break;
 				case 'e':
-					$dim( $day, 'event', $row['k'] . ( '' !== $row['v'] ? ':' . $row['v'] : '' ) );
+					$v = isset( $row['v'] ) ? (string) $row['v'] : '';
+					$dim( $day, 'event', $row['k'] . ( '' !== $v ? ':' . $v : '' ) );
 					break;
 				case 'g':
-					$gk           = $day . '|' . $row['g'] . '|' . $row['p'];
-					$goals[ $gk ] = isset( $goals[ $gk ] ) ? $goals[ $gk ] + 1 : 1;
+					if ( isset( $row['g'] ) && '' !== $row['g'] ) {
+						$gk           = $day . '|' . $row['g'] . '|' . $row['p'];
+						$goals[ $gk ] = isset( $goals[ $gk ] ) ? $goals[ $gk ] + 1 : 1;
+					}
 					break;
 			}
 		}
-		fclose( $handle ); // phpcs:ignore
-		@unlink( $work ); // phpcs:ignore
 
-		$t_traffic = $wpdb->prefix . 'god_seo_traffic';
-		foreach ( $traffic as $v ) {
-			$exists = $wpdb->get_var(
+		// Uniform reservoir sample (max VITALS_PER_KEY per day/path/device) so busy pages are not biased to their first hits.
+		$vitals = array();
+		$seen   = array();
+		foreach ( $vit as $row ) {
+			$vk          = $row['day'] . '|' . $row['p'] . '|' . $row['d'];
+			$n           = isset( $seen[ $vk ] ) ? $seen[ $vk ] + 1 : 1;
+			$seen[ $vk ] = $n;
+			if ( $n <= self::VITALS_PER_KEY ) {
+				$vitals[ $vk ][] = $row;
+			} else {
+				$j = mt_rand( 1, $n );
+				if ( $j <= self::VITALS_PER_KEY ) {
+					$vitals[ $vk ][ $j - 1 ] = $row;
+				}
+			}
+		}
+
+		foreach ( $traffic as $k => $v ) {
+			$traffic[ $k ]['post_id'] = God_Seo_Growth_Data::path_to_post_id( $v['path'] );
+		}
+		return array(
+			'traffic' => $traffic,
+			'dims'    => $dims,
+			'goals'   => $goals,
+			'vitals'  => $vitals,
+			'live'    => $live,
+			'count'   => $count,
+		);
+	}
+
+	/**
+	 * Run one write statement; false on any DB error.
+	 *
+	 * @param string $sql Prepared SQL.
+	 * @return bool
+	 */
+	private static function exec( $sql ) {
+		global $wpdb;
+		$r = $wpdb->query( $sql ); // phpcs:ignore
+		return false !== $r && '' === (string) $wpdb->last_error;
+	}
+
+	/**
+	 * Write a parsed batch inside one transaction. A ledger row committed together with the data makes
+	 * a retry after a lost acknowledgement idempotent.
+	 *
+	 * @param array  $b      Batch.
+	 * @param string $ledger Ledger option name.
+	 * @return bool True after COMMIT.
+	 */
+	private static function persist_batch( $b, $ledger ) {
+		global $wpdb;
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return false;
+		}
+		$ok = true;
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared
+		$t = $wpdb->prefix . 'god_seo_traffic';
+		foreach ( $b['traffic'] as $v ) {
+			$ok = self::exec(
 				$wpdb->prepare(
-					"SELECT id FROM {$t_traffic} WHERE day = %s AND path = %s AND source = %s AND device = %s", // phpcs:ignore
+					"INSERT INTO {$t} (day, path, post_id, channel, source, device, views, entries, visitors, sessions, bounces, exits, time_ms) VALUES (%s, %s, %d, %s, %s, %s, %d, %d, %d, %d, %d, %d, %d)
+					 ON DUPLICATE KEY UPDATE views = views + VALUES(views), entries = entries + VALUES(entries), visitors = visitors + VALUES(visitors), sessions = sessions + VALUES(sessions), bounces = bounces + VALUES(bounces), exits = exits + VALUES(exits), time_ms = time_ms + VALUES(time_ms), post_id = IF(post_id = 0, VALUES(post_id), post_id)",
 					$v['day'],
 					$v['path'],
+					$v['post_id'],
+					$v['channel'],
 					$v['source'],
-					$v['device']
+					$v['device'],
+					$v['views'],
+					$v['entries'],
+					$v['visitors'],
+					$v['sessions'],
+					$v['bounces'],
+					$v['exits'],
+					$v['time_ms']
 				)
 			);
-			if ( $exists ) {
-				$wpdb->query(
-					$wpdb->prepare(
-						"UPDATE {$t_traffic} SET views = views + %d, entries = entries + %d, visitors = visitors + %d, sessions = sessions + %d, bounces = bounces + %d, exits = exits + %d, time_ms = time_ms + %d WHERE id = %d", // phpcs:ignore
-						$v['views'],
-						$v['entries'],
-						$v['visitors'],
-						$v['sessions'],
-						$v['bounces'],
-						$v['exits'],
-						$v['time_ms'],
-						$exists
-					)
-				);
-			} else {
-				$v['post_id'] = God_Seo_Growth_Data::path_to_post_id( $v['path'] );
-				$wpdb->insert( $t_traffic, $v );
+			if ( ! $ok ) {
+				break;
 			}
 		}
 
 		// "Unbounce": the landing page got a second pageview in the same session.
-		foreach ( $dims as $k => $n ) {
-			list( $day, $name, $val ) = explode( '|', $k, 3 );
-			if ( 'unbounce' === $name ) {
-				$wpdb->query( $wpdb->prepare( "UPDATE {$t_traffic} SET bounces = GREATEST(bounces - %d, 0) WHERE day = %s AND path = %s AND bounces > 0 ORDER BY bounces DESC LIMIT 1", $n, $day, $val ) ); // phpcs:ignore
-				unset( $dims[ $k ] );
+		$dims = $b['dims'];
+		if ( $ok ) {
+			foreach ( $dims as $k => $n ) {
+				list( $day, $name, $val ) = explode( '|', $k, 3 );
+				if ( 'unbounce' === $name ) {
+					unset( $dims[ $k ] );
+					$ok = self::exec( $wpdb->prepare( "UPDATE {$t} SET bounces = GREATEST(bounces - %d, 0) WHERE day = %s AND path = %s AND bounces > 0 ORDER BY bounces DESC LIMIT 1", $n, $day, $val ) );
+					if ( ! $ok ) {
+						break;
+					}
+				}
+			}
+		}
+		if ( $ok ) {
+			$ok = self::upsert_counts( $wpdb->prefix . 'god_seo_stats_dims', array( 'day', 'dim', 'val' ), $dims );
+		}
+		if ( $ok ) {
+			$ok = self::upsert_counts( $wpdb->prefix . 'god_seo_stats_goals', array( 'day', 'goal', 'path' ), $b['goals'] );
+		}
+
+		if ( $ok ) {
+			$tv = $wpdb->prefix . 'god_seo_vitals';
+			foreach ( $b['vitals'] as $rows ) {
+				foreach ( $rows as $r ) {
+					$has_pid = ! empty( $r['pid'] );
+					$has_cls = isset( $r['cls'] ) && null !== $r['cls'];
+					$args    = array( $r['day'], $r['p'], self::device_name( $r['d'] ), (int) $r['lcp'] );
+					if ( $has_cls ) {
+						$args[] = (int) $r['cls'];
+					}
+					array_push( $args, (int) $r['inp'], (int) $r['ttfb'], (int) $r['fcp'] );
+					if ( $has_pid ) {
+						$args[] = substr( $r['sid'] . '.' . $r['pid'], 0, 24 );
+					}
+					$ok = self::exec(
+						$wpdb->prepare(
+							"INSERT INTO {$tv} (day, path, device, lcp, cls, inp, ttfb, fcp, pid) VALUES (%s, %s, %s, %d, " . ( $has_cls ? '%d' : 'NULL' ) . ', %d, %d, %d, ' . ( $has_pid ? '%s' : 'NULL' ) . ')
+							 ON DUPLICATE KEY UPDATE lcp = VALUES(lcp), cls = VALUES(cls), inp = VALUES(inp), ttfb = VALUES(ttfb), fcp = VALUES(fcp)',
+							$args
+						)
+					);
+					if ( ! $ok ) {
+						break 2;
+					}
+				}
 			}
 		}
 
-		self::upsert_counts( $wpdb->prefix . 'god_seo_stats_dims', array( 'day', 'dim', 'val' ), $dims );
-		self::upsert_counts( $wpdb->prefix . 'god_seo_stats_goals', array( 'day', 'goal', 'path' ), $goals );
-
-		$t_vitals = $wpdb->prefix . 'god_seo_vitals';
-		foreach ( $vitals as $r ) {
-			$wpdb->insert(
-				$t_vitals,
-				array(
-					'day'    => $r['day'],
-					'path'   => $r['p'],
-					'device' => self::device_name( $r['d'] ),
-					'lcp'    => (int) $r['lcp'],
-					'cls'    => (int) $r['cls'],
-					'inp'    => (int) $r['inp'],
-					'ttfb'   => (int) $r['ttfb'],
-					'fcp'    => (int) $r['fcp'],
-				)
-			);
+		if ( $ok ) {
+			$ok = self::exec( $wpdb->prepare( "INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", $ledger, (string) time() ) );
 		}
-		return $count;
+		// phpcs:enable
+
+		if ( $ok ) {
+			$ok = false !== $wpdb->query( 'COMMIT' ) && '' === (string) $wpdb->last_error;
+		}
+		if ( ! $ok ) {
+			$wpdb->query( 'ROLLBACK' );
+			return false;
+		}
+		return true;
 	}
 
 	/**
-	 * Increment "hits" rows keyed by the given columns.
+	 * Forget commit-ledger rows older than a week (a processing file never survives that long).
+	 */
+	private static function prune_ledger() {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d", $wpdb->esc_like( 'god_seo_growth_done_' ) . '%', time() - WEEK_IN_SECONDS ) );
+	}
+
+	/**
+	 * Atomically add counts to "hits" rows keyed by the given columns (needs the matching UNIQUE key).
 	 *
 	 * @param string $table  Table.
 	 * @param array  $cols   Key column names (3).
 	 * @param array  $counts "a|b|c" => n.
+	 * @return bool False on a DB error.
 	 */
 	private static function upsert_counts( $table, $cols, $counts ) {
 		global $wpdb;
-		if ( ! $counts ) {
-			return;
-		}
-		foreach ( $counts as $k => $n ) {
-			$vals  = explode( '|', $k, 3 );
-			$where = array_combine( $cols, $vals );
-			$id    = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE {$cols[0]} = %s AND {$cols[1]} = %s AND {$cols[2]} = %s", $vals[0], $vals[1], $vals[2] ) ); // phpcs:ignore
-			if ( $id ) {
-				$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET hits = hits + %d WHERE id = %d", $n, $id ) ); // phpcs:ignore
-			} else {
-				$wpdb->insert( $table, array_merge( $where, array( 'hits' => $n ) ) );
+		foreach ( (array) $counts as $k => $n ) {
+			$vals = explode( '|', $k, 3 );
+			$ok   = self::exec(
+				$wpdb->prepare(
+					"INSERT INTO {$table} ({$cols[0]}, {$cols[1]}, {$cols[2]}, hits) VALUES (%s, %s, %s, %d) ON DUPLICATE KEY UPDATE hits = hits + VALUES(hits)", // phpcs:ignore
+					$vals[0],
+					$vals[1],
+					$vals[2],
+					$n
+				)
+			);
+			if ( ! $ok ) {
+				return false;
 			}
 		}
+		return true;
 	}
 
 	/**
-	 * Realtime: active sessions in the last 5 minutes (read straight from the buffer).
+	 * Merge a batch's last-seen sessions into the bounded 5-minute activity window.
+	 *
+	 * @param array $live sid => [ts, path].
+	 */
+	private static function touch_live( $live ) {
+		$cut = time() - 300;
+		$cur = get_option( 'god_seo_growth_live', array() );
+		$cur = is_array( $cur ) ? $cur : array();
+		foreach ( $live as $sid => $a ) {
+			if ( $a[0] >= $cut && ( ! isset( $cur[ $sid ] ) || $a[0] >= $cur[ $sid ][0] ) ) {
+				$cur[ $sid ] = $a;
+			}
+		}
+		foreach ( $cur as $sid => $a ) {
+			if ( ! is_array( $a ) || $a[0] < $cut ) {
+				unset( $cur[ $sid ] );
+			}
+		}
+		if ( count( $cur ) > self::LIVE_MAX ) {
+			uasort(
+				$cur,
+				function ( $x, $y ) {
+					return $y[0] - $x[0];
+				}
+			);
+			$cur = array_slice( $cur, 0, self::LIVE_MAX, true );
+		}
+		update_option( 'god_seo_growth_live', $cur, false );
+	}
+
+	/**
+	 * Realtime: active sessions in the last 5 minutes. Reads the bounded activity window (kept by the
+	 * aggregator, independent of processed buffers) plus the tail of the not-yet-aggregated buffer.
 	 *
 	 * @return array{visitors:int,pages:array}
 	 */
@@ -524,19 +881,18 @@ class God_Seo_Growth_Tracker {
 			'visitors' => 0,
 			'pages'    => array(),
 		);
-		$files = array_merge( (array) glob( self::buffer_dir() . 'processing-*.php' ), array( self::buffer_dir() . 'buffer.php' ) );
 		$since = time() - 300;
 		$sids  = array();
-		$pages = array();
-		foreach ( $files as $f ) {
-			if ( ! $f || ! file_exists( $f ) ) {
-				continue;
+		$live  = get_option( 'god_seo_growth_live', array() );
+		foreach ( is_array( $live ) ? $live : array() as $sid => $a ) {
+			if ( is_array( $a ) && isset( $a[0], $a[1] ) && $a[0] >= $since ) {
+				$sids[ $sid ] = $a[1];
 			}
+		}
+		$f  = self::buffer_dir() . 'buffer.php';
+		$fh = file_exists( $f ) ? @fopen( $f, 'r' ) : false; // phpcs:ignore
+		if ( $fh ) {
 			$size = filesize( $f );
-			$fh   = @fopen( $f, 'r' ); // phpcs:ignore
-			if ( ! $fh ) {
-				continue;
-			}
 			if ( $size > 262144 ) {
 				fseek( $fh, -262144, SEEK_END );
 				fgets( $fh );
@@ -554,6 +910,7 @@ class God_Seo_Growth_Tracker {
 			}
 			fclose( $fh ); // phpcs:ignore
 		}
+		$pages = array();
 		foreach ( $sids as $path ) {
 			$pages[ $path ] = isset( $pages[ $path ] ) ? $pages[ $path ] + 1 : 1;
 		}
@@ -582,7 +939,8 @@ class God_Seo_Growth_Tracker {
 		if ( ! is_object( $order ) || ! method_exists( $order, 'update_meta_data' ) ) {
 			return;
 		}
-		if ( empty( $_COOKIE['god_seo_src'] ) ) {
+		$settings = God_Seo_Growth_Data::settings();
+		if ( ! empty( $settings['stats_cookieless'] ) || empty( $_COOKIE['god_seo_src'] ) ) {
 			return;
 		}
 		$parts = explode( '|', sanitize_text_field( rawurldecode( wp_unslash( $_COOKIE['god_seo_src'] ) ) ) ); // phpcs:ignore
@@ -728,6 +1086,9 @@ class God_Seo_Growth_Tracker {
 		$pages = array();
 		foreach ( (array) $rows as $r ) {
 			foreach ( $site as $m => $_ ) {
+				if ( null === $r[ $m ] ) {
+					continue; // Unmeasured/unsupported (NULL CLS).
+				}
 				$val = (int) $r[ $m ];
 				// Zero LCP/INP means "not measured" (e.g. no interaction); CLS 0 is a real value.
 				if ( 0 === $val && 'cls' !== $m ) {

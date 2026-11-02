@@ -282,7 +282,6 @@ class God_Seo_Pro_Extensions {
 				if ( empty( $kw ) ) {
 					update_post_meta( $p->ID, '_god_seo_keywords', sanitize_text_field( $p->post_title ) );
 				}
-				update_post_meta( $p->ID, '_god_seo_score', 88 );
 				$count++;
 			}
 		}

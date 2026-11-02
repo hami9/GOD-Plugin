@@ -81,11 +81,16 @@ class God_Seo_Growth_Data {
 		if ( isset( $values['gsc_service_json'] ) && '' !== trim( (string) $values['gsc_service_json'] ) ) {
 			$decoded = json_decode( (string) $values['gsc_service_json'], true );
 			if ( is_array( $decoded ) && ! empty( $decoded['client_email'] ) && ! empty( $decoded['private_key'] ) ) {
+				// Only Google's own token endpoints: the signed JWT must never be sent elsewhere.
+				$token_uri = ! empty( $decoded['token_uri'] ) ? (string) $decoded['token_uri'] : '';
+				if ( ! class_exists( 'God_Seo_Growth_Search' ) || ! God_Seo_Growth_Search::valid_token_uri( $token_uri ) ) {
+					$token_uri = 'https://oauth2.googleapis.com/token';
+				}
 				$clean['gsc_service_json'] = wp_json_encode(
 					array(
 						'client_email' => $decoded['client_email'],
 						'private_key'  => $decoded['private_key'],
-						'token_uri'    => ! empty( $decoded['token_uri'] ) ? $decoded['token_uri'] : 'https://oauth2.googleapis.com/token',
+						'token_uri'    => $token_uri,
 					)
 				);
 			}
@@ -95,12 +100,22 @@ class God_Seo_Growth_Data {
 	}
 
 	/**
-	 * Create Growth tables.
+	 * Create / migrate Growth tables.
+	 *
+	 * @return bool True only when the schema (incl. the unique aggregate keys) is verified in place.
 	 */
 	public static function create_tables() {
 		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		$cc = $wpdb->get_charset_collate();
+
+		// Existing sites may hold duplicate aggregate rows: merge them before the UNIQUE keys are added.
+		$locked = (int) $wpdb->get_var( "SELECT GET_LOCK('god_seo_growth_migrate', 5)" );
+		if ( ! $locked ) {
+			return false;
+		}
+		self::dedupe_counts( $wpdb->prefix . 'god_seo_stats_dims', array( 'day', 'dim', 'val' ) );
+		self::dedupe_counts( $wpdb->prefix . 'god_seo_stats_goals', array( 'day', 'goal', 'path' ) );
 
 		dbDelta(
 			"CREATE TABLE {$wpdb->prefix}god_seo_traffic (
@@ -132,11 +147,13 @@ class God_Seo_Growth_Data {
 			path varchar(191) NOT NULL DEFAULT '/',
 			device varchar(8) NOT NULL DEFAULT 'desktop',
 			lcp int(11) unsigned NOT NULL DEFAULT 0,
-			cls int(11) unsigned NOT NULL DEFAULT 0,
+			cls int(11) unsigned DEFAULT NULL,
 			inp int(11) unsigned NOT NULL DEFAULT 0,
 			ttfb int(11) unsigned NOT NULL DEFAULT 0,
 			fcp int(11) unsigned NOT NULL DEFAULT 0,
+			pid varchar(24) DEFAULT NULL,
 			PRIMARY KEY  (id),
+			UNIQUE KEY uniq_pid (pid),
 			KEY day_path (day,path),
 			KEY device (device)
 		) $cc;"
@@ -168,6 +185,7 @@ class God_Seo_Growth_Data {
 			val varchar(120) NOT NULL DEFAULT '',
 			hits int(11) unsigned NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
+			UNIQUE KEY uniq_dim (day,dim,val),
 			KEY day_dim (day,dim)
 		) $cc;"
 		);
@@ -180,6 +198,7 @@ class God_Seo_Growth_Data {
 			path varchar(191) NOT NULL DEFAULT '/',
 			hits int(11) unsigned NOT NULL DEFAULT 0,
 			PRIMARY KEY  (id),
+			UNIQUE KEY uniq_goal (day,goal,path),
 			KEY day_goal (day,goal)
 		) $cc;"
 		);
@@ -202,6 +221,72 @@ class God_Seo_Growth_Data {
 			KEY status (status)
 		) $cc;"
 		);
+
+		// dbDelta does not report failures: verify, and add a missing unique key explicitly.
+		$ok = true;
+		foreach ( array(
+			array( 'god_seo_stats_dims', 'uniq_dim', 'day, dim, val' ),
+			array( 'god_seo_stats_goals', 'uniq_goal', 'day, goal, path' ),
+			array( 'god_seo_vitals', 'uniq_pid', 'pid' ),
+		) as $ix ) {
+			$ok = self::ensure_unique_key( $wpdb->prefix . $ix[0], $ix[1], $ix[2] ) && $ok;
+		}
+		// dbDelta does not relax NOT NULL: CLS must be nullable so "unsupported" differs from a real 0.
+		$vt  = $wpdb->prefix . 'god_seo_vitals';
+		$col = $wpdb->get_row( "SHOW COLUMNS FROM {$vt} LIKE 'cls'", ARRAY_A ); // phpcs:ignore
+		if ( $col && 'NO' === $col['Null'] ) {
+			$wpdb->query( "ALTER TABLE {$vt} MODIFY cls int(11) unsigned DEFAULT NULL" ); // phpcs:ignore
+			$col = $wpdb->get_row( "SHOW COLUMNS FROM {$vt} LIKE 'cls'", ARRAY_A ); // phpcs:ignore
+		}
+		$ok = ( $col && 'YES' === $col['Null'] ) && $ok;
+		$wpdb->query( "SELECT RELEASE_LOCK('god_seo_growth_migrate')" );
+		return $ok;
+	}
+
+	/**
+	 * Merge duplicate rows of a counter table (sum of hits kept on the lowest id).
+	 *
+	 * @param string $table Table.
+	 * @param array  $cols  Key columns.
+	 */
+	private static function dedupe_counts( $table, $cols ) {
+		global $wpdb;
+		if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
+			return;
+		}
+		$list = implode( ', ', $cols );
+		$join = "a.{$cols[0]} = d.{$cols[0]} AND a.{$cols[1]} = d.{$cols[1]} AND a.{$cols[2]} = d.{$cols[2]}";
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( 'START TRANSACTION' );
+		$a = $wpdb->query( "UPDATE {$table} a JOIN (SELECT MIN(id) AS mid, SUM(hits) AS h, {$list} FROM {$table} GROUP BY {$list} HAVING COUNT(*) > 1) d ON {$join} AND a.id = d.mid SET a.hits = d.h" );
+		$b = $wpdb->query( "DELETE a FROM {$table} a JOIN (SELECT MIN(id) AS mid, {$list} FROM {$table} GROUP BY {$list} HAVING COUNT(*) > 1) d ON {$join} AND a.id <> d.mid" );
+		if ( false === $a || false === $b ) {
+			$wpdb->query( 'ROLLBACK' );
+		} else {
+			$wpdb->query( 'COMMIT' );
+		}
+		// phpcs:enable
+	}
+
+	/**
+	 * Make sure a UNIQUE key exists; true when it is present afterwards.
+	 *
+	 * @param string $table Table.
+	 * @param string $name  Key name.
+	 * @param string $cols  Column list.
+	 * @return bool
+	 */
+	private static function ensure_unique_key( $table, $name, $cols ) {
+		global $wpdb;
+		$has = function () use ( $wpdb, $table, $name ) {
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			return (bool) $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM {$table} WHERE Key_name = %s AND Non_unique = 0", $name ) );
+		};
+		if ( $has() ) {
+			return true;
+		}
+		$wpdb->query( "ALTER TABLE {$table} ADD UNIQUE KEY {$name} ({$cols})" ); // phpcs:ignore
+		return $has();
 	}
 
 	/**

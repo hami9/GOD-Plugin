@@ -166,6 +166,9 @@ class God_Seo_Integrations {
 	public function maybe_output_bbpress_qa_schema() {
 		if ( function_exists( 'bbp_is_single_topic' ) && bbp_is_single_topic() ) {
 			$topic_id = get_the_ID();
+			if ( ! God_Seo_Helper::is_post_publicly_readable( $topic_id ) ) {
+				return;
+			}
 			$schema   = array(
 				'@context'   => 'https://schema.org',
 				'@type'      => 'QAPage',
@@ -176,7 +179,8 @@ class God_Seo_Integrations {
 					'answerCount' => function_exists( 'bbp_get_topic_reply_count' ) ? (int) bbp_get_topic_reply_count( $topic_id ) : 0,
 				),
 			);
-			echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . "</script>\n";
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- script-safe JSON, see json_for_script().
+			echo God_Seo_Helper::json_script_tag( $schema );
 		}
 	}
 

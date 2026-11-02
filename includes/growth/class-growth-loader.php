@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class God_Seo_Growth_Loader {
 
-	const DB_VERSION = '1.1.0';
+	const DB_VERSION = '1.2.0';
 
 	/**
 	 * Class => file map for the autoloader.
@@ -118,8 +118,16 @@ class God_Seo_Growth_Loader {
 	 */
 	public static function maybe_upgrade() {
 		if ( self::DB_VERSION !== get_option( 'god_seo_growth_db', '' ) ) {
-			God_Seo_Growth_Data::create_tables();
-			update_option( 'god_seo_growth_db', self::DB_VERSION );
+			// Record the new version only when the schema (unique keys) is verified; retry hourly otherwise.
+			if ( get_transient( 'god_seo_growth_db_retry' ) ) {
+				return;
+			}
+			if ( God_Seo_Growth_Data::create_tables() ) {
+				update_option( 'god_seo_growth_db', self::DB_VERSION );
+				delete_transient( 'god_seo_growth_db_retry' );
+			} else {
+				set_transient( 'god_seo_growth_db_retry', 1, HOUR_IN_SECONDS );
+			}
 		}
 	}
 

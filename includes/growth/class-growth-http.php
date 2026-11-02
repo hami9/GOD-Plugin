@@ -50,41 +50,41 @@ class God_Seo_Growth_Http {
 		}
 
 		$result = array(
-			'ok'        => false,
-			'status'    => 0,
-			'headers'   => array(),
-			'body'      => '',
-			'ttfb'      => 0,
-			'total'     => 0,
-			'size'      => 0,
-			'final_url' => $url,
-			'redirects' => array(),
-			'error'     => '',
+			'ok'             => false,
+			'status'         => 0,
+			'headers'        => array(),
+			'body'           => '',
+			'ttfb'           => 0,
+			'ttfb_available' => false, // True only when a real TTFB was measured (cURL).
+			'total'          => 0,
+			'size'           => 0,
+			'final_url'      => $url,
+			'redirects'      => array(),
+			'error'          => '',
 		);
 
-		if ( ! wp_http_validate_url( $url ) && ! self::is_internal( $url ) ) {
-			$result['error'] = 'آدرس نامعتبر است.';
+		$ok = God_Seo_Http_Policy::validate( $url, array( 'allow_self' => true ) );
+		if ( is_wp_error( $ok ) ) {
+			$result['error'] = $ok->get_error_message();
 			return $result;
 		}
 
-		$ssl_verify = self::is_internal( $url ) ? (bool) apply_filters( 'https_local_ssl_verify', false ) : true;
-
 		if ( function_exists( 'curl_init' ) ) {
-			return self::fetch_curl( $url, $args, $ssl_verify, $result );
+			return self::fetch_curl( $url, $args, $result );
 		}
 
 		$start = microtime( true );
-		$resp  = wp_remote_request(
+		$resp  = God_Seo_Http_Policy::request(
 			$url,
 			array(
 				'method'              => $args['method'],
 				'timeout'             => $args['timeout'],
 				'redirection'         => $args['follow'] ? 5 : 0,
 				'user-agent'          => $args['mobile'] ? self::MOBILE_UA : self::DESKTOP_UA,
-				'sslverify'           => $ssl_verify,
 				'limit_response_size' => $args['max_bytes'],
 				'headers'             => array( 'Accept-Encoding' => 'gzip, deflate' ),
-			)
+			),
+			array( 'allow_self' => true )
 		);
 		$elapsed = (int) round( ( microtime( true ) - $start ) * 1000 );
 		if ( is_wp_error( $resp ) ) {
@@ -95,82 +95,133 @@ class God_Seo_Growth_Http {
 		foreach ( wp_remote_retrieve_headers( $resp ) as $k => $v ) {
 			$headers[ strtolower( $k ) ] = is_array( $v ) ? implode( ', ', $v ) : (string) $v;
 		}
-		$result['ok']      = true;
-		$result['status']  = (int) wp_remote_retrieve_response_code( $resp );
-		$result['headers'] = $headers;
-		$result['body']    = (string) wp_remote_retrieve_body( $resp );
-		$result['ttfb']    = $elapsed;
-		$result['total']   = $elapsed;
-		$result['size']    = strlen( $result['body'] );
+		$result['ok']        = true;
+		$result['status']    = (int) wp_remote_retrieve_response_code( $resp );
+		$result['headers']   = $headers;
+		$result['body']      = (string) wp_remote_retrieve_body( $resp );
+		$result['ttfb']      = 0; // Total time includes the body download; TTFB is not measurable without cURL.
+		$result['total']     = $elapsed;
+		$result['size']      = strlen( $result['body'] );
+		$result['final_url'] = isset( $resp['god_seo_final_url'] ) ? $resp['god_seo_final_url'] : $url;
+		if ( ! empty( $resp['god_seo_redirects'] ) ) {
+			$result['redirects'] = array_fill( 0, count( $resp['god_seo_redirects'] ), 'redirect' );
+		}
 		return $result;
 	}
 
 	/**
-	 * cURL implementation (gives real TTFB = CURLINFO_STARTTRANSFER_TIME).
+	 * cURL implementation (real TTFB = CURLINFO_STARTTRANSFER_TIME of the final hop).
+	 * Redirects are followed manually so every hop is validated; the body is capped
+	 * during transfer; the validated IP is pinned to defeat DNS rebinding.
 	 *
-	 * @param string $url        URL.
-	 * @param array  $args       Args.
-	 * @param bool   $ssl_verify Verify TLS.
-	 * @param array  $result     Result skeleton.
+	 * @param string $url    URL.
+	 * @param array  $args   Args.
+	 * @param array  $result Result skeleton.
 	 * @return array
 	 */
-	private static function fetch_curl( $url, $args, $ssl_verify, $result ) {
+	private static function fetch_curl( $url, $args, $result ) {
 		// phpcs:disable WordPress.WP.AlternativeFunctions
-		$headers = array();
-		$ch      = curl_init( $url );
-		curl_setopt_array(
-			$ch,
-			array(
-				CURLOPT_RETURNTRANSFER => true,
-				CURLOPT_FOLLOWLOCATION => (bool) $args['follow'],
-				CURLOPT_MAXREDIRS      => 5,
-				CURLOPT_TIMEOUT        => (int) $args['timeout'],
-				CURLOPT_CONNECTTIMEOUT => 8,
-				CURLOPT_USERAGENT      => $args['mobile'] ? self::MOBILE_UA : self::DESKTOP_UA,
-				CURLOPT_SSL_VERIFYPEER => $ssl_verify,
-				CURLOPT_SSL_VERIFYHOST => $ssl_verify ? 2 : 0,
-				CURLOPT_ENCODING       => '',
-				CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
-				CURLOPT_NOBODY         => ( 'HEAD' === $args['method'] ),
-				CURLOPT_HEADERFUNCTION => function ( $curl, $line ) use ( &$headers ) {
-					$len = strlen( $line );
-					if ( 0 === stripos( $line, 'HTTP/' ) ) {
-						$headers = array(); // Reset on each redirect hop; keep the final response only.
+		$current   = $url;
+		$total_ms  = 0;
+		$redirects = array();
+		for ( $hop = 0; $hop <= 5; $hop++ ) {
+			$ok = God_Seo_Http_Policy::validate( $current, array( 'allow_self' => true ) );
+			if ( is_wp_error( $ok ) ) {
+				$result['error'] = $ok->get_error_message();
+				return $result;
+			}
+			$headers   = array();
+			$body      = '';
+			$truncated = false;
+			$max       = (int) $args['max_bytes'];
+			$verify    = God_Seo_Http_Policy::ssl_verify( $current );
+			$ch        = curl_init( $current );
+			curl_setopt_array(
+				$ch,
+				array(
+					CURLOPT_RETURNTRANSFER => true,
+					CURLOPT_FOLLOWLOCATION => false,
+					CURLOPT_TIMEOUT        => (int) $args['timeout'],
+					CURLOPT_CONNECTTIMEOUT => 8,
+					CURLOPT_USERAGENT      => $args['mobile'] ? self::MOBILE_UA : self::DESKTOP_UA,
+					CURLOPT_SSL_VERIFYPEER => $verify,
+					CURLOPT_SSL_VERIFYHOST => $verify ? 2 : 0,
+					CURLOPT_ENCODING       => '',
+					CURLOPT_PROTOCOLS      => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+					CURLOPT_NOBODY         => ( 'HEAD' === $args['method'] ),
+					CURLOPT_WRITEFUNCTION  => function ( $curl, $chunk ) use ( &$body, &$truncated, $max ) {
+						$len = strlen( $chunk );
+						if ( strlen( $body ) + $len > $max ) {
+							$body     .= substr( $chunk, 0, max( 0, $max - strlen( $body ) ) );
+							$truncated = true;
+							return 0; // Abort the transfer once the limit is passed.
+						}
+						$body .= $chunk;
 						return $len;
+					},
+					CURLOPT_HEADERFUNCTION => function ( $curl, $line ) use ( &$headers ) {
+						$len = strlen( $line );
+						if ( 0 === stripos( $line, 'HTTP/' ) ) {
+							$headers = array();
+							return $len;
+						}
+						$parts = explode( ':', $line, 2 );
+						if ( 2 === count( $parts ) ) {
+							$headers[ strtolower( trim( $parts[0] ) ) ] = trim( $parts[1] );
+						}
+						return $len;
+					},
+				)
+			);
+			// Pin the validated address (the hop was resolved by validate()).
+			$parts = wp_parse_url( $current );
+			$host  = isset( $parts['host'] ) ? $parts['host'] : '';
+			if ( '' !== $host && ! filter_var( trim( $host, '[]' ), FILTER_VALIDATE_IP ) && ! God_Seo_Http_Policy::is_own_host( $host ) ) {
+				$ip4 = '';
+				foreach ( God_Seo_Http_Policy::resolve( $host ) as $ip ) {
+					if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+						$ip4 = $ip;
+						break;
 					}
-					$parts = explode( ':', $line, 2 );
-					if ( 2 === count( $parts ) ) {
-						$headers[ strtolower( trim( $parts[0] ) ) ] = trim( $parts[1] );
-					}
-					return $len;
-				},
-			)
-		);
-		if ( defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ) {
-			curl_setopt( $ch, CURLOPT_PROXY, WP_PROXY_HOST . ( defined( 'WP_PROXY_PORT' ) ? ':' . WP_PROXY_PORT : '' ) );
-		}
-		$body = curl_exec( $ch );
-		if ( false === $body ) {
-			$result['error'] = curl_error( $ch );
+				}
+				if ( '' !== $ip4 ) {
+					$port = isset( $parts['port'] ) ? (int) $parts['port'] : ( 'https' === strtolower( $parts['scheme'] ) ? 443 : 80 );
+					curl_setopt( $ch, CURLOPT_RESOLVE, array( $host . ':' . $port . ':' . $ip4 ) );
+				}
+			}
+			if ( defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ) {
+				curl_setopt( $ch, CURLOPT_PROXY, WP_PROXY_HOST . ( defined( 'WP_PROXY_PORT' ) ? ':' . WP_PROXY_PORT : '' ) );
+			}
+			$exec = curl_exec( $ch );
+			if ( false === $exec && ! $truncated ) {
+				$result['error'] = curl_error( $ch );
+				curl_close( $ch );
+				return $result;
+			}
+			$info = curl_getinfo( $ch );
 			curl_close( $ch );
+
+			$total_ms += (int) round( $info['total_time'] * 1000 );
+			$status    = (int) $info['http_code'];
+			if ( $args['follow'] && $status >= 300 && $status < 400 && ! empty( $headers['location'] ) ) {
+				$redirects[] = $current;
+				$current     = WP_Http::make_absolute_url( $headers['location'], $current );
+				continue;
+			}
+			$result['ok']             = true;
+			$result['status']         = $status;
+			$result['headers']        = $headers;
+			$result['body']           = $body;
+			$result['ttfb']           = (int) round( $info['starttransfer_time'] * 1000 );
+			$result['ttfb_available'] = true;
+			$result['total']          = $total_ms;
+			$result['size']           = strlen( $body );
+			$result['final_url']      = $current;
+			$result['redirects']      = array_fill( 0, count( $redirects ), 'redirect' );
 			return $result;
 		}
-		$info = curl_getinfo( $ch );
-		curl_close( $ch );
 		// phpcs:enable
-
-		$body                = (string) $body;
-		$result['ok']        = true;
-		$result['status']    = (int) $info['http_code'];
-		$result['headers']   = $headers;
-		$result['body']      = strlen( $body ) > $args['max_bytes'] ? substr( $body, 0, $args['max_bytes'] ) : $body;
-		$result['ttfb']      = (int) round( ( $info['starttransfer_time'] - ( isset( $info['redirect_time'] ) ? $info['redirect_time'] : 0 ) ) * 1000 );
-		$result['total']     = (int) round( $info['total_time'] * 1000 );
-		$result['size']      = isset( $info['size_download'] ) ? (int) $info['size_download'] : strlen( $body );
-		$result['final_url'] = ! empty( $info['url'] ) ? $info['url'] : $result['final_url'];
-		if ( ! empty( $info['redirect_count'] ) ) {
-			$result['redirects'] = array_fill( 0, (int) $info['redirect_count'], 'redirect' );
-		}
+		$result['error'] = 'تعداد ریدایرکت‌ها بیش از حد مجاز است.';
 		return $result;
 	}
 
@@ -193,12 +244,20 @@ class God_Seo_Growth_Http {
 				break;
 			}
 			$seen[ $cur ] = true;
+			$ok           = God_Seo_Http_Policy::validate( $cur, array( 'allow_self' => true ) );
+			if ( is_wp_error( $ok ) ) {
+				$chain[] = array(
+					'url'    => $cur,
+					'status' => 0,
+				);
+				break;
+			}
 			$r            = wp_remote_head(
 				$cur,
 				array(
 					'redirection' => 0,
 					'timeout'     => 10,
-					'sslverify'   => self::is_internal( $cur ) ? (bool) apply_filters( 'https_local_ssl_verify', false ) : true,
+					'sslverify'   => God_Seo_Http_Policy::ssl_verify( $cur ),
 					'user-agent'  => self::DESKTOP_UA,
 				)
 			);
@@ -245,17 +304,38 @@ class God_Seo_Growth_Http {
 			return $out;
 		}
 		$requests = array();
-		foreach ( $urls as $i => $u ) {
-			$requests[ $i ] = array(
+		$map      = array();
+		$bundle   = ABSPATH . WPINC . '/certificates/ca-bundle.crt';
+		foreach ( $urls as $u ) {
+			// Policy: public hosts (or this site) only; blocked URLs are never requested.
+			if ( is_wp_error( God_Seo_Http_Policy::validate( $u, array( 'allow_self' => true ) ) ) ) {
+				$out[ $u ] = array(
+					'status'   => 0,
+					'bytes'    => 0,
+					'type'     => '',
+					'encoding' => '',
+					'blocked'  => true,
+				);
+				continue;
+			}
+			$map[]                         = $u;
+			$requests[ count( $map ) - 1 ] = array(
 				'url'     => $u,
 				'type'    => 'HEAD',
 				'headers' => array( 'Accept-Encoding' => 'gzip, br' ),
+				'options' => array(
+					'verify' => God_Seo_Http_Policy::ssl_verify( $u ) ? ( file_exists( $bundle ) ? $bundle : true ) : false,
+				),
 			);
 		}
+		if ( empty( $requests ) ) {
+			return $out;
+		}
+		$urls    = $map;
 		$options = array(
-			'timeout'   => 10,
-			'verify'    => false,
-			'useragent' => self::DESKTOP_UA,
+			'timeout'          => 10,
+			'useragent'        => self::DESKTOP_UA,
+			'follow_redirects' => false, // A redirect could point at an internal address; report the 3xx instead.
 		);
 		$class = class_exists( '\WpOrg\Requests\Requests' ) ? '\WpOrg\Requests\Requests' : ( class_exists( 'Requests' ) ? 'Requests' : '' );
 		if ( '' === $class ) {

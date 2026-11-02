@@ -72,8 +72,9 @@ class God_Seo_Monitor_404 {
 				)
 			);
 
-			// Cap 404 logs table at 1000 rows to prevent unbounded database growth.
+			// Cap 404 logs table at 1000 rows and drop rows older than the retention window (default 90 days).
 			if ( 1 === wp_rand( 1, 20 ) ) {
+				self::prune_old( $table );
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
 				if ( $total > 1000 ) {
@@ -83,5 +84,24 @@ class God_Seo_Monitor_404 {
 				}
 			}
 		}
+	}
+
+	/**
+	 * Time-based retention for the 404 log (IP hashes, referrers, user agents).
+	 *
+	 * @param string $table Table name.
+	 * @return int|false Rows deleted.
+	 */
+	public static function prune_old( $table = '' ) {
+		global $wpdb;
+		if ( '' === $table ) {
+			$table = $wpdb->prefix . 'god_seo_404_logs';
+		}
+		$days = (int) apply_filters( 'god_seo_404_retention_days', 90 );
+		if ( $days < 1 ) {
+			return 0;
+		}
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE accessed_at < %s", gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ) );
 	}
 }

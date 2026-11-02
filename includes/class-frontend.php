@@ -85,8 +85,23 @@ class God_Seo_Frontend {
 
 		if ( is_front_page() || is_home() ) {
 			$description = God_Seo_Helper::replace_vars( God_Seo_Helper::get_opt( 'god_seo_titles', 'home_description', get_bloginfo( 'description' ) ) );
-			$canonical   = home_url( '/' );
 			$og_desc     = $description;
+			$paged       = max( 1, (int) get_query_var( 'paged' ) );
+
+			if ( is_singular() ) {
+				// Static front page (may itself be multipage).
+				$front     = get_queried_object();
+				$canonical = $front instanceof WP_Post ? $this->singular_page_url( $front, max( 1, (int) get_query_var( 'page' ) ) ) : home_url( '/' );
+			} elseif ( is_home() && ! is_front_page() ) {
+				// Posts page: canonical is the posts page itself, never "/".
+				$posts_page = (int) get_option( 'page_for_posts' );
+				$canonical  = $posts_page ? get_permalink( $posts_page ) : home_url( '/' );
+			} else {
+				$canonical = home_url( '/' );
+			}
+			if ( $paged > 1 && ! is_singular() ) {
+				$canonical = $this->paged_url( $paged );
+			}
 		} elseif ( is_singular() ) {
 			$post = get_queried_object();
 			if ( $post instanceof WP_Post ) {
@@ -98,10 +113,14 @@ class God_Seo_Frontend {
 					$type_key    = $post->post_type . '_description';
 					$tpl         = God_Seo_Helper::get_opt( 'god_seo_titles', $type_key, '%excerpt%' );
 					$description = God_Seo_Helper::replace_vars( $tpl, $post );
+					if ( ! God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
+						// Protected post: no content-derived (excerpt-based) description.
+						$description = '';
+					}
 				}
 
 				$custom_canon = get_post_meta( $post->ID, '_god_seo_canonical', true );
-				$canonical    = ! empty( $custom_canon ) ? $custom_canon : get_permalink( $post );
+				$canonical    = ! empty( $custom_canon ) ? $custom_canon : $this->singular_page_url( $post, max( 1, (int) get_query_var( 'page' ) ) );
 
 				// Build Robots directive from Advanced Tab meta settings.
 				$robots_str = $this->build_singular_robots_string( $post );
@@ -148,14 +167,41 @@ class God_Seo_Frontend {
 					}
 				}
 			}
-		} elseif ( is_search() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_search', 1 ) ) {
+		} elseif ( is_search() ) {
+			// Internal search results are never indexable.
 			$robots_str = 'noindex, follow';
-		} elseif ( is_author() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_author', 0 ) ) {
-			$robots_str = 'noindex, follow';
+		} else {
+			$paged = max( 1, (int) get_query_var( 'paged' ) );
+			$base  = '';
+			if ( is_post_type_archive() ) {
+				$pt_obj = get_queried_object();
+				$base   = ( $pt_obj instanceof WP_Post_Type ) ? get_post_type_archive_link( $pt_obj->name ) : '';
+			} elseif ( is_author() ) {
+				$base = get_author_posts_url( (int) get_queried_object_id() );
+				if ( God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_author', 0 ) ) {
+					$robots_str = 'noindex, follow';
+				}
+			} elseif ( is_date() ) {
+				if ( is_day() ) {
+					$base = get_day_link( (int) get_query_var( 'year' ), (int) get_query_var( 'monthnum' ), (int) get_query_var( 'day' ) );
+				} elseif ( is_month() ) {
+					$base = get_month_link( (int) get_query_var( 'year' ), (int) get_query_var( 'monthnum' ) );
+				} else {
+					$base = get_year_link( (int) get_query_var( 'year' ) );
+				}
+			}
+			if ( $base ) {
+				$canonical = $paged > 1 ? $this->paged_url( $paged ) : $base;
+			}
 		}
 
 		if ( is_paged() && God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_paginated', 0 ) && ! ( is_category() || is_tag() || is_tax() ) ) {
 			$robots_str = 'noindex, follow';
+		}
+
+		// Site-wide "Discourage search engines" (Settings > Reading) must win; core's wp_robots is removed above.
+		if ( '0' === (string) get_option( 'blog_public' ) ) {
+			$robots_str = 'noindex, nofollow';
 		}
 
 		echo "\n<!-- Optimized by GOD SEO v" . esc_html( GOD_SEO_VERSION ) . " by hami (https://hami9.ir) - Persian AI SEO & GEO Suite -->\n";
@@ -191,6 +237,57 @@ class God_Seo_Frontend {
 		if ( ! empty( $og_image ) ) {
 			echo '<meta name="twitter:image" content="' . esc_url( $og_image ) . '" />' . "\n";
 		}
+	}
+
+	/**
+	 * Permalink of page N of a multipage (<!--nextpage-->) singular post.
+	 *
+	 * @param WP_Post $post Post.
+	 * @param int     $page Page number (1-based).
+	 * @return string
+	 */
+	private function singular_page_url( $post, $page ) {
+		$url = get_permalink( $post );
+		if ( $page <= 1 || ! $url ) {
+			return $url;
+		}
+		if ( '' === get_option( 'permalink_structure' ) || in_array( $post->post_status, array( 'draft', 'pending' ), true ) ) {
+			return add_query_arg( 'page', $page, $url );
+		}
+		return trailingslashit( $url ) . user_trailingslashit( (string) $page, 'single_paged' );
+	}
+
+	/**
+	 * Self URL for page N of the current archive/home, without tracking params.
+	 *
+	 * @param int $paged Page number.
+	 * @return string
+	 */
+	private function paged_url( $paged ) {
+		return $this->strip_tracking_params( get_pagenum_link( $paged, false ) );
+	}
+
+	/**
+	 * Remove campaign/click-id query parameters (utm_*, gclid, fbclid, ...) from a URL.
+	 *
+	 * @param string $url URL.
+	 * @return string
+	 */
+	private function strip_tracking_params( $url ) {
+		$query = wp_parse_url( $url, PHP_URL_QUERY );
+		if ( ! is_string( $query ) || '' === $query ) {
+			return $url;
+		}
+		parse_str( $query, $args );
+		$fixed  = array( 'gclid', 'fbclid', 'msclkid', 'dclid', 'gbraid', 'wbraid', 'yclid', 'twclid', 'ttclid', 'mc_cid', 'mc_eid', '_ga', '_gl' );
+		$remove = array();
+		foreach ( array_keys( $args ) as $key ) {
+			$key = (string) $key;
+			if ( 0 === stripos( $key, 'utm_' ) || in_array( strtolower( $key ), $fixed, true ) ) {
+				$remove[] = $key;
+			}
+		}
+		return $remove ? remove_query_arg( $remove, $url ) : $url;
 	}
 
 	/**

@@ -991,12 +991,32 @@ class God_Seo_Metabox {
 		}
 
 		// JSON fields (FAQs, Extra Schemas, Custom Schema).
-		foreach ( array( 'god_seo_faqs' => '_god_seo_faqs', 'god_seo_extra_schemas' => '_god_seo_extra_schemas', 'god_seo_custom_schema' => '_god_seo_custom_schema' ) as $j_in => $j_meta ) {
-			if ( isset( $_POST[ $j_in ] ) ) {
-				$raw_json = trim( wp_unslash( $_POST[ $j_in ] ) );
-				if ( '' === $raw_json || null !== json_decode( $raw_json, true ) ) {
-					update_post_meta( $post_id, $j_meta, $raw_json );
-				}
+		// Stored normalized: decoded to an array/object, size-capped and re-encoded (never the raw string).
+		$json_fields = array(
+			'god_seo_faqs'          => array( '_god_seo_faqs', 102400 ),
+			'god_seo_extra_schemas' => array( '_god_seo_extra_schemas', 102400 ),
+			'god_seo_custom_schema' => array( '_god_seo_custom_schema', 20480 ),
+		);
+		foreach ( $json_fields as $j_in => $j_def ) {
+			if ( ! isset( $_POST[ $j_in ] ) || ! is_string( $_POST[ $j_in ] ) ) {
+				continue;
+			}
+			list( $j_meta, $j_max ) = $j_def;
+			$raw_json = trim( wp_unslash( $_POST[ $j_in ] ) );
+			if ( '' === $raw_json ) {
+				update_post_meta( $post_id, $j_meta, '' );
+				continue;
+			}
+			if ( strlen( $raw_json ) > $j_max ) {
+				continue;
+			}
+			$decoded = json_decode( $raw_json, true );
+			if ( ! is_array( $decoded ) ) {
+				continue;
+			}
+			$normalized = wp_json_encode( $decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+			if ( is_string( $normalized ) && strlen( $normalized ) <= $j_max ) {
+				update_post_meta( $post_id, $j_meta, wp_slash( $normalized ) );
 			}
 		}
 

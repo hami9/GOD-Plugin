@@ -1,0 +1,53 @@
+name: CI
+
+# Runs on every push and pull request: PHP syntax on every supported PHP
+# version, JavaScript syntax, WordPress integration tests, and a package build.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.1', '8.2', '8.3', '8.4']
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: PHP ${{ matrix.php }} syntax
+        run: |
+          docker run --rm -v "$PWD:/app" -w /app php:${{ matrix.php }}-cli \
+            sh -c 'find . -name "*.php" -not -path "./.git/*" -print0 | xargs -0 -n1 php -l > /tmp/lint.txt 2>&1; s=$?; grep -v "^No syntax errors" /tmp/lint.txt; exit $s'
+
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: JavaScript syntax and tracker tests
+        run: |
+          docker run --rm -v "$PWD:/app" -w /app node:22-alpine sh -c '
+            for f in assets/js/*.js; do node --check "$f" || exit 1; done
+            for t in tests/js/*.js; do [ -f "$t" ] && { node "$t" || exit 1; }; done; true'
+
+  integration:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: WordPress integration tests
+        run: bash tests/run-tests.sh
+
+  package:
+    runs-on: ubuntu-latest
+    needs: [lint, js, integration]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - name: Build ZIP from source
+        run: bash bin/build-zip.sh HEAD

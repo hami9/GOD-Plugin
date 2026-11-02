@@ -214,7 +214,7 @@ class God_Seo_Schema {
 			'url'             => home_url( '/' ),
 			'name'            => get_bloginfo( 'name' ),
 			'description'     => get_bloginfo( 'description' ),
-			'inLanguage'      => get_bloginfo( 'language' ) ? get_bloginfo( 'language' ) : 'fa-IR',
+			'inLanguage'      => self::site_language(),
 			'potentialAction' => array(
 				'@type'       => 'SearchAction',
 				'target'      => array(
@@ -274,7 +274,7 @@ class God_Seo_Schema {
 				if ( is_string( $faqs ) && ! empty( $faqs ) ) {
 					$faqs = json_decode( $faqs, true );
 				}
-				if ( is_array( $faqs ) && ! empty( $faqs ) ) {
+				if ( is_array( $faqs ) && ! empty( $faqs ) && God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
 					$faq_entities = array();
 					foreach ( $faqs as $f ) {
 						if ( ! empty( $f['question'] ) && ! empty( $f['answer'] ) ) {
@@ -299,10 +299,17 @@ class God_Seo_Schema {
 
 				// Custom JSON-LD override/addition if defined on post.
 				$custom_json = get_post_meta( $post->ID, '_god_seo_custom_schema', true );
-				if ( ! empty( $custom_json ) ) {
+				if ( ! empty( $custom_json ) && is_string( $custom_json ) ) {
 					$decoded = json_decode( $custom_json, true );
-					if ( is_array( $decoded ) ) {
-						$graph[] = $decoded;
+					if ( is_array( $decoded ) && ! empty( $decoded ) ) {
+						// A JSON object is one node; a JSON list is several nodes.
+						$nodes = array_keys( $decoded ) === range( 0, count( $decoded ) - 1 ) ? $decoded : array( $decoded );
+						foreach ( $nodes as $custom_node ) {
+							if ( is_array( $custom_node ) && ! empty( $custom_node ) ) {
+								unset( $custom_node['@context'] );
+								$graph[] = $custom_node;
+							}
+						}
 					}
 				}
 
@@ -319,11 +326,12 @@ class God_Seo_Schema {
 							$tpl_node = $this->build_extra_schema_node(
 								$post,
 								array(
-									'type' => $gt['schema_type'],
-									'name' => ! empty( $gt['name'] ) ? $gt['name'] : get_the_title( $post ),
+									'id'       => $gt['schema_type'],
+									'headline' => ! empty( $gt['name'] ) ? $gt['name'] : get_the_title( $post ),
 								)
 							);
-							if ( ! empty( $tpl_node ) ) {
+							// Do not duplicate a node the post already emits (same @type and @id).
+							if ( ! empty( $tpl_node ) && ! $this->graph_has_node( $graph, $tpl_node ) ) {
 								$graph[] = $tpl_node;
 							}
 						}
@@ -338,7 +346,8 @@ class God_Seo_Schema {
 		);
 
 		echo "\n<!-- GOD SEO Schema & GEO Entity Graph -->\n";
-		echo '<script type="application/ld+json">' . wp_json_encode( $payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . "</script>\n";
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- script-safe JSON, see json_for_script().
+		echo God_Seo_Helper::json_script_tag( $payload );
 	}
 
 	/**
@@ -376,6 +385,10 @@ class God_Seo_Schema {
 		$title     = ! empty( $title ) ? God_Seo_Helper::replace_vars( $title, $post ) : get_the_title( $post );
 		$desc      = get_post_meta( $post->ID, '_god_seo_description', true );
 		$desc      = ! empty( $desc ) ? God_Seo_Helper::replace_vars( $desc, $post ) : God_Seo_Helper::replace_vars( '%excerpt%', $post );
+		if ( ! God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
+			// Protected content: never expose author-typed or derived text beyond the title.
+			$desc = '';
+		}
 		$thumb_url = get_the_post_thumbnail_url( $post, 'full' );
 		$author    = get_the_author_meta( 'display_name', $post->post_author );
 
@@ -388,7 +401,7 @@ class God_Seo_Schema {
 			'url'              => $permalink,
 			'datePublished'    => get_the_date( 'c', $post ),
 			'dateModified'     => get_the_modified_date( 'c', $post ),
-			'inLanguage'       => 'fa-IR',
+			'inLanguage'       => self::site_language(),
 			'mainEntityOfPage' => array(
 				'@type' => 'WebPage',
 				'@id'   => $permalink,
@@ -406,14 +419,30 @@ class God_Seo_Schema {
 			),
 		);
 
+		if ( '' === $node['description'] ) {
+			unset( $node['description'] );
+		}
+
 		if ( 'ClaimReview' === $mapped_type ) {
-			$node['claimReviewed'] = $title;
-			$node['reviewRating']  = array(
-				'@type'         => 'Rating',
-				'ratingValue'   => '5',
-				'bestRating'    => '5',
-				'alternateName' => 'تایید شده (کیفیت و اصالت بررسی شد)',
-			);
+			$claim                 = get_post_meta( $post->ID, '_god_seo_claim_reviewed', true );
+			$node['claimReviewed'] = '' !== (string) $claim ? $claim : $title;
+
+			// Only emit a rating the author actually supplied; never invent a verdict.
+			$rating = get_post_meta( $post->ID, '_god_seo_claim_rating', true );
+			if ( is_numeric( $rating ) ) {
+				$best  = get_post_meta( $post->ID, '_god_seo_claim_rating_best', true );
+				$label = get_post_meta( $post->ID, '_god_seo_claim_rating_label', true );
+
+				$node['reviewRating'] = array(
+					'@type'       => 'Rating',
+					'ratingValue' => $rating + 0,
+					'bestRating'  => is_numeric( $best ) ? $best + 0 : 5,
+					'worstRating' => 1,
+				);
+				if ( '' !== (string) $label ) {
+					$node['reviewRating']['alternateName'] = wp_strip_all_tags( $label );
+				}
+			}
 		}
 
 		if ( ! empty( $thumb_url ) ) {
@@ -453,13 +482,46 @@ class God_Seo_Schema {
 		$title = ! empty( $extra_item['headline'] ) ? God_Seo_Helper::replace_vars( $extra_item['headline'], $post ) : get_the_title( $post );
 		$desc  = ! empty( $extra_item['description'] ) ? God_Seo_Helper::replace_vars( $extra_item['description'], $post ) : God_Seo_Helper::replace_vars( '%excerpt%', $post );
 
-		return array(
+		$node = array(
 			'@type'       => $type,
 			'name'        => $title,
 			'headline'    => $title,
-			'description' => $desc,
+			'description' => God_Seo_Helper::is_post_publicly_readable( $post, false ) ? $desc : '',
 			'url'         => get_permalink( $post ),
 		);
+		if ( '' === $node['description'] ) {
+			unset( $node['description'] );
+		}
+		return $node;
+	}
+
+	/**
+	 * Does the graph already contain a node of the same @type (and @id, when both have one)?
+	 *
+	 * @param array $graph Graph nodes.
+	 * @param array $node  Candidate node.
+	 * @return bool
+	 */
+	private function graph_has_node( $graph, $node ) {
+		foreach ( $graph as $existing ) {
+			if ( ! is_array( $existing ) || ! isset( $existing['@type'], $node['@type'] ) || $existing['@type'] !== $node['@type'] ) {
+				continue;
+			}
+			if ( ! isset( $existing['@id'], $node['@id'] ) || $existing['@id'] === $node['@id'] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Site language tag for inLanguage (e.g. fa-IR), falling back to fa-IR.
+	 *
+	 * @return string
+	 */
+	private static function site_language() {
+		$lang = get_bloginfo( 'language' );
+		return $lang ? $lang : 'fa-IR';
 	}
 
 	/**

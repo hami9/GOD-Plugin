@@ -209,8 +209,7 @@ class God_Seo_Helper {
 
 		if ( $post instanceof WP_Post ) {
 			$title   = get_the_title( $post );
-			$raw_exc = has_excerpt( $post ) ? $post->post_excerpt : wp_trim_words( wp_strip_all_tags( $post->post_content ), 28, '...' );
-			$excerpt = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $raw_exc ) ) );
+			$excerpt = self::public_excerpt( $post, 28 );
 
 			$kws     = get_post_meta( $post->ID, '_god_seo_keywords', true );
 			if ( ! empty( $kws ) ) {
@@ -267,5 +266,78 @@ class God_Seo_Helper {
 		}
 
 		return $output;
+	}
+
+	/**
+	 * Encode data as JSON that is safe inside an HTML <script> element
+	 * (JSON-LD, speculation rules, inline config). "<", ">", "&" and quotes
+	 * are hex-escaped so no string value can close the script element.
+	 *
+	 * @param mixed $data Data.
+	 * @return string JSON ("{}" on failure).
+	 */
+	public static function json_for_script( $data ) {
+		$json = wp_json_encode( $data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
+		if ( ! is_string( $json ) ) {
+			return '{}';
+		}
+		// U+2028/2029 are valid JSON but line terminators for older JS parsers.
+		return str_replace( array( "\xe2\x80\xa8", "\xe2\x80\xa9" ), array( ' ', ' ' ), $json );
+	}
+
+	/**
+	 * Build a complete <script type="..."> element holding script-safe JSON.
+	 *
+	 * @param mixed  $data Data.
+	 * @param string $type Script type attribute.
+	 * @return string
+	 */
+	public static function json_script_tag( $data, $type = 'application/ld+json' ) {
+		return '<script type="' . esc_attr( $type ) . '">' . self::json_for_script( $data ) . "</script>\n";
+	}
+
+	/**
+	 * May this post's text appear in anonymous output (meta descriptions,
+	 * JSON-LD, llms.txt, sitemaps)? Published, public post type, no password.
+	 *
+	 * @param WP_Post|int $post              Post.
+	 * @param bool        $require_published Also require publish status (false for editor previews).
+	 * @return bool
+	 */
+	public static function is_post_publicly_readable( $post, $require_published = true ) {
+		$post = get_post( $post );
+		if ( ! $post instanceof WP_Post ) {
+			return false;
+		}
+		$ok = ( ! $require_published || 'publish' === $post->post_status ) && '' === (string) $post->post_password;
+		if ( $ok ) {
+			$pto = get_post_type_object( $post->post_type );
+			$ok  = $pto && ! empty( $pto->public );
+		}
+		/**
+		 * Filter whether a post's text may be exposed in public SEO/GEO output.
+		 * Membership/paywall plugins can return false for restricted posts.
+		 *
+		 * @param bool    $ok   Default decision.
+		 * @param WP_Post $post Post.
+		 */
+		return (bool) apply_filters( 'god_seo_post_is_publicly_readable', $ok, $post );
+	}
+
+	/**
+	 * Excerpt for public output. Returns "" for password-protected or other
+	 * non-public posts so protected text never leaks into head/schema/exports.
+	 *
+	 * @param WP_Post|int $post  Post.
+	 * @param int         $words Word limit for content-derived excerpts.
+	 * @return string
+	 */
+	public static function public_excerpt( $post, $words = 28 ) {
+		$post = get_post( $post );
+		if ( ! $post instanceof WP_Post || ! self::is_post_publicly_readable( $post, false ) ) {
+			return '';
+		}
+		$raw = has_excerpt( $post ) ? $post->post_excerpt : wp_trim_words( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ), (int) $words, '...' );
+		return trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $raw ) ) );
 	}
 }
