@@ -7,6 +7,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! class_exists( 'God_Seo_Ownership' ) ) {
+	require_once dirname( __DIR__ ) . '/class-seo-ownership.php';
+}
+
 class God_Seo_Schema {
 
 	/**
@@ -205,6 +209,11 @@ class God_Seo_Schema {
 	 * Output unified @graph JSON-LD structured data in <head>.
 	 */
 	public function output_json_ld_graph() {
+		// Another SEO plugin owns the JSON-LD graph (incl. breadcrumbs schema).
+		if ( ! God_Seo_Ownership::owns( 'schema' ) ) {
+			return;
+		}
+
 		$graph = array();
 
 		// 1. WebSite Node with SearchAction.

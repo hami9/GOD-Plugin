@@ -99,7 +99,9 @@ class God_Seo_Llms_Txt {
 			$lines[] = $settings['ai_citation_note'];
 			$lines[] = '- Official Website: ' . home_url( '/' );
 			$lines[] = '- Full Context Version: ' . home_url( '/llms-full.txt' );
-			$lines[] = '- XML Sitemap: ' . home_url( '/sitemap_index.xml' );
+			if ( god_seo()->modules->is_active( 'sitemap' ) && ( ! class_exists( 'God_Seo_Ownership' ) || God_Seo_Ownership::owns( 'sitemap' ) ) ) {
+				$lines[] = '- XML Sitemap: ' . home_url( '/sitemap_index.xml' );
+			}
 			$lines[] = '';
 		}
 

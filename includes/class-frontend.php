@@ -7,6 +7,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! class_exists( 'God_Seo_Ownership' ) ) {
+	require_once __DIR__ . '/class-seo-ownership.php';
+}
+
 class God_Seo_Frontend {
 
 	/**
@@ -16,10 +20,20 @@ class God_Seo_Frontend {
 		add_filter( 'pre_get_document_title', array( $this, 'filter_document_title' ), 20 );
 		add_filter( 'wp_title', array( $this, 'filter_document_title' ), 20 );
 		add_action( 'wp_head', array( $this, 'output_head_seo_tags' ), 1 );
+		add_action( 'wp_head', array( $this, 'maybe_remove_core_tags' ), 0 );
+	}
 
-		// Remove default WordPress canonical and robots tags to prevent duplicate tags in <head>.
-		remove_action( 'wp_head', 'rel_canonical' );
-		remove_action( 'wp_head', 'wp_robots', 1 );
+	/**
+	 * Remove WordPress core canonical/robots tags, but only for the families GOD SEO
+	 * actually prints (otherwise the core/other-plugin tag must stay).
+	 */
+	public function maybe_remove_core_tags() {
+		if ( God_Seo_Ownership::owns( 'canonical' ) ) {
+			remove_action( 'wp_head', 'rel_canonical' );
+		}
+		if ( God_Seo_Ownership::owns( 'robots' ) ) {
+			remove_action( 'wp_head', 'wp_robots', 1 );
+		}
 	}
 
 	/**
@@ -29,7 +43,7 @@ class God_Seo_Frontend {
 	 * @return string
 	 */
 	public function filter_document_title( $title ) {
-		if ( is_admin() ) {
+		if ( is_admin() || ! God_Seo_Ownership::owns( 'head' ) ) {
 			return $title;
 		}
 
@@ -71,6 +85,14 @@ class God_Seo_Frontend {
 	 */
 	public function output_head_seo_tags() {
 		if ( is_admin() ) {
+			return;
+		}
+
+		$o_head      = God_Seo_Ownership::owns( 'head' );
+		$o_robots    = God_Seo_Ownership::owns( 'robots' );
+		$o_canonical = God_Seo_Ownership::owns( 'canonical' );
+		$o_social    = God_Seo_Ownership::owns( 'social' );
+		if ( ! ( $o_head || $o_robots || $o_canonical || $o_social ) ) {
 			return;
 		}
 
@@ -119,11 +141,12 @@ class God_Seo_Frontend {
 					}
 				}
 
-				$custom_canon = get_post_meta( $post->ID, '_god_seo_canonical', true );
-				$canonical    = ! empty( $custom_canon ) ? $custom_canon : $this->singular_page_url( $post, max( 1, (int) get_query_var( 'page' ) ) );
+				// Shared policy (same function the sitemap uses): canonical + indexability.
+				$state     = God_Seo_Ownership::post_index_state( $post, max( 1, (int) get_query_var( 'page' ) ) );
+				$canonical = $state['canonical'];
 
 				// Build Robots directive from Advanced Tab meta settings.
-				$robots_str = $this->build_singular_robots_string( $post );
+				$robots_str = $this->build_singular_robots_string( $post, $state );
 
 				// Social overrides.
 				$soc_title = get_post_meta( $post->ID, '_god_seo_og_title', true );
@@ -144,23 +167,18 @@ class God_Seo_Frontend {
 		} elseif ( is_category() || is_tag() || is_tax() ) {
 			$term = get_queried_object();
 			if ( $term && isset( $term->term_id ) ) {
-				$t_desc   = get_term_meta( $term->term_id, '_god_seo_description', true );
-				$t_robots = get_term_meta( $term->term_id, '_god_seo_robots', true );
-				$t_canon  = get_term_meta( $term->term_id, '_god_seo_canonical', true );
+				$t_desc = get_term_meta( $term->term_id, '_god_seo_description', true );
 
 				$description = ! empty( $t_desc ) ? God_Seo_Helper::replace_vars( $t_desc ) : wp_strip_all_tags( term_description( $term->term_id ) );
 				$og_desc     = $description;
-				if ( ! empty( $t_robots ) ) {
-					$robots_str = $t_robots;
-				}
-				$term_link = get_term_link( $term );
-				$canonical = ! empty( $t_canon ) ? $t_canon : ( ! is_wp_error( $term_link ) ? $term_link : '' );
+				// Shared policy (same function the sitemap uses): robots + canonical.
+				$t_state    = God_Seo_Ownership::term_index_state( $term, false );
+				$robots_str = $t_state['robots'];
+				$canonical  = $t_state['canonical'];
 				if ( $term instanceof WP_Term && class_exists( 'God_Seo_Growth_Taxonomy' ) ) {
 					// Google-aligned archive rules: self canonical on page N, clean canonical + noindex for facets, thin-archive noindex.
 					$description = God_Seo_Growth_Taxonomy::term_description( $term );
 					$og_desc     = $description;
-					$robots_str  = God_Seo_Growth_Taxonomy::term_robots( $term );
-					$canonical   = God_Seo_Growth_Taxonomy::term_canonical( $term );
 					$thumb_id    = (int) get_term_meta( $term->term_id, 'thumbnail_id', true );
 					if ( $thumb_id && wp_get_attachment_image_url( $thumb_id, 'full' ) ) {
 						$og_image = wp_get_attachment_image_url( $thumb_id, 'full' );
@@ -205,12 +223,18 @@ class God_Seo_Frontend {
 		}
 
 		echo "\n<!-- Optimized by GOD SEO v" . esc_html( GOD_SEO_VERSION ) . " by hami (https://hami9.ir) - Persian AI SEO & GEO Suite -->\n";
-		if ( ! empty( $description ) ) {
+		if ( $o_head && ! empty( $description ) ) {
 			echo '<meta name="description" content="' . esc_attr( $description ) . '" />' . "\n";
 		}
-		echo '<meta name="robots" content="' . esc_attr( $robots_str ) . '" />' . "\n";
-		if ( ! empty( $canonical ) ) {
+		if ( $o_robots ) {
+			echo '<meta name="robots" content="' . esc_attr( $robots_str ) . '" />' . "\n";
+		}
+		if ( $o_canonical && ! empty( $canonical ) ) {
 			echo '<link rel="canonical" href="' . esc_url( $canonical ) . '" />' . "\n";
+		}
+
+		if ( ! $o_social ) {
+			return;
 		}
 
 		// OpenGraph & Telegram / Twitter Cards.
@@ -247,14 +271,7 @@ class God_Seo_Frontend {
 	 * @return string
 	 */
 	private function singular_page_url( $post, $page ) {
-		$url = get_permalink( $post );
-		if ( $page <= 1 || ! $url ) {
-			return $url;
-		}
-		if ( '' === get_option( 'permalink_structure' ) || in_array( $post->post_status, array( 'draft', 'pending' ), true ) ) {
-			return add_query_arg( 'page', $page, $url );
-		}
-		return trailingslashit( $url ) . user_trailingslashit( (string) $page, 'single_paged' );
+		return God_Seo_Ownership::singular_page_url( $post, $page );
 	}
 
 	/**
@@ -293,22 +310,18 @@ class God_Seo_Frontend {
 	/**
 	 * Build robots meta content string from post meta (matching Screenshot 2 checkboxes & advanced inputs).
 	 *
-	 * @param WP_Post $post Post object.
+	 * @param WP_Post    $post  Post object.
+	 * @param array|null $state God_Seo_Ownership::post_index_state() result.
 	 * @return string
 	 */
-	private function build_singular_robots_string( $post ) {
-		$rules = get_post_meta( $post->ID, '_god_seo_robots_rules', true );
-		if ( ! is_array( $rules ) || empty( $rules ) ) {
-			$legacy = get_post_meta( $post->ID, '_god_seo_robots', true );
-			$rules  = ! empty( $legacy ) ? array_map( 'trim', explode( ',', $legacy ) ) : array( 'index' );
+	private function build_singular_robots_string( $post, $state = null ) {
+		if ( null === $state ) {
+			$state = God_Seo_Ownership::post_index_state( $post );
 		}
-
-		// Auto-noindex hidden WooCommerce products if configured.
-		if ( 'product' === $post->post_type && God_Seo_Helper::get_opt( 'god_seo_options', 'wc_noindex_hidden', 1 ) ) {
-			$terms = wp_get_post_terms( $post->ID, 'product_visibility', array( 'fields' => 'names' ) );
-			if ( is_array( $terms ) && in_array( 'exclude-from-catalog', $terms, true ) && in_array( 'exclude-from-search', $terms, true ) ) {
-				$rules[] = 'noindex';
-			}
+		$rules = $state['rules'];
+		// Not publicly readable (draft preview, password, non-public type): never indexable.
+		if ( ! $state['indexable'] && ! in_array( 'noindex', $rules, true ) ) {
+			$rules[] = 'noindex';
 		}
 
 		$directives = array();

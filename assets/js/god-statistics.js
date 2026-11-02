@@ -116,7 +116,24 @@
 
 	/* ---------- engagement, bounce & Core Web Vitals ---------- */
 	var vis = document.visibilityState === 'visible' ? now : 0, engaged = 0, sentDur = 0, sentExit = 0, lastSig = '', lastFin = 0;
-	var v = { lcp: 0, cls: 0, inp: 0, ttfb: 0, fcp: 0 }, cv = 0, cm = 0, ce = [], pid = rand(), clsOk = false;
+	var v = { lcp: 0, cls: 0, ttfb: 0, fcp: 0 }, cv = 0, cm = 0, ce = [], pid = rand(), clsOk = false;
+	// INP (web-vitals style): latency of an interaction = its longest event; keep the 10 slowest interactions
+	// and report the slowest, or the (count/50)-th slowest (about the 98th percentile) for busy pages.
+	var im = {}, il = [], ic = 0;
+	function addI(e) {
+		var id = e.interactionId, d = Math.round(e.duration), i, t;
+		if (!id) return;
+		if (im[id] === undefined) ic++; else if (d <= im[id]) return;
+		im[id] = d;
+		for (i = 0; i < il.length; i++) { if (il[i].i === id) { il[i].d = d; t = 1; break; } }
+		if (!t) il.push({ i: id, d: d });
+		il.sort(function (a, b) { return b.d - a.d; });
+		if (il.length > 10) il.length = 10;
+	}
+	function inp() {
+		var n = Math.max(ic, (performance && performance.interactionCount) || 0);
+		return il.length ? il[Math.min(il.length - 1, Math.floor(n / 50))].d : 0;
+	}
 	var wantVitals = Math.random() * 100 < C.v && 'PerformanceObserver' in window;
 	function ob(t, f, x) { try { var o = { type: t, buffered: true }; if (x) o.durationThreshold = x; new PerformanceObserver(function (l) { l.getEntries().forEach(f); }).observe(o); } catch (e) {} }
 	if (wantVitals) {
@@ -125,7 +142,9 @@
 		ob('largest-contentful-paint', function (e) { v.lcp = Math.round(e.startTime); });
 		ob('paint', function (e) { if (e.name === 'first-contentful-paint') v.fcp = Math.round(e.startTime); });
 		ob('layout-shift', function (e) { if (e.hadRecentInput) return; var f = ce[0], l = ce[ce.length - 1]; if (cv && e.startTime - l.startTime < 1000 && e.startTime - f.startTime < 5000) { cv += e.value; ce.push(e); } else { cv = e.value; ce = [e]; } if (cv > cm) cm = cv; });
-		ob('event', function (e) { if (e.interactionId && e.duration > v.inp) v.inp = Math.round(e.duration); }, 40);
+		ob('event', addI, 40);
+		ob('first-input', addI);
+		addEventListener('pageshow', function (e) { if (e.persisted) { im = {}; il = []; ic = 0; lastSig = ''; } }); // BFCache restore starts a fresh INP
 	}
 	// First hide = exit (with bounce); every later hide adds engaged time and refreshes the vitals
 	// (the server keeps one sample per page view, the last/final one wins). fin = pagehide.
@@ -133,14 +152,14 @@
 		if (vis) { engaged += Date.now() - vis; vis = 0; }
 		var dur = Math.min(engaged, 1800000) - sentDur;
 		var withV = wantVitals && (v.lcp || v.ttfb);
-		var sig = withV ? [v.lcp, v.fcp, v.ttfb, v.inp, Math.round(cm * 1000)].join() : '';
+		var sig = withV ? [v.lcp, v.fcp, v.ttfb, inp(), Math.round(cm * 1000)].join() : '';
 		if (sentExit && dur < 1000 && (!withV || (sig === lastSig && (!fin || lastFin)))) return;
 		var x = { t: 'x', dur: Math.max(0, dur), b: 0, ex: sentExit ? 0 : 1 };
 		if (!sentExit) {
 			x.b = sess.n === 1 && engaged < 10000 ? 1 : 0;
 			if (x.b) { var s2 = ls('gst_s'); if (s2 && s2.id === sess.id) { s2.bp = p; ls('gst_s', s2); } }
 		}
-		if (withV) { x.lcp = v.lcp; x.inp = v.inp; x.ttfb = v.ttfb; x.fcp = v.fcp; if (clsOk) x.cls = Math.round(cm * 1000); x.vv = 1; x.pid = pid; x.fin = fin === true ? 1 : 0; lastSig = sig; lastFin = x.fin; }
+		if (withV) { x.lcp = v.lcp; if (il.length) x.inp = inp(); x.ttfb = v.ttfb; x.fcp = v.fcp; if (clsOk) x.cls = Math.round(cm * 1000); x.vv = 1; x.pid = pid; x.fin = fin === true ? 1 : 0; lastSig = sig; lastFin = x.fin; }
 		sentDur += x.dur; sentExit = 1;
 		send(x);
 	}

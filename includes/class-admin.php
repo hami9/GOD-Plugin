@@ -7,6 +7,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! class_exists( 'God_Seo_Ownership' ) ) {
+	require_once __DIR__ . '/class-seo-ownership.php';
+}
+
 class God_Seo_Admin {
 
 	/**
@@ -1223,6 +1227,27 @@ class God_Seo_Admin {
 					<div class="god-seo-card" id="god-seo-card-general-wc">
 						<h2>تنظیمات عمومی، ووکامرس، ترب/ایمالز و سئو تصاویر</h2>
 						<form class="god-seo-settings-form" data-option-group="god_seo_options">
+							<?php if ( current_user_can( 'manage_options' ) ) : ?>
+								<?php
+								$seo_mode     = God_Seo_Ownership::mode();
+								$seo_detected = God_Seo_Ownership::detected_plugin();
+								?>
+								<div style="margin-bottom:14px;">
+									<label for="god-seo-output-mode"><strong>خروجی سئوی افزونه (تعارض با افزونه‌های سئوی دیگر)</strong></label>
+									<select id="god-seo-output-mode" name="seo_output_mode" class="god-seo-input-full">
+										<option value="auto" <?php selected( $seo_mode, 'auto' ); ?>>خودکار (اگر افزونه سئوی دیگری فعال بود، خروجی GOD SEO غیرفعال شود)</option>
+										<option value="full" <?php selected( $seo_mode, 'full' ); ?>>همیشه فعال (عنوان، متا، کنونیکال، اسکیما و نقشه سایت)</option>
+										<option value="off" <?php selected( $seo_mode, 'off' ); ?>>غیرفعال (GOD SEO هیچ تگ سئویی در هد یا نقشه سایت چاپ نکند)</option>
+									</select>
+									<p class="god-seo-muted">
+										<?php
+										echo '' !== $seo_detected
+											? esc_html( 'افزونه سئوی شناسایی‌شده: ' . $seo_detected )
+											: esc_html( 'افزونه سئوی دیگری شناسایی نشد.' );
+										?>
+									</p>
+								</div>
+							<?php endif; ?>
 							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="wc_fix_irr_currency" value="1" <?php checked( ! empty( $options['wc_fix_irr_currency'] ) ); ?> />
 								<span><strong>تبدیل هوشمند تومان (IRT) به ریال استاندارد (IRR) در اسکیمای محصول</strong> (رفع خطای واحد پول در سرچ کنسول گوگل)</span>

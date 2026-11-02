@@ -7,6 +7,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+if ( ! class_exists( 'God_Seo_Ownership' ) ) {
+	require_once dirname( __DIR__ ) . '/class-seo-ownership.php';
+}
+
 class God_Seo_Sitemap {
 
 	/**
@@ -16,14 +20,28 @@ class God_Seo_Sitemap {
 		add_action( 'init', array( $this, 'register_rewrite_rules' ) );
 		add_filter( 'query_vars', array( $this, 'register_query_vars' ) );
 		add_action( 'template_redirect', array( $this, 'maybe_render_sitemap' ), 1 );
-		// Disable default WordPress core simple sitemap so GOD SEO Sitemap takes over cleanly.
-		add_filter( 'wp_sitemaps_enabled', '__return_false' );
+		// Disable default WordPress core simple sitemap so GOD SEO Sitemap takes over cleanly
+		// (only when GOD SEO owns sitemaps; otherwise another SEO plugin / core serves them).
+		add_filter( 'wp_sitemaps_enabled', array( $this, 'filter_core_sitemaps_enabled' ) );
+	}
+
+	/**
+	 * Keep WordPress core sitemaps off only while GOD SEO serves its own.
+	 *
+	 * @param bool $enabled Current value.
+	 * @return bool
+	 */
+	public function filter_core_sitemaps_enabled( $enabled ) {
+		return God_Seo_Ownership::owns( 'sitemap' ) ? false : $enabled;
 	}
 
 	/**
 	 * Register rewrite rules for XML sitemaps and XSL stylesheet.
 	 */
 	public function register_rewrite_rules() {
+		if ( ! God_Seo_Ownership::owns( 'sitemap' ) ) {
+			return;
+		}
 		add_rewrite_rule( '^sitemap_index\.xml$', 'index.php?god_seo_sitemap=index', 'top' );
 		add_rewrite_rule( '^([a-z0-9_-]+)-sitemap\.xml$', 'index.php?god_seo_sitemap=$matches[1]', 'top' );
 		add_rewrite_rule( '^god-seo-sitemap\.xsl$', 'index.php?god_seo_sitemap=xsl', 'top' );
@@ -44,6 +62,10 @@ class God_Seo_Sitemap {
 	 * Intercept sitemap XML/XSL requests.
 	 */
 	public function maybe_render_sitemap() {
+		if ( ! God_Seo_Ownership::owns( 'sitemap' ) ) {
+			return;
+		}
+
 		$type = get_query_var( 'god_seo_sitemap' );
 		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
 		$path = wp_parse_url( $uri, PHP_URL_PATH );
@@ -194,21 +216,6 @@ class God_Seo_Sitemap {
 	}
 
 	/**
-	 * Check if a post is set to noindex in GOD SEO meta.
-	 *
-	 * @param int $post_id Post ID.
-	 * @return bool
-	 */
-	private function is_post_noindexed( $post_id ) {
-		$rules = get_post_meta( $post_id, '_god_seo_robots_rules', true );
-		if ( is_array( $rules ) && in_array( 'noindex', $rules, true ) ) {
-			return true;
-		}
-		$legacy = get_post_meta( $post_id, '_god_seo_robots', true );
-		return ( false !== stripos( (string) $legacy, 'noindex' ) );
-	}
-
-	/**
 	 * Render root sitemap_index.xml.
 	 *
 	 * @return string
@@ -309,7 +316,7 @@ class God_Seo_Sitemap {
 		$xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
 
 		foreach ( $posts as $p ) {
-			if ( $this->is_post_noindexed( $p->ID ) || ! God_Seo_Helper::is_post_publicly_readable( $p ) ) {
+			if ( ! God_Seo_Ownership::post_in_sitemap( $p ) ) {
 				continue;
 			}
 
@@ -373,8 +380,8 @@ class God_Seo_Sitemap {
 
 		if ( ! is_wp_error( $terms ) && is_array( $terms ) ) {
 			foreach ( $terms as $term ) {
-				$t_robots = get_term_meta( $term->term_id, '_god_seo_robots', true );
-				if ( false !== stripos( (string) $t_robots, 'noindex' ) ) {
+				// Same policy as the <head>: indexable AND canonical to itself.
+				if ( ! God_Seo_Ownership::term_in_sitemap( $term ) ) {
 					continue;
 				}
 				$link = get_term_link( $term );
@@ -431,7 +438,7 @@ class God_Seo_Sitemap {
 		$xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">' . "\n";
 
 		foreach ( $posts as $p ) {
-			if ( $this->is_post_noindexed( $p->ID ) || ! God_Seo_Helper::is_post_publicly_readable( $p ) ) {
+			if ( ! God_Seo_Ownership::post_in_sitemap( $p ) ) {
 				continue;
 			}
 			$xml .= "\t<url>\n";
@@ -482,7 +489,7 @@ class God_Seo_Sitemap {
 				$video_url = $m[1];
 			}
 
-			if ( empty( $video_url ) || $this->is_post_noindexed( $p->ID ) || ! God_Seo_Helper::is_post_publicly_readable( $p ) ) {
+			if ( empty( $video_url ) || ! God_Seo_Ownership::post_in_sitemap( $p ) ) {
 				continue;
 			}
 

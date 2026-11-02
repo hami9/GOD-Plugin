@@ -238,19 +238,35 @@ class God_Seo_Avalai_Client {
 				'data'     => null,
 				'model'    => $use_mod,
 				'fallback' => true,
+				'pre_provider' => true,
 				'error'    => 'کلید API اول هوش مصنوعی (AvalAI) تنظیم نشده است. لطفاً از بخش «هوش مصنوعی AvalAI» کلید خود را وارد کنید.',
 			);
 		}
 
-		// Shared daily request cap (same ledger as the Growth AI gateway).
-		if ( class_exists( 'God_Seo_Growth_Ai' ) && God_Seo_Growth_Ai::daily_cap_reached() ) {
+		// Endpoint policy is checked before any slot is reserved (a blocked call is never metered).
+		$endpoint_ok = God_Seo_Http_Policy::validate_ai_endpoint( $base_url . '/chat/completions' );
+		if ( is_wp_error( $endpoint_ok ) ) {
 			return array(
-				'success'  => false,
-				'content'  => '',
-				'data'     => null,
-				'model'    => $use_mod,
-				'fallback' => false,
-				'error'    => 'سقف روزانه درخواست AI پر شده است؛ سقف را در «هوش مصنوعی و مصرف» تغییر دهید یا فردا تلاش کنید.',
+				'success'      => false,
+				'content'      => '',
+				'data'         => null,
+				'model'        => $use_mod,
+				'fallback'     => false,
+				'error'        => $endpoint_ok->get_error_message(),
+				'pre_provider' => true,
+			);
+		}
+
+		// Shared daily request cap: atomic reservation (the Growth gateway reserves in ask()).
+		if ( class_exists( 'God_Seo_Growth_Ai' ) && ! God_Seo_Growth_Ai::in_gateway() && ! God_Seo_Growth_Ai::reserve() ) {
+			return array(
+				'success'      => false,
+				'content'      => '',
+				'data'         => null,
+				'model'        => $use_mod,
+				'fallback'     => false,
+				'error'        => 'سقف روزانه درخواست AI پر شده است؛ سقف را در «هوش مصنوعی و مصرف» تغییر دهید یا فردا تلاش کنید.',
+				'pre_provider' => true,
 			);
 		}
 
@@ -289,13 +305,20 @@ class God_Seo_Avalai_Client {
 		);
 
 		if ( is_wp_error( $response ) ) {
+			// Refused by the outbound policy (DNS/private/unpinnable): the provider was
+			// never contacted, so the reserved daily slot is given back.
+			$never_sent = 0 === strpos( (string) $response->get_error_code(), 'god_seo_url_' );
+			if ( $never_sent && class_exists( 'God_Seo_Growth_Ai' ) && ! God_Seo_Growth_Ai::in_gateway() ) {
+				God_Seo_Growth_Ai::release();
+			}
 			return array(
-				'success'  => false,
-				'content'  => '',
-				'data'     => null,
-				'model'    => $use_mod,
-				'fallback' => false,
-				'error'    => $response->get_error_message(),
+				'success'      => false,
+				'content'      => '',
+				'data'         => null,
+				'model'        => $use_mod,
+				'fallback'     => false,
+				'error'        => $response->get_error_message(),
+				'pre_provider' => $never_sent,
 			);
 		}
 

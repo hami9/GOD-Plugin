@@ -57,7 +57,8 @@ class God_Seo_Ai_Visibility {
 			$lines[] = '# ' . home_url( '/llms-full.txt' );
 		}
 
-		if ( god_seo()->modules->is_active( 'sitemap' ) ) {
+		// Only advertise our sitemap when GOD SEO serves it (another SEO plugin may own sitemaps).
+		if ( god_seo()->modules->is_active( 'sitemap' ) && ( ! class_exists( 'God_Seo_Ownership' ) || God_Seo_Ownership::owns( 'sitemap' ) ) ) {
 			$lines[] = 'Sitemap: ' . home_url( '/sitemap_index.xml' );
 		}
 

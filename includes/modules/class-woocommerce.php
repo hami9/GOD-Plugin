@@ -25,7 +25,8 @@ class God_Seo_Woocommerce {
 		remove_action( 'wp_head', 'wc_generator_tag' );
 
 		// Prevent duplicate/conflicting IRT Product Schema from WooCommerce core when GOD SEO Schema is active.
-		if ( god_seo()->modules->is_active( 'schema' ) ) {
+		// Only when GOD SEO actually prints the JSON-LD graph; otherwise keep WooCommerce's own Product schema.
+		if ( god_seo()->modules->is_active( 'schema' ) && ( ! class_exists( 'God_Seo_Ownership' ) || God_Seo_Ownership::owns( 'schema' ) ) ) {
 			add_filter( 'woocommerce_structured_data_product', '__return_empty_array', 99 );
 		}
 	}
