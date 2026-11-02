@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       GOD SEO & GOD Rocket – Persian AI SEO, GEO & Speed Suite
  * Plugin URI:        https://hami9.ir/
- * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket (معادل کامل Rank Math PRO + WP Rocket PRO) بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
- * Version:           2.4.0
+ * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
+ * Version:           2.4.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.4.0' );
+define( 'GOD_SEO_VERSION', '2.4.1' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -75,6 +75,7 @@ final class God_Seo_Main {
 	 */
 	private function includes() {
 		require_once GOD_SEO_PATH . 'includes/class-helper.php';
+		require_once GOD_SEO_PATH . 'includes/class-http-policy.php';
 		require_once GOD_SEO_PATH . 'includes/class-installer.php';
 		require_once GOD_SEO_PATH . 'includes/class-avalai-client.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-module-manager.php';
@@ -112,7 +113,18 @@ final class God_Seo_Main {
 		register_deactivation_hook( GOD_SEO_FILE, array( 'God_Seo_Installer', 'deactivate' ) );
 
 		add_action( 'plugins_loaded', array( $this, 'boot' ), 10 );
+		add_action( 'before_woocommerce_init', array( $this, 'declare_woocommerce_compat' ) );
 		add_filter( 'plugin_action_links_' . GOD_SEO_BASENAME, array( $this, 'plugin_action_links' ) );
+	}
+
+	/**
+	 * Declare WooCommerce HPOS (custom order tables) compatibility. Order data
+	 * is read/written only through WC_Order methods, never post meta.
+	 */
+	public function declare_woocommerce_compat() {
+		if ( class_exists( '\Automattic\WooCommerce\Utilities\FeaturesUtil' ) ) {
+			\Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', GOD_SEO_FILE, true );
+		}
 	}
 
 	/**

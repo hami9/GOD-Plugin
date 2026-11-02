@@ -1239,7 +1239,7 @@
 				if (res && res.success) {
 					showToast(res.message);
 				} else {
-					showToast('خطا در ذخیره تنظیمات.', true);
+					showToast((res && res.message) || 'خطا در ذخیره تنظیمات.', true);
 				}
 			});
 		});
@@ -1462,7 +1462,7 @@
 			indexNowBtn.addEventListener('click', async () => {
 				const urls = document.getElementById('god-seo-indexnow-urls').value;
 				const res = await apiPost('indexnow-submit', { urls: urls });
-				if (res && res.message) showToast(res.message);
+				if (res && res.message) showToast(res.message, res.success === false);
 			});
 		}
 
@@ -1712,8 +1712,16 @@
 		const wizAiBtn = document.getElementById('god-seo-wiz-save-ai');
 		if (wizAiBtn) {
 			wizAiBtn.addEventListener('click', async () => {
-				const key = document.getElementById('god-seo-wiz-api-key').value;
-				const res = await apiPost('avalai-check', { api_key: key });
+				const key = document.getElementById('god-seo-wiz-api-key').value.trim();
+				// The check endpoint never stores credentials; saving goes through the normal settings save.
+				if (key) {
+					const saved = await apiPost('save-settings', { group: 'god_seo_ai', values: { api_key: key } });
+					if (!saved || !saved.success) {
+						showToast((saved && saved.message) || 'خطا در ذخیره کلید.', true);
+						return;
+					}
+				}
+				const res = await apiPost('avalai-check', {});
 				if (res && res.message) showToast(res.message, !res.connected);
 			});
 		}

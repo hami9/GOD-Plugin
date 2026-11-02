@@ -375,12 +375,21 @@ class God_Seo_Link_Genius {
 	public static function crawl_and_audit_all( $audit_batch = 35 ) {
 		global $wpdb;
 
-		$posts = $wpdb->get_results(
-			"SELECT ID, post_type, post_content FROM {$wpdb->posts}
-			 WHERE post_status = 'publish'
-			   AND post_type IN ('post', 'page', 'product')
-			 ORDER BY ID DESC
-			 LIMIT 300"
+		// Resumable scan: continue below the last processed post ID; wrap to the start when finished.
+		$cursor = (int) get_option( 'god_seo_link_scan_cursor', 0 );
+		$limit  = 300;
+		$posts  = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ID, post_type, post_content FROM {$wpdb->posts}
+				 WHERE post_status = 'publish'
+				   AND post_type IN ('post', 'page', 'product')
+				   AND ( %d = 0 OR ID < %d )
+				 ORDER BY ID DESC
+				 LIMIT %d",
+				$cursor,
+				$cursor,
+				$limit
+			)
 		);
 
 		$scanner       = new self();
@@ -389,13 +398,17 @@ class God_Seo_Link_Genius {
 			foreach ( $posts as $p ) {
 				$scanner->scan_post_links( (int) $p->ID, $p );
 				$scanned_posts++;
+				$last_id = (int) $p->ID;
 			}
 		}
+		// A short page means the traversal reached the end: restart from the top next time.
+		update_option( 'god_seo_link_scan_cursor', ( $scanned_posts >= $limit && isset( $last_id ) ) ? $last_id : 0, false );
 
 		$audited = self::audit_unchecked_links( $audit_batch );
 
 		return array(
 			'scanned_posts' => $scanned_posts,
+			'scan_complete' => ( 0 === (int) get_option( 'god_seo_link_scan_cursor', 0 ) ),
 			'audited_links' => $audited,
 			'dashboard'     => self::get_link_audit_dashboard(),
 		);
@@ -458,13 +471,14 @@ class God_Seo_Link_Genius {
 					} elseif ( trailingslashit( $full_url ) === trailingslashit( home_url( '/' ) ) ) {
 						$res_code = 200;
 					} else {
-						$resp = wp_remote_head(
+						$resp = God_Seo_Http_Policy::request(
 							$full_url,
 							array(
+								'method'      => 'HEAD',
 								'timeout'     => 4,
 								'redirection' => 0,
-								'sslverify'   => false,
-							)
+							),
+							array( 'allow_self' => true )
 						);
 						if ( ! is_wp_error( $resp ) ) {
 							$res_code = (int) wp_remote_retrieve_response_code( $resp );
@@ -477,14 +491,16 @@ class God_Seo_Link_Genius {
 						}
 					}
 				} else {
-					$resp = wp_remote_head(
+					// External links are author-controlled: public hosts only (policy blocks private/loopback/odd ports).
+					$resp = God_Seo_Http_Policy::request(
 						$full_url,
 						array(
+							'method'      => 'HEAD',
 							'timeout'     => 4,
 							'redirection' => 0,
-							'sslverify'   => false,
 							'user-agent'  => 'Mozilla/5.0 (compatible; GODSeoLinkGenius/2.2; +' . home_url( '/' ) . ')',
-						)
+						),
+						array( 'allow_self' => true )
 					);
 					if ( ! is_wp_error( $resp ) ) {
 						$res_code = (int) wp_remote_retrieve_response_code( $resp );

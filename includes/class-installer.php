@@ -27,6 +27,7 @@ class God_Seo_Installer {
 		if ( class_exists( 'God_Seo_Growth_Loader' ) ) {
 			God_Seo_Growth_Loader::unschedule();
 		}
+		wp_clear_scheduled_hook( 'god_rocket_scheduled_db_cleanup' );
 		flush_rewrite_rules();
 	}
 
@@ -39,8 +40,39 @@ class God_Seo_Installer {
 			self::create_tables();
 			self::set_default_options();
 			self::register_capabilities();
+			self::migrate_safe_defaults( $installed );
 			update_option( 'god_seo_db_version', GOD_SEO_VERSION );
 		}
+	}
+
+	/**
+	 * One-time migration (2.4.1): versions up to 2.4.0 shipped two risky defaults
+	 * that were saved into every install — weekly automatic database cleanup and
+	 * stripping ?ver= from asset URLs. Turn both off once so they become explicit
+	 * opt-ins; admins can re-enable them in GOD Rocket settings. Also stop
+	 * autoloading the option that holds the AI API key.
+	 *
+	 * @param string $from Previously installed version ('' on fresh install).
+	 */
+	public static function migrate_safe_defaults( $from ) {
+		if ( '' === (string) $from || get_option( 'god_seo_safe_defaults_241' ) ) {
+			return;
+		}
+		$speed = get_option( 'god_seo_speed' );
+		if ( is_array( $speed ) ) {
+			$speed['schedule_db_cleanup']  = 'none';
+			$speed['remove_query_strings'] = 0;
+			update_option( 'god_seo_speed', $speed );
+		}
+		wp_clear_scheduled_hook( 'god_rocket_scheduled_db_cleanup' );
+
+		$ai = get_option( 'god_seo_ai' );
+		if ( false !== $ai ) {
+			// Re-save with autoload off (delete first: update_option keeps the old autoload flag on older WP).
+			delete_option( 'god_seo_ai' );
+			add_option( 'god_seo_ai', $ai, '', false );
+		}
+		update_option( 'god_seo_safe_defaults_241', 1, false );
 	}
 
 	/**
@@ -286,7 +318,7 @@ class God_Seo_Installer {
 		);
 
 		if ( false === get_option( 'god_seo_ai' ) ) {
-			update_option( 'god_seo_ai', $default_ai );
+			update_option( 'god_seo_ai', $default_ai, false ); // Holds the API key: never autoload.
 		}
 
 		$default_sitemap = array(
@@ -314,17 +346,17 @@ class God_Seo_Installer {
 			'phone'           => '',
 			'email'           => get_option( 'admin_email' ),
 			'street_address'  => '',
-			'city'            => 'تهران',
-			'province'        => 'تهران',
+			'city'            => '',
+			'province'        => '',
 			'postal_code'     => '',
 			'country'         => 'IR',
-			'latitude'        => '35.6892',
-			'longitude'       => '51.3890',
+			'latitude'        => '',
+			'longitude'       => '',
 			'map_url'         => '',
-			'price_range'     => '$$',
-			'opening_days'    => 'Saturday,Sunday,Monday,Tuesday,Wednesday,Thursday',
-			'opens'           => '09:00',
-			'closes'          => '18:00',
+			'price_range'     => '',
+			'opening_days'    => '',
+			'opens'           => '',
+			'closes'          => '',
 			'enamad_url'      => '',
 			'instagram_url'   => '',
 			'telegram_url'    => '',

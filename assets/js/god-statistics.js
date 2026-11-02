@@ -1,5 +1,6 @@
-/*! GOD Statistics — privacy-friendly, cookieless-by-default analytics for GOD SEO.
- * No third-party requests, no IP/user IDs stored. Works on fully cached pages.
+/*! GOD Statistics — privacy-friendly first-party analytics for GOD SEO.
+ * No third-party requests, no IP/user IDs stored. Visit/session state lives in localStorage; the optional
+ * order-attribution cookie is skipped entirely in strict cookieless mode. Works on fully cached pages.
  * Visits: channel (organic / AI / social / referral / paid / email / direct), unique visitors,
  * sessions, bounce, engaged time, devices, browsers, OS, UTM, events, goals and Core Web Vitals. */
 (function () {
@@ -36,25 +37,33 @@
 
 	var w = window.innerWidth || 0, dev = w < 768 ? 'm' : (w < 1025 ? 't' : 'd'), p = location.pathname.slice(0, 190);
 
-	/* ---------- visitor / session (first-party storage, no cookies) ---------- */
+	/* ---------- session & sampling (first-party storage, no cookies) ---------- */
 	var now = Date.now(), today = new Date().toISOString().slice(0, 10);
-	var seen = ls('gst_v') || {};
-	var nv = seen.d !== today ? 1 : 0;
-	if (nv) seen = { d: today, p: [] };
-	var hash = 0; for (var i = 0; i < p.length; i++) { hash = ((hash << 5) - hash + p.charCodeAt(i)) | 0; }
-	var u = seen.p.indexOf(hash) === -1 ? 1 : 0;
-	if (u && seen.p.length < 300) seen.p.push(hash);
-	ls('gst_v', seen);
-
-	var sess = ls('gst_s');
+	var sess = ls('gst_s') || {};
 	var ns = 0;
-	if (!sess || now - sess.t > 1800000 || (land && ch !== 'internal' && ch !== 'direct')) { sess = { id: rand(), n: 0, bp: '' }; ns = 1; }
-	sess.n++; sess.t = now;
+	if (!sess.id || now - sess.t > 1800000 || (land && ch !== 'internal' && ch !== 'direct')) {
+		// New session: the sampling decision is taken once here and reused for every page of the session.
+		sess = { id: rand(), n: 0, bp: '', sm: Math.random() * 100 < C.s ? 1 : 0, ch: ch === 'internal' ? 'direct' : ch, src: ch === 'internal' ? '' : src };
+		if (ch === 'internal') { ch = 'direct'; land = 1; }
+		ns = 1;
+	} else {
+		// Same session: keep the acquisition channel of its first page; internal navigation never overwrites it.
+		ch = sess.ch || 'direct'; src = sess.src || '';
+	}
+	sess.t = now;
+	if (sess.sm === 0) { ls('gst_s', sess); return; } // Not sampled: nothing else is counted or stored for this session.
+	sess.n++;
 	var ub = '';
 	if (sess.n === 2 && sess.bp) { ub = sess.bp; sess.bp = ''; }
 	ls('gst_s', sess);
 
-	if (Math.random() * 100 >= C.s) return; // Sampling (whole visit).
+	var seen = ls('gst_v') || {};
+	var nv = seen.d !== today ? 1 : 0;
+	if (nv || !seen.p) seen = { d: today, p: [] };
+	var hash = 0; for (var i = 0; i < p.length; i++) { hash = ((hash << 5) - hash + p.charCodeAt(i)) | 0; }
+	var u = seen.p.indexOf(hash) === -1 ? 1 : 0;
+	if (u && seen.p.length < 300) seen.p.push(hash);
+	ls('gst_v', seen);
 
 	var pv = { t: 'pv', c: ch, s: src, l: land, nv: nv, u: u, ns: ns };
 	if (ub) pv.ub = ub.slice(0, 190);
@@ -68,9 +77,9 @@
 		if (h && h !== own) pv.rh = h.slice(0, 60);
 	}
 	send(pv);
-	if (land && ch !== 'internal' && (ch !== 'direct' || document.cookie.indexOf('god_seo_src=') < 0) && C.a) {
+	if (C.a && land && ch !== 'internal' && (ch !== 'direct' || document.cookie.indexOf('god_seo_src=') < 0)) {
 		// Order attribution only (first-party, 30 days). Disabled when the site runs in strict cookieless mode.
-		document.cookie = 'god_seo_src=' + encodeURIComponent(ch + '|' + src + '|' + p.slice(0, 150)) + ';path=/;max-age=2592000;SameSite=Lax';
+		document.cookie = 'god_seo_src=' + encodeURIComponent(ch + '|' + src + '|' + p.slice(0, 150)) + ';path=/;max-age=2592000;SameSite=Lax' + (location.protocol === 'https:' ? ';Secure' : '');
 	}
 
 	/* ---------- events & goals ---------- */
@@ -106,33 +115,37 @@
 	}
 
 	/* ---------- engagement, bounce & Core Web Vitals ---------- */
-	var vis = document.visibilityState === 'visible' ? now : 0, engaged = 0, sentDur = 0, sentExit = 0;
-	var v = { lcp: 0, cls: 0, inp: 0, ttfb: 0, fcp: 0 }, cv = 0, cm = 0, ce = [];
+	var vis = document.visibilityState === 'visible' ? now : 0, engaged = 0, sentDur = 0, sentExit = 0, lastSig = '', lastFin = 0;
+	var v = { lcp: 0, cls: 0, inp: 0, ttfb: 0, fcp: 0 }, cv = 0, cm = 0, ce = [], pid = rand(), clsOk = false;
 	var wantVitals = Math.random() * 100 < C.v && 'PerformanceObserver' in window;
 	function ob(t, f, x) { try { var o = { type: t, buffered: true }; if (x) o.durationThreshold = x; new PerformanceObserver(function (l) { l.getEntries().forEach(f); }).observe(o); } catch (e) {} }
 	if (wantVitals) {
+		try { clsOk = PerformanceObserver.supportedEntryTypes.indexOf('layout-shift') > -1; } catch (e) {}
 		try { var n = performance.getEntriesByType('navigation')[0]; if (n) v.ttfb = Math.round(n.responseStart); } catch (e) {}
 		ob('largest-contentful-paint', function (e) { v.lcp = Math.round(e.startTime); });
 		ob('paint', function (e) { if (e.name === 'first-contentful-paint') v.fcp = Math.round(e.startTime); });
 		ob('layout-shift', function (e) { if (e.hadRecentInput) return; var f = ce[0], l = ce[ce.length - 1]; if (cv && e.startTime - l.startTime < 1000 && e.startTime - f.startTime < 5000) { cv += e.value; ce.push(e); } else { cv = e.value; ce = [e]; } if (cv > cm) cm = cv; });
 		ob('event', function (e) { if (e.interactionId && e.duration > v.inp) v.inp = Math.round(e.duration); }, 40);
 	}
-	// First hide = exit (with bounce + vitals); later hides after returning only add engaged time.
-	function flush() {
+	// First hide = exit (with bounce); every later hide adds engaged time and refreshes the vitals
+	// (the server keeps one sample per page view, the last/final one wins). fin = pagehide.
+	function flush(fin) {
 		if (vis) { engaged += Date.now() - vis; vis = 0; }
 		var dur = Math.min(engaged, 1800000) - sentDur;
-		if (sentExit && dur < 1000) return;
+		var withV = wantVitals && (v.lcp || v.ttfb);
+		var sig = withV ? [v.lcp, v.fcp, v.ttfb, v.inp, Math.round(cm * 1000)].join() : '';
+		if (sentExit && dur < 1000 && (!withV || (sig === lastSig && (!fin || lastFin)))) return;
 		var x = { t: 'x', dur: Math.max(0, dur), b: 0, ex: sentExit ? 0 : 1 };
 		if (!sentExit) {
 			x.b = sess.n === 1 && engaged < 10000 ? 1 : 0;
 			if (x.b) { var s2 = ls('gst_s'); if (s2 && s2.id === sess.id) { s2.bp = p; ls('gst_s', s2); } }
-			if (wantVitals && (v.lcp || v.ttfb)) { v.cls = Math.round(cm * 1000); x.lcp = v.lcp; x.cls = v.cls; x.inp = v.inp; x.ttfb = v.ttfb; x.fcp = v.fcp; x.vv = 1; }
 		}
+		if (withV) { x.lcp = v.lcp; x.inp = v.inp; x.ttfb = v.ttfb; x.fcp = v.fcp; if (clsOk) x.cls = Math.round(cm * 1000); x.vv = 1; x.pid = pid; x.fin = fin === true ? 1 : 0; lastSig = sig; lastFin = x.fin; }
 		sentDur += x.dur; sentExit = 1;
 		send(x);
 	}
 	document.addEventListener('visibilitychange', function () {
-		if (document.visibilityState === 'hidden') { flush(); } else { vis = Date.now(); }
+		if (document.visibilityState === 'hidden') { flush(false); } else { vis = Date.now(); }
 	});
-	addEventListener('pagehide', flush);
+	addEventListener('pagehide', function () { flush(true); });
 })();

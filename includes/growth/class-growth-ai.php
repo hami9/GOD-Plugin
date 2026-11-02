@@ -104,6 +104,42 @@ class God_Seo_Growth_Ai {
 	}
 
 	/**
+	 * True while ask() is running (it records its own usage).
+	 *
+	 * @var bool
+	 */
+	private static $gateway = false;
+
+	/**
+	 * Is the Growth gateway currently making the call?
+	 *
+	 * @return bool
+	 */
+	public static function in_gateway() {
+		return self::$gateway;
+	}
+
+	/**
+	 * Record one metered request made outside ask() (classic Content AI, AI Visibility).
+	 *
+	 * @param array $usage Provider usage.
+	 */
+	public static function record_request( $usage = array() ) {
+		self::record( 'req', $usage );
+	}
+
+	/**
+	 * Has the configured daily request cap been reached?
+	 *
+	 * @return bool
+	 */
+	public static function daily_cap_reached() {
+		$s   = God_Seo_Growth_Data::settings();
+		$cap = (int) $s['ai_daily_cap'];
+		return $cap > 0 && self::today_count() >= $cap;
+	}
+
+	/**
 	 * Requests made today.
 	 *
 	 * @return int
@@ -163,7 +199,12 @@ class God_Seo_Growth_Ai {
 
 		$system = 'متخصص ارشد سئو و GEO برای بازار ایران. فقط خروجی خواسته‌شده را بده: بدون مقدمه، بدون تکرار سوال، بدون توضیح اضافه یا جمع‌بندی. فارسی، دقیق، فشرده و عملی. اطلاعات نامطمئن نساز.';
 		$max    = 'full' === $mode ? (int) round( $t[1] * 1.6 ) : $t[1];
-		$res    = god_seo()->ai->chat( $prompt, $system, $model, $json, $max );
+		self::$gateway = true;
+		try {
+			$res = god_seo()->ai->chat( $prompt, $system, $model, $json, $max );
+		} finally {
+			self::$gateway = false;
+		}
 		if ( empty( $res['success'] ) ) {
 			return $fail( ! empty( $res['error'] ) ? $res['error'] : 'خطای ناشناخته AI' );
 		}

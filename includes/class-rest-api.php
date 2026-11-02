@@ -28,7 +28,7 @@ class God_Seo_Rest_Api {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'handle_toggle_module' ),
-				'permission_callback' => array( $this, 'can_manage' ),
+				'permission_callback' => array( $this, 'can_admin' ),
 			)
 		);
 
@@ -38,7 +38,7 @@ class God_Seo_Rest_Api {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'handle_save_settings' ),
-				'permission_callback' => array( $this, 'can_manage' ),
+				'permission_callback' => array( $this, 'can_admin' ),
 			)
 		);
 
@@ -128,9 +128,19 @@ class God_Seo_Rest_Api {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'handle_tools_action' ),
-				'permission_callback' => array( $this, 'can_manage' ),
+				'permission_callback' => array( $this, 'can_admin' ),
 			)
 		);
+	}
+
+	/**
+	 * Permission check for settings, secrets, modules, roles and import/export.
+	 * Delegated plugin capabilities never reach these.
+	 *
+	 * @return bool
+	 */
+	public function can_admin() {
+		return current_user_can( 'manage_options' );
 	}
 
 	/**
@@ -204,6 +214,34 @@ class God_Seo_Rest_Api {
 
 		foreach ( $values as $k => $v ) {
 			$clean_k = sanitize_key( $k );
+
+			if ( 'god_seo_ai' === $group && 'api_key' === $clean_k ) {
+				// Empty submitted key = keep the existing one (the key is never printed back).
+				$v = trim( sanitize_text_field( is_array( $v ) ? '' : (string) $v ) );
+				if ( '' !== $v ) {
+					$current['api_key'] = $v;
+				}
+				continue;
+			}
+
+			if ( 'god_seo_ai' === $group && 'base_url' === $clean_k ) {
+				$url = esc_url_raw( is_array( $v ) ? '' : trim( (string) $v ) );
+				if ( '' === $url ) {
+					continue;
+				}
+				$ok = God_Seo_Http_Policy::validate_ai_endpoint( $url );
+				if ( is_wp_error( $ok ) ) {
+					return rest_ensure_response(
+						array(
+							'success' => false,
+							'message' => 'آدرس سرور API پذیرفته نشد: ' . $ok->get_error_message(),
+						)
+					);
+				}
+				$current['base_url'] = $url;
+				continue;
+			}
+
 			if ( is_array( $v ) ) {
 				$current[ $clean_k ] = array_map( 'sanitize_text_field', $v );
 			} else {
@@ -211,7 +249,12 @@ class God_Seo_Rest_Api {
 			}
 		}
 
-		update_option( $group, $current );
+		// AI options hold a secret: never autoload them.
+		if ( 'god_seo_ai' === $group ) {
+			update_option( $group, $current, false );
+		} else {
+			update_option( $group, $current );
+		}
 		flush_rewrite_rules();
 
 		if ( class_exists( 'God_Seo_Integrations' ) && God_Seo_Helper::get_opt( 'god_seo_options', 'wp_rocket_auto_purge', 1 ) ) {
@@ -227,26 +270,38 @@ class God_Seo_Rest_Api {
 	}
 
 	/**
-	 * Test AvalAI API Key & check wallet credit balance.
+	 * Test AI provider connection. Never persists anything: administrators may test
+	 * submitted (unsaved) credentials, everyone else only the stored configuration.
 	 *
 	 * @param WP_REST_Request $request Request object.
 	 * @return WP_REST_Response
 	 */
 	public function handle_avalai_check( $request ) {
-		$api_key  = sanitize_text_field( (string) $request->get_param( 'api_key' ) );
-		$base_url = esc_url_raw( (string) $request->get_param( 'base_url' ) );
+		$api_key  = '';
+		$base_url = '';
 
-		if ( ! empty( $api_key ) ) {
-			$ai_opt             = get_option( 'god_seo_ai', array() );
-			$ai_opt['api_key']  = $api_key;
-			if ( ! empty( $base_url ) ) {
-				$ai_opt['base_url'] = $base_url;
+		if ( current_user_can( 'manage_options' ) ) {
+			$api_key = trim( sanitize_text_field( (string) $request->get_param( 'api_key' ) ) );
+			// A submitted base URL only applies together with a submitted key, so the
+			// stored key is never sent to a different destination.
+			if ( '' !== $api_key ) {
+				$base_url = esc_url_raw( trim( (string) $request->get_param( 'base_url' ) ) );
+				if ( '' !== $base_url ) {
+					$ok = God_Seo_Http_Policy::validate_ai_endpoint( $base_url );
+					if ( is_wp_error( $ok ) ) {
+						return rest_ensure_response(
+							array(
+								'connected' => false,
+								'message'   => 'آدرس سرور API پذیرفته نشد: ' . $ok->get_error_message(),
+								'credit'    => null,
+							)
+						);
+					}
+				}
 			}
-			update_option( 'god_seo_ai', $ai_opt );
 		}
 
-		$res = god_seo()->ai->check_credit( $api_key );
-		return rest_ensure_response( $res );
+		return rest_ensure_response( god_seo()->ai->check_credit( $api_key, $base_url ) );
 	}
 
 	/**
@@ -413,6 +468,12 @@ class God_Seo_Rest_Api {
 					'message'   => sprintf( 'خزش و بررسی سلامت لینک‌ها کامل شد (%d نوشته اسکن و %d لینک بررسی شد).', $res['scanned_posts'], $res['audited_links'] ),
 				)
 			);
+		}
+
+		// Actions that rewrite post content across the site also need permission to
+		// edit other users' posts (delegated god_seo_manage_general alone is not enough).
+		if ( in_array( $sub_action, array( 'delete_link', 'edit_link', 'bulk_replace' ), true ) && ! current_user_can( 'edit_others_posts' ) ) {
+			return new WP_Error( 'god_seo_forbidden', 'برای ویرایش لینک‌ها در محتوای دیگران دسترسی کافی ندارید.', array( 'status' => 403 ) );
 		}
 
 		if ( in_array( $sub_action, array( 'mark_safe', 'delete_link', 'edit_link' ), true ) ) {

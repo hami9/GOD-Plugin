@@ -108,16 +108,18 @@ class God_Seo_Llms_Txt {
 			array(
 				'post_type'      => 'page',
 				'post_status'    => 'publish',
+				'has_password'   => false,
 				'posts_per_page' => 15,
 				'orderby'        => 'menu_order',
 				'order'          => 'ASC',
 			)
 		);
 
+		$pages = array_values( array_filter( (array) $pages, array( 'God_Seo_Helper', 'is_post_publicly_readable' ) ) );
 		if ( ! empty( $pages ) ) {
 			$lines[] = '## برگه‌های اصلی (Key Pages)';
 			foreach ( $pages as $pg ) {
-				$exc     = wp_trim_words( wp_strip_all_tags( $pg->post_content ), 22, '...' );
+				$exc     = God_Seo_Helper::public_excerpt( $pg, 22 );
 				$lines[] = sprintf( '- [%s](%s): %s', $pg->post_title, get_permalink( $pg ), $exc );
 			}
 			$lines[] = '';
@@ -128,23 +130,25 @@ class God_Seo_Llms_Txt {
 			array(
 				'post_type'      => 'post',
 				'post_status'    => 'publish',
+				'has_password'   => false,
 				'posts_per_page' => $max_items,
 				'orderby'        => 'date',
 				'order'          => 'DESC',
 			)
 		);
 
+		$posts = array_values( array_filter( (array) $posts, array( 'God_Seo_Helper', 'is_post_publicly_readable' ) ) );
 		if ( ! empty( $posts ) ) {
 			$lines[] = '## مقالات و آموزش‌های تخصصی (Articles & Guides)';
 			foreach ( $posts as $post ) {
 				$meta_desc = get_post_meta( $post->ID, '_god_seo_description', true );
 				if ( empty( $meta_desc ) ) {
-					$meta_desc = wp_trim_words( wp_strip_all_tags( $post->post_content ), 28, '...' );
+					$meta_desc = God_Seo_Helper::public_excerpt( $post, 28 );
 				}
 				$lines[] = sprintf( '- [%s](%s): %s', $post->post_title, get_permalink( $post ), $meta_desc );
 
 				if ( $is_full ) {
-					$body    = wp_trim_words( wp_strip_all_tags( $post->post_content ), 250, '...' );
+					$body    = wp_trim_words( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ), 250, '...' );
 					$lines[] = '  ' . $body;
 					$lines[] = '';
 				}
@@ -158,12 +162,14 @@ class God_Seo_Llms_Txt {
 				array(
 					'post_type'      => 'product',
 					'post_status'    => 'publish',
+					'has_password'   => false,
 					'posts_per_page' => $max_items,
 					'orderby'        => 'date',
 					'order'          => 'DESC',
 				)
 			);
 
+			$products = array_values( array_filter( (array) $products, array( 'God_Seo_Helper', 'is_post_publicly_readable' ) ) );
 			if ( ! empty( $products ) ) {
 				$lines[] = '## محصولات فروشگاه (Products Catalog)';
 				foreach ( $products as $prod ) {
@@ -174,7 +180,7 @@ class God_Seo_Llms_Txt {
 							$price_txt = ' | قیمت: ' . wp_strip_all_tags( wc_price( $wc_p->get_price() ) );
 						}
 					}
-					$short   = wp_trim_words( wp_strip_all_tags( $prod->post_excerpt ? $prod->post_excerpt : $prod->post_content ), 25, '...' );
+					$short   = God_Seo_Helper::public_excerpt( $prod, 25 );
 					$lines[] = sprintf( '- [%s](%s)%s — %s', $prod->post_title, get_permalink( $prod ), $price_txt, $short );
 				}
 				$lines[] = '';
@@ -215,7 +221,7 @@ class God_Seo_Llms_Txt {
 
 		$author = get_the_author_meta( 'display_name', $post->post_author );
 
-		if ( ! empty( $ai_summary ) ) {
+		if ( ! empty( $ai_summary ) && God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
 			echo '<meta name="ai:summary" content="' . esc_attr( $ai_summary ) . '" />' . "\n";
 		}
 		echo '<meta name="citation_title" content="' . esc_attr( get_the_title( $post ) ) . '" />' . "\n";

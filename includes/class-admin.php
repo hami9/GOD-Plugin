@@ -349,45 +349,56 @@ class God_Seo_Admin {
 			$initial_tab = sanitize_key( wp_unslash( $_GET['tab'] ) );
 		}
 
-		$all_modules      = god_seo()->modules->get_all_modules();
-		$module_states    = get_option( 'god_seo_modules', array() );
-		$options          = get_option( 'god_seo_options', array() );
-		$titles           = get_option( 'god_seo_titles', array() );
+		// Configuration, secrets and site-wide data are for administrators only; lower
+		// roles (edit_posts) get just the AI content tools.
+		$is_admin = current_user_can( 'manage_options' );
+		if ( ! $is_admin && ! in_array( $initial_tab, array( 'ai-visibility', 'content-ai' ), true ) ) {
+			$initial_tab      = 'content-ai';
+			$initial_subfocus = '';
+		}
+
 		$ai_settings      = god_seo()->ai->get_settings();
 		$ai_models        = god_seo()->ai->get_supported_models();
-		$local_seo        = get_option( 'god_seo_local', array() );
-		$llms_cfg         = get_option( 'god_seo_llms', array() );
-		$sitemap_cfg      = get_option( 'god_seo_sitemap', array() );
-		$indexnow_cfg     = get_option( 'god_seo_instant_indexing', array() );
-		$schema_templates = get_option( 'god_seo_schema_templates', array() );
-		if ( ! is_array( $schema_templates ) ) {
-			$schema_templates = array();
-		}
-		$speed_cfg        = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_settings() : get_option( 'god_seo_speed', array() );
-		$cache_stats      = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_cache_stats() : array( 'files' => 0, 'size_kb' => 0, 'count' => 0, 'size' => '0 B' );
-		$sys_status       = class_exists( 'God_Seo_Pro_Extensions' ) ? God_Seo_Pro_Extensions::get_system_status() : array();
 		$vis_data         = God_Seo_Ai_Visibility::get_dashboard_data();
-		$lg_dash          = God_Seo_Link_Genius::get_link_audit_dashboard();
-		$audit_report     = get_option( 'god_seo_audit_report', array() );
-		if ( empty( $audit_report ) ) {
-			$audit_report = God_Seo_Analysis::run_site_audit();
+		$known_ai_bots    = God_Seo_Ai_Visibility::get_known_ai_bots();
+		$audit_report     = array( 'score' => 0 );
+		if ( $is_admin ) {
+			$all_modules      = god_seo()->modules->get_all_modules();
+			$module_states    = get_option( 'god_seo_modules', array() );
+			$options          = get_option( 'god_seo_options', array() );
+			$titles           = get_option( 'god_seo_titles', array() );
+			$local_seo        = get_option( 'god_seo_local', array() );
+			$llms_cfg         = get_option( 'god_seo_llms', array() );
+			$sitemap_cfg      = get_option( 'god_seo_sitemap', array() );
+			$indexnow_cfg     = get_option( 'god_seo_instant_indexing', array() );
+			$schema_templates = get_option( 'god_seo_schema_templates', array() );
+			if ( ! is_array( $schema_templates ) ) {
+				$schema_templates = array();
+			}
+			$speed_cfg        = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_settings() : get_option( 'god_seo_speed', array() );
+			$cache_stats      = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_cache_stats() : array( 'files' => 0, 'size_kb' => 0, 'count' => 0, 'size' => '0 B' );
+			$sys_status       = class_exists( 'God_Seo_Pro_Extensions' ) ? God_Seo_Pro_Extensions::get_system_status() : array();
+			$lg_dash          = God_Seo_Link_Genius::get_link_audit_dashboard();
+			$audit_report     = get_option( 'god_seo_audit_report', array() );
+			if ( empty( $audit_report ) ) {
+				$audit_report = God_Seo_Analysis::run_site_audit();
+			}
+
+			// Load Redirections, 404 logs, Auto-Links, Orphan Pages, and Tracked Keywords.
+			$t_redir    = $wpdb->prefix . 'god_seo_redirections';
+			$t_404      = $wpdb->prefix . 'god_seo_404_logs';
+			$t_autolink = $wpdb->prefix . 'god_seo_auto_links';
+			$t_analytic = $wpdb->prefix . 'god_seo_analytics';
+
+			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$redirections   = $wpdb->get_results( "SELECT * FROM {$t_redir} ORDER BY id DESC LIMIT 50", ARRAY_A );
+			$logs_404       = $wpdb->get_results( "SELECT * FROM {$t_404} ORDER BY accessed_at DESC LIMIT 50", ARRAY_A );
+			$auto_links     = $wpdb->get_results( "SELECT * FROM {$t_autolink} ORDER BY id DESC LIMIT 50", ARRAY_A );
+			$tracked_kws    = $wpdb->get_results( "SELECT * FROM {$t_analytic} ORDER BY id DESC LIMIT 50", ARRAY_A );
+			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$orphan_pages   = God_Seo_Link_Genius::get_orphan_pages();
+			$bot_policies   = isset( $options['ai_bots_policy'] ) && is_array( $options['ai_bots_policy'] ) ? $options['ai_bots_policy'] : array();
 		}
-
-		// Load Redirections, 404 logs, Auto-Links, Orphan Pages, and Tracked Keywords.
-		$t_redir    = $wpdb->prefix . 'god_seo_redirections';
-		$t_404      = $wpdb->prefix . 'god_seo_404_logs';
-		$t_autolink = $wpdb->prefix . 'god_seo_auto_links';
-		$t_analytic = $wpdb->prefix . 'god_seo_analytics';
-
-		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$redirections   = $wpdb->get_results( "SELECT * FROM {$t_redir} ORDER BY id DESC LIMIT 50", ARRAY_A );
-		$logs_404       = $wpdb->get_results( "SELECT * FROM {$t_404} ORDER BY accessed_at DESC LIMIT 50", ARRAY_A );
-		$auto_links     = $wpdb->get_results( "SELECT * FROM {$t_autolink} ORDER BY id DESC LIMIT 50", ARRAY_A );
-		$tracked_kws    = $wpdb->get_results( "SELECT * FROM {$t_analytic} ORDER BY id DESC LIMIT 50", ARRAY_A );
-		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$orphan_pages   = God_Seo_Link_Genius::get_orphan_pages();
-		$known_ai_bots  = God_Seo_Ai_Visibility::get_known_ai_bots();
-		$bot_policies   = isset( $options['ai_bots_policy'] ) && is_array( $options['ai_bots_policy'] ) ? $options['ai_bots_policy'] : array();
 		?>
 		<div class="god-seo-admin-wrap" dir="rtl" data-initial-tab="<?php echo esc_attr( $initial_tab ); ?>" data-initial-subfocus="<?php echo esc_attr( $initial_subfocus ); ?>">
 
@@ -403,10 +414,12 @@ class God_Seo_Admin {
 					</div>
 				</div>
 				<div class="god-seo-hero-stats">
+					<?php if ( $is_admin ) : ?>
 					<div class="god-seo-stat-pill">
 						<span>امتیاز سلامت سئو سایت</span>
 						<strong style="color:#10b981;"><?php echo esc_html( (string) $audit_report['score'] ); ?> / 100</strong>
 					</div>
+					<?php endif; ?>
 					<div class="god-seo-stat-pill">
 						<span>امتیاز دیده شدن در AI</span>
 						<strong style="color:#818cf8;"><?php echo esc_html( (string) $vis_data['avg_score'] ); ?> / 100</strong>
@@ -422,15 +435,15 @@ class God_Seo_Admin {
 
 			<!-- Main Navigation Bar (Minimal Crisp Dashicons — Zero s.w.org Dependency) -->
 			<nav class="god-seo-main-nav" role="tablist">
-				<button type="button" class="god-seo-nav-btn" data-nav="modules"><span class="dashicons dashicons-screenoptions"></span> ماژول‌ها (۲۳ ماژول)</button>
+				<?php if ( $is_admin ) : ?><button type="button" class="god-seo-nav-btn" data-nav="modules"><span class="dashicons dashicons-screenoptions"></span> ماژول‌ها (۲۳ ماژول)</button><?php endif; ?>
 				<button type="button" class="god-seo-nav-btn" data-nav="ai-visibility"><span class="dashicons dashicons-visibility"></span> دیده شدن در هوش مصنوعی <span class="god-seo-pill-new">NEW</span></button>
 				<button type="button" class="god-seo-nav-btn" data-nav="content-ai"><span class="dashicons dashicons-superhero"></span> هوش مصنوعی محتوا (AvalAI)</button>
-				<button type="button" class="god-seo-nav-btn" data-nav="llms-txt"><span class="dashicons dashicons-media-code"></span> فایل LLMs.txt و GEO</button>
-				<button type="button" class="god-seo-nav-btn" data-nav="links-redirects"><span class="dashicons dashicons-admin-links"></span> لینک‌سازی، ریدایرکت و ۴۰۴</button>
-				<button type="button" class="god-seo-nav-btn" data-nav="titles"><span class="dashicons dashicons-cart"></span> عناوین، اسکیما، ووکامرس و سئو محلی</button>
-				<button type="button" class="god-seo-nav-btn" data-nav="speed"><span class="dashicons dashicons-performance"></span> پکیج سرعت (GOD Rocket) <span class="god-seo-pill-new">PRO</span></button>
-				<button type="button" class="god-seo-nav-btn" data-nav="seo-audit"><span class="dashicons dashicons-chart-bar"></span> تحلیلگر سئو، آنالیتیکس و ابزارها</button>
-				<button type="button" class="god-seo-nav-btn" data-nav="wizard"><span class="dashicons dashicons-welcome-learn-more"></span> جادوگر راه‌اندازی</button>
+				<?php if ( $is_admin ) : ?><button type="button" class="god-seo-nav-btn" data-nav="llms-txt"><span class="dashicons dashicons-media-code"></span> فایل LLMs.txt و GEO</button><?php endif; ?>
+				<?php if ( $is_admin ) : ?><button type="button" class="god-seo-nav-btn" data-nav="links-redirects"><span class="dashicons dashicons-admin-links"></span> لینک‌سازی، ریدایرکت و ۴۰۴</button><?php endif; ?>
+				<?php if ( $is_admin ) : ?><button type="button" class="god-seo-nav-btn" data-nav="titles"><span class="dashicons dashicons-cart"></span> عناوین، اسکیما، ووکامرس و سئو محلی</button><?php endif; ?>
+				<?php if ( $is_admin ) : ?><button type="button" class="god-seo-nav-btn" data-nav="speed"><span class="dashicons dashicons-performance"></span> پکیج سرعت (GOD Rocket) <span class="god-seo-pill-new">PRO</span></button><?php endif; ?>
+				<?php if ( $is_admin ) : ?><button type="button" class="god-seo-nav-btn" data-nav="seo-audit"><span class="dashicons dashicons-chart-bar"></span> تحلیلگر سئو، آنالیتیکس و ابزارها</button><?php endif; ?>
+				<?php if ( $is_admin ) : ?><button type="button" class="god-seo-nav-btn" data-nav="wizard"><span class="dashicons dashicons-welcome-learn-more"></span> جادوگر راه‌اندازی</button><?php endif; ?>
 			</nav>
 
 			<div id="god-seo-toast" class="god-seo-toast" role="status" aria-live="polite"></div>
@@ -438,6 +451,7 @@ class God_Seo_Admin {
 			<!-- =========================================================
 			     SECTION 1: ماژول‌ها (23 Modules)
 			     ========================================================= -->
+			<?php if ( $is_admin ) : ?>
 			<section class="god-seo-view" id="god-seo-view-modules">
 				<div class="god-seo-toolbar">
 					<div>
@@ -487,6 +501,8 @@ class God_Seo_Admin {
 				</div>
 			</section>
 
+			<?php endif; // $is_admin: modules. ?>
+
 			<!-- =========================================================
 			     SECTION 2: دیده شدن در هوش مصنوعی (AI Visibility NEW!)
 			     ========================================================= -->
@@ -521,7 +537,7 @@ class God_Seo_Admin {
 
 					<!-- Live AI Search Brand Scanner -->
 					<div class="god-seo-subcard" style="margin-top:20px;">
-						<h3>اسکن زنده حضور برند در موتورهای هوش مصنوعی (توسط AvalAI)</h3>
+						<h3>پروب مدل‌های هوش مصنوعی برای حضور برند (از طریق AvalAI؛ نتیجه پاسخ مدل است، نه پایش زنده ChatGPT/Gemini/Perplexity)</h3>
 						<div style="display:grid;grid-template-columns:2fr 1fr 140px auto;gap:12px;align-items:end;">
 							<div>
 								<label style="display:block;font-size:12px;font-weight:700;margin-bottom:4px;">سوال یا عبارت جستجوی کاربر در هوش مصنوعی</label>
@@ -596,6 +612,7 @@ class God_Seo_Admin {
 					</div>
 				</div>
 
+				<?php if ( $is_admin ) : ?>
 				<!-- AI Crawler / Bot Access Control in robots.txt -->
 				<div class="god-seo-card" style="margin-top:20px;">
 					<h3>مدیریت دسترسی ربات‌ها و خزنده‌های هوش مصنوعی (AI Bots Control در robots.txt و هدرها)</h3>
@@ -622,6 +639,7 @@ class God_Seo_Admin {
 						</div>
 					</form>
 				</div>
+				<?php endif; // $is_admin: bots. ?>
 			</section>
 
 			<!-- =========================================================
@@ -629,6 +647,7 @@ class God_Seo_Admin {
 			     ========================================================= -->
 			<section class="god-seo-view" id="god-seo-view-content-ai">
 				<div class="god-seo-grid-2">
+					<?php if ( $is_admin ) : ?>
 					<!-- AvalAI API Configuration Form -->
 					<div class="god-seo-card">
 						<h2>تنظیمات API اول هوش مصنوعی (AvalAI)</h2>
@@ -645,7 +664,7 @@ class God_Seo_Admin {
 							<div class="god-seo-field" style="margin-top:14px;">
 								<label for="god-seo-avalai-key"><strong>کلید API اول هوش مصنوعی (AvalAI API Key)</strong></label>
 								<span class="god-seo-hint">کلید دریافتی از پنل کاربری avalai.ir (شروع با aa-... یا sk-...)</span>
-								<input type="password" id="god-seo-avalai-key" name="api_key" value="<?php echo esc_attr( $ai_settings['api_key'] ); ?>" minlength="8" placeholder="aa-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" class="god-seo-input-full" dir="ltr" />
+								<input type="password" id="god-seo-avalai-key" name="api_key" value="" autocomplete="new-password" pattern=".{8,}" placeholder="<?php echo ! empty( $ai_settings['api_key'] ) ? esc_attr( '•••• (ذخیره شده) — برای تغییر، کلید جدید را وارد کنید' ) : 'aa-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; ?>" class="god-seo-input-full" dir="ltr" />
 								<div class="god-seo-error-msg">کلید API باید حداقل ۸ کاراکتر باشد.</div>
 							</div>
 
@@ -677,6 +696,8 @@ class God_Seo_Admin {
 						</form>
 					</div>
 
+					<?php endif; // $is_admin: AI settings form. ?>
+
 					<!-- GOD Bot (RankBot Equivalent) Interactive SEO Chat -->
 					<div class="god-seo-card">
 						<h2>دستیار چت هوشمند GOD Bot (معادل RankBot PRO)</h2>
@@ -705,6 +726,7 @@ class God_Seo_Admin {
 			<!-- =========================================================
 			     SECTION 4: فایل LLMs.txt و موتور GEO
 			     ========================================================= -->
+			<?php if ( $is_admin ) : ?>
 			<section class="god-seo-view" id="god-seo-view-llms-txt">
 				<div class="god-seo-grid-2">
 					<div class="god-seo-card">
@@ -1593,9 +1615,9 @@ class God_Seo_Admin {
 								<div class="god-seo-field">
 									<label><strong>پاکسازی خودکار دیتابیس (Schedule DB)</strong></label>
 									<select name="schedule_db_cleanup" class="god-seo-input-full">
-										<option value="weekly" <?php selected( isset( $speed_cfg['schedule_db_cleanup'] ) ? $speed_cfg['schedule_db_cleanup'] : 'weekly', 'weekly' ); ?>>هفتگی (توصیه شده)</option>
-										<option value="daily" <?php selected( isset( $speed_cfg['schedule_db_cleanup'] ) ? $speed_cfg['schedule_db_cleanup'] : 'weekly', 'daily' ); ?>>روزانه</option>
-										<option value="none" <?php selected( isset( $speed_cfg['schedule_db_cleanup'] ) ? $speed_cfg['schedule_db_cleanup'] : 'weekly', 'none' ); ?>>غیرفعال (فقط دستی)</option>
+										<option value="weekly" <?php selected( isset( $speed_cfg['schedule_db_cleanup'] ) ? $speed_cfg['schedule_db_cleanup'] : 'none', 'weekly' ); ?>>هفتگی</option>
+										<option value="daily" <?php selected( isset( $speed_cfg['schedule_db_cleanup'] ) ? $speed_cfg['schedule_db_cleanup'] : 'none', 'daily' ); ?>>روزانه</option>
+										<option value="none" <?php selected( isset( $speed_cfg['schedule_db_cleanup'] ) ? $speed_cfg['schedule_db_cleanup'] : 'none', 'none' ); ?>>غیرفعال (فقط دستی، توصیه شده)</option>
 									</select>
 								</div>
 							</div>
@@ -1890,8 +1912,8 @@ class God_Seo_Admin {
 							<h3 style="margin-top:0;">اتصال هوش مصنوعی AvalAI و ردیاب کلمات کلیدی (Analytics &amp; AI)</h3>
 							<p class="god-seo-muted">کلید API اول هوش مصنوعی (<code>avalai.ir</code>) را وارد کنید تا تولید محتوا، متا، Alt تصاویر و اسکن دیده شدن برند در ChatGPT/Gemini فعال شود:</p>
 							<div style="display:flex;gap:10px;margin-top:12px;">
-								<input type="password" id="god-seo-wiz-api-key" value="<?php echo esc_attr( $ai_settings['api_key'] ); ?>" placeholder="aa-xxxxxxxxxxxxxxxx" class="god-seo-input-full" dir="ltr" />
-								<button type="button" class="god-seo-btn-ai" id="god-seo-wiz-save-ai">تست اتصال و ذخیره کلید</button>
+								<input type="password" id="god-seo-wiz-api-key" value="" autocomplete="new-password" placeholder="<?php echo ! empty( $ai_settings['api_key'] ) ? esc_attr( '•••• (ذخیره شده)' ) : 'aa-xxxxxxxxxxxxxxxx'; ?>" class="god-seo-input-full" dir="ltr" />
+								<button type="button" class="god-seo-btn-ai" id="god-seo-wiz-save-ai">ذخیره کلید و تست اتصال</button>
 							</div>
 							<div style="margin-top:24px;display:flex;justify-content:space-between;align-items:center;">
 								<button type="button" class="god-seo-btn-sm god-seo-wiz-prev" data-prev="2">&lt; مرحله قبل</button>
@@ -1974,6 +1996,8 @@ class God_Seo_Admin {
 					</div>
 				</div>
 			</section>
+
+			<?php endif; // $is_admin: configuration views. ?>
 
 			<!-- Credit Footer -->
 			<footer class="god-seo-credit-footer" style="margin-top:24px;padding:14px 20px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12.5px;color:#475569;">

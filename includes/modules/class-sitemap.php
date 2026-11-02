@@ -62,14 +62,25 @@ class God_Seo_Sitemap {
 			return;
 		}
 
+		$route = self::resolve_route( $type );
 		global $wp_query;
+		if ( null === $route ) {
+			// Unknown sitemap name: let WordPress serve a real 404.
+			if ( $wp_query instanceof WP_Query ) {
+				$wp_query->set_404();
+			}
+			status_header( 404 );
+			nocache_headers();
+			return;
+		}
+
 		if ( $wp_query instanceof WP_Query ) {
 			$wp_query->is_404 = false;
 		}
 		status_header( 200 );
 		header( 'X-Robots-Tag: noindex, follow', true );
 
-		if ( 'xsl' === $type ) {
+		if ( 'xsl' === $route['kind'] ) {
 			header( 'Content-Type: text/xsl; charset=utf-8' );
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo $this->render_xsl_stylesheet();
@@ -78,29 +89,108 @@ class God_Seo_Sitemap {
 
 		header( 'Content-Type: application/xml; charset=utf-8' );
 
-		if ( 'index' === $type ) {
+		if ( 'index' === $route['kind'] ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo $this->render_sitemap_index();
-		} elseif ( 'news' === $type ) {
+		} elseif ( 'news' === $route['kind'] ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo $this->render_news_sitemap();
-		} elseif ( 'video' === $type ) {
+		} elseif ( 'video' === $route['kind'] ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo $this->render_video_sitemap();
-		} elseif ( in_array( $type, array( 'category', 'post_tag', 'product_cat' ), true ) ) {
+		} elseif ( 'taxonomy' === $route['kind'] ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			echo $this->render_taxonomy_sitemap( $type );
+			echo $this->render_taxonomy_sitemap( $route['name'], $route['page'] );
 		} else {
-			// post, page, product — paginated as post-sitemap.xml, post2-sitemap.xml, ...
-			$page = 1;
-			if ( preg_match( '/^(post|page|product)(\d+)$/', $type, $pm ) ) {
-				$type = $pm[1];
-				$page = max( 1, (int) $pm[2] );
-			}
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			echo $this->render_post_type_sitemap( $type, $page );
+			echo $this->render_post_type_sitemap( $route['name'], $route['page'] );
 		}
 		exit;
+	}
+
+	/**
+	 * Map a sitemap name (e.g. "post2", "category", "news") to a route, or null when unknown.
+	 *
+	 * @param string $type Sitemap name from the URL.
+	 * @return array|null array( kind, name, page )
+	 */
+	public static function resolve_route( $type ) {
+		$type = strtolower( (string) $type );
+		if ( in_array( $type, array( 'index', 'xsl', 'news', 'video' ), true ) ) {
+			return array( 'kind' => $type, 'name' => $type, 'page' => 1 );
+		}
+		if ( preg_match( '/^(post_tag|product_cat|category)(\d*)$/', $type, $m ) ) {
+			$page = '' === $m[2] ? 1 : (int) $m[2];
+			if ( $page < 1 || ! taxonomy_exists( $m[1] ) ) {
+				return null;
+			}
+			return array( 'kind' => 'taxonomy', 'name' => $m[1], 'page' => $page );
+		}
+		if ( preg_match( '/^(post|page|product)(\d*)$/', $type, $m ) ) {
+			$page = '' === $m[2] ? 1 : (int) $m[2];
+			if ( $page < 1 || ! post_type_exists( $m[1] ) ) {
+				return null;
+			}
+			return array( 'kind' => 'post', 'name' => $m[1], 'page' => $page );
+		}
+		return null;
+	}
+
+	/**
+	 * Format a GMT MySQL datetime as an ISO 8601 lastmod, or '' when unusable.
+	 *
+	 * @param string $gmt post_modified_gmt value.
+	 * @return string
+	 */
+	private static function lastmod_from_gmt( $gmt ) {
+		if ( empty( $gmt ) || '0000-00-00 00:00:00' === $gmt ) {
+			return '';
+		}
+		$ts = strtotime( $gmt . ' UTC' );
+		return $ts ? gmdate( 'c', $ts ) : '';
+	}
+
+	/**
+	 * Count published, non password-protected posts of a type.
+	 *
+	 * @param string $post_type Post type.
+	 * @return int
+	 */
+	private static function count_listable( $post_type ) {
+		$q = new WP_Query(
+			array(
+				'post_type'           => $post_type,
+				'post_status'         => 'publish',
+				'has_password'        => false,
+				'posts_per_page'      => 1,
+				'fields'              => 'ids',
+				'ignore_sticky_posts' => true,
+			)
+		);
+		return (int) $q->found_posts;
+	}
+
+	/**
+	 * lastmod (ISO 8601) of the newest listable post matching extra query args; '' if none.
+	 *
+	 * @param array $args WP_Query args (post_type, tax_query, offset...).
+	 * @return string
+	 */
+	private static function newest_lastmod( $args ) {
+		$posts = get_posts(
+			array_merge(
+				array(
+					'post_status'    => 'publish',
+					'has_password'   => false,
+					'posts_per_page' => 1,
+					'orderby'        => 'modified',
+					'order'          => 'DESC',
+					'no_found_rows'  => true,
+				),
+				$args
+			)
+		);
+		return $posts ? self::lastmod_from_gmt( $posts[0]->post_modified_gmt ) : '';
 	}
 
 	/**
@@ -126,41 +216,57 @@ class God_Seo_Sitemap {
 	private function render_sitemap_index() {
 		$cfg   = get_option( 'god_seo_sitemap', array() );
 		$xsl   = home_url( '/god-seo-sitemap.xsl' );
-		$now   = gmdate( 'c' );
-		$items = array();
+		$items = array(); // Each: array( loc, lastmod ).
 
 		$limit = self::items_per_page();
 		foreach ( array( 'post' => 'include_posts', 'page' => 'include_pages', 'product' => 'include_products' ) as $pt => $flag ) {
 			if ( empty( $cfg[ $flag ] ) || ! post_type_exists( $pt ) ) {
 				continue;
 			}
-			$count = (int) wp_count_posts( $pt )->publish;
+			$count = self::count_listable( $pt );
 			$pages = max( 1, (int) ceil( $count / $limit ) );
 			for ( $i = 1; $i <= $pages; $i++ ) {
-				$items[] = home_url( '/' . $pt . ( $i > 1 ? $i : '' ) . '-sitemap.xml' );
+				$items[] = array(
+					home_url( '/' . $pt . ( $i > 1 ? $i : '' ) . '-sitemap.xml' ),
+					self::newest_lastmod( array( 'post_type' => $pt, 'offset' => ( $i - 1 ) * $limit ) ),
+				);
 			}
 		}
 		if ( ! empty( $cfg['include_categories'] ) ) {
-			$items[] = home_url( '/category-sitemap.xml' );
-			if ( taxonomy_exists( 'product_cat' ) ) {
-				$items[] = home_url( '/product_cat-sitemap.xml' );
+			foreach ( array( 'category' => 'post', 'product_cat' => 'product' ) as $tax => $pt ) {
+				if ( ! taxonomy_exists( $tax ) ) {
+					continue;
+				}
+				$total = wp_count_terms( array( 'taxonomy' => $tax, 'hide_empty' => true ) );
+				$pages = is_wp_error( $total ) ? 1 : max( 1, (int) ceil( (int) $total / $limit ) );
+				$last  = self::newest_lastmod(
+					array(
+						'post_type' => $pt,
+						'tax_query' => array( array( 'taxonomy' => $tax, 'operator' => 'EXISTS' ) ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+					)
+				);
+				for ( $i = 1; $i <= $pages; $i++ ) {
+					$items[] = array( home_url( '/' . $tax . ( $i > 1 ? $i : '' ) . '-sitemap.xml' ), $last );
+				}
 			}
 		}
 		if ( god_seo()->modules->is_active( 'news-sitemap' ) ) {
-			$items[] = home_url( '/news-sitemap.xml' );
+			$items[] = array( home_url( '/news-sitemap.xml' ), self::newest_lastmod( array( 'post_type' => 'post' ) ) );
 		}
 		if ( god_seo()->modules->is_active( 'video-sitemap' ) ) {
-			$items[] = home_url( '/video-sitemap.xml' );
+			$items[] = array( home_url( '/video-sitemap.xml' ), '' );
 		}
 
 		$xml  = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 		$xml .= '<?xml-stylesheet type="text/xsl" href="' . esc_url( $xsl ) . '"?>' . "\n";
 		$xml .= '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
 
-		foreach ( $items as $loc ) {
+		foreach ( $items as $item ) {
 			$xml .= "\t<sitemap>\n";
-			$xml .= "\t\t<loc>" . esc_url( $loc ) . "</loc>\n";
-			$xml .= "\t\t<lastmod>" . esc_html( $now ) . "</lastmod>\n";
+			$xml .= "\t\t<loc>" . esc_url( $item[0] ) . "</loc>\n";
+			if ( '' !== $item[1] ) {
+				$xml .= "\t\t<lastmod>" . esc_html( $item[1] ) . "</lastmod>\n";
+			}
 			$xml .= "\t</sitemap>\n";
 		}
 
@@ -176,8 +282,8 @@ class God_Seo_Sitemap {
 	 * @return string
 	 */
 	private function render_post_type_sitemap( $post_type, $page = 1 ) {
-		if ( ! in_array( $post_type, array( 'post', 'page', 'product' ), true ) ) {
-			$post_type = 'post';
+		if ( ! in_array( $post_type, array( 'post', 'page', 'product' ), true ) || ! post_type_exists( $post_type ) ) {
+			return '';
 		}
 
 		$cfg            = get_option( 'god_seo_sitemap', array() );
@@ -189,6 +295,7 @@ class God_Seo_Sitemap {
 			array(
 				'post_type'      => $post_type,
 				'post_status'    => 'publish',
+				'has_password'   => false,
 				'posts_per_page' => $limit,
 				'paged'          => max( 1, (int) $page ),
 				'orderby'        => 'modified',
@@ -202,13 +309,16 @@ class God_Seo_Sitemap {
 		$xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
 
 		foreach ( $posts as $p ) {
-			if ( $this->is_post_noindexed( $p->ID ) ) {
+			if ( $this->is_post_noindexed( $p->ID ) || ! God_Seo_Helper::is_post_publicly_readable( $p ) ) {
 				continue;
 			}
 
 			$xml .= "\t<url>\n";
 			$xml .= "\t\t<loc>" . esc_url( get_permalink( $p ) ) . "</loc>\n";
-			$xml .= "\t\t<lastmod>" . esc_html( get_the_modified_date( 'c', $p ) ) . "</lastmod>\n";
+			$lastmod = self::lastmod_from_gmt( $p->post_modified_gmt );
+			if ( '' !== $lastmod ) {
+				$xml .= "\t\t<lastmod>" . esc_html( $lastmod ) . "</lastmod>\n";
+			}
 
 			if ( $include_images ) {
 				$thumb = get_the_post_thumbnail_url( $p, 'full' );
@@ -243,13 +353,17 @@ class God_Seo_Sitemap {
 	 * @param string $taxonomy Taxonomy name.
 	 * @return string
 	 */
-	private function render_taxonomy_sitemap( $taxonomy = 'category' ) {
+	private function render_taxonomy_sitemap( $taxonomy = 'category', $page = 1 ) {
 		$xsl   = home_url( '/god-seo-sitemap.xsl' );
+		$limit = self::items_per_page();
 		$terms = get_terms(
 			array(
 				'taxonomy'   => $taxonomy,
 				'hide_empty' => true,
-				'number'     => 1000,
+				'orderby'    => 'term_id',
+				'order'      => 'ASC',
+				'number'     => $limit,
+				'offset'     => ( max( 1, (int) $page ) - 1 ) * $limit,
 			)
 		);
 
@@ -267,7 +381,15 @@ class God_Seo_Sitemap {
 				if ( ! is_wp_error( $link ) ) {
 					$xml .= "\t<url>\n";
 					$xml .= "\t\t<loc>" . esc_url( $link ) . "</loc>\n";
-					$xml .= "\t\t<lastmod>" . esc_html( gmdate( 'c' ) ) . "</lastmod>\n";
+					$lastmod = self::newest_lastmod(
+						array(
+							'post_type' => 'any',
+							'tax_query' => array( array( 'taxonomy' => $taxonomy, 'field' => 'term_id', 'terms' => (int) $term->term_id ) ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+						)
+					);
+					if ( '' !== $lastmod ) {
+						$xml .= "\t\t<lastmod>" . esc_html( $lastmod ) . "</lastmod>\n";
+					}
 					$xml .= "\t</url>\n";
 				}
 			}
@@ -291,9 +413,17 @@ class God_Seo_Sitemap {
 			array(
 				'post_type'      => 'post',
 				'post_status'    => 'publish',
+				'has_password'   => false,
 				'posts_per_page' => 100,
 				'orderby'        => 'date',
 				'order'          => 'DESC',
+				'date_query'     => array(
+					array(
+						'column'    => 'post_date_gmt',
+						'after'     => '2 days ago',
+						'inclusive' => true,
+					),
+				),
 			)
 		);
 
@@ -301,6 +431,9 @@ class God_Seo_Sitemap {
 		$xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">' . "\n";
 
 		foreach ( $posts as $p ) {
+			if ( $this->is_post_noindexed( $p->ID ) || ! God_Seo_Helper::is_post_publicly_readable( $p ) ) {
+				continue;
+			}
 			$xml .= "\t<url>\n";
 			$xml .= "\t\t<loc>" . esc_url( get_permalink( $p ) ) . "</loc>\n";
 			$xml .= "\t\t<news:news>\n";
@@ -328,6 +461,7 @@ class God_Seo_Sitemap {
 			array(
 				'post_type'      => array( 'post', 'page', 'product' ),
 				'post_status'    => 'publish',
+				'has_password'   => false,
 				'posts_per_page' => 200,
 			)
 		);
@@ -348,13 +482,14 @@ class God_Seo_Sitemap {
 				$video_url = $m[1];
 			}
 
-			if ( empty( $video_url ) ) {
+			if ( empty( $video_url ) || $this->is_post_noindexed( $p->ID ) || ! God_Seo_Helper::is_post_publicly_readable( $p ) ) {
 				continue;
 			}
 
+			// The spec requires a thumbnail; omit the entry rather than point at a missing file.
 			$thumb = get_the_post_thumbnail_url( $p, 'full' );
 			if ( empty( $thumb ) ) {
-				$thumb = GOD_SEO_URL . 'assets/default-video-thumb.png';
+				continue;
 			}
 			$desc = wp_trim_words( wp_strip_all_tags( $content ), 30, '...' );
 

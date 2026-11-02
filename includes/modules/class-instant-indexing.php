@@ -1,6 +1,6 @@
 <?php
 /**
- * Module: Instant Indexing (نمایه‌سازی فوری IndexNow برای Bing، Yandex و موتورهای همکار).
+ * Module: Instant Indexing (اطلاع‌رسانی IndexNow برای Bing، Yandex و موتورهای همکار).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -99,8 +99,26 @@ class God_Seo_Instant_Indexing {
 			)
 		);
 
-		$code = ! $blocking ? 202 : ( is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response ) );
-		$ok   = in_array( $code, array( 200, 202 ), true );
+		// Real outcome: accepted (HTTP 200/202), failed (other HTTP code or transport error),
+		// or sent (non-blocking: the request was dispatched, the response is unknown).
+		$code      = 0;
+		$state     = 'sent';
+		$error_msg = '';
+		if ( $blocking ) {
+			if ( is_wp_error( $response ) ) {
+				$state     = 'failed';
+				$error_msg = $response->get_error_message();
+			} else {
+				$code  = (int) wp_remote_retrieve_response_code( $response );
+				$state = in_array( $code, array( 200, 202 ), true ) ? 'accepted' : 'failed';
+				if ( 'failed' === $state ) {
+					$error_msg = trim( wp_remote_retrieve_response_message( $response ) );
+				}
+			}
+		} elseif ( is_wp_error( $response ) ) {
+			$state     = 'failed';
+			$error_msg = $response->get_error_message();
+		}
 
 		$history = isset( $cfg['history'] ) && is_array( $cfg['history'] ) ? $cfg['history'] : array();
 		array_unshift(
@@ -109,18 +127,29 @@ class God_Seo_Instant_Indexing {
 				'urls'   => $urls,
 				'count'  => count( $urls ),
 				'code'   => $code,
-				'status' => $ok ? 'success' : 'queued',
+				'status' => $state,
+				'error'  => $error_msg,
 				'time'   => current_time( 'mysql' ),
 			)
 		);
 		$cfg['history'] = array_slice( $history, 0, 25 );
+		$cfg['api_key'] = $key; // Persist so the verification file is actually served.
 		update_option( 'god_seo_instant_indexing', $cfg );
 
+		if ( 'accepted' === $state ) {
+			$message = sprintf( 'اطلاع‌رسانی %d آدرس به IndexNow ارسال و توسط سرویس پذیرفته شد (کد پاسخ: %d). پذیرش درخواست به معنی نمایه‌شدن یا رتبه گرفتن آدرس‌ها نیست.', count( $urls ), $code );
+		} elseif ( 'sent' === $state ) {
+			$message = sprintf( 'درخواست اطلاع‌رسانی %d آدرس به IndexNow ارسال شد؛ پاسخ سرویس در حالت پس‌زمینه بررسی نمی‌شود و نتیجه نامشخص است.', count( $urls ) );
+		} else {
+			$message = sprintf( 'اطلاع‌رسانی به IndexNow ناموفق بود (کد: %d): %s', $code, $error_msg ? $error_msg : 'پاسخ نامعتبر' );
+		}
+
 		return array(
-			'success' => true,
+			'success' => 'failed' !== $state,
+			'status'  => $state,
 			'code'    => $code,
 			'count'   => count( $urls ),
-			'message' => sprintf( '%d آدرس با موفقیت به شبکه IndexNow (بینگ و یاندکس) ارسال شد (کد پاسخ: %d).', count( $urls ), $code ? $code : 202 ),
+			'message' => $message,
 			'history' => $cfg['history'],
 		);
 	}

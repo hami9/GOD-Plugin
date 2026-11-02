@@ -182,6 +182,16 @@ class God_Seo_Growth_Search {
 	 * ================================================================== */
 
 	/**
+	 * Is the service-account token_uri one of Google's two known token endpoints?
+	 *
+	 * @param string $uri token_uri from the service JSON.
+	 * @return bool
+	 */
+	public static function valid_token_uri( $uri ) {
+		return in_array( $uri, array( 'https://oauth2.googleapis.com/token', 'https://accounts.google.com/o/oauth2/token' ), true );
+	}
+
+	/**
 	 * Get an OAuth token for the configured service account.
 	 *
 	 * @return string|WP_Error
@@ -195,6 +205,12 @@ class God_Seo_Growth_Search {
 		$key = json_decode( (string) $s['gsc_service_json'], true );
 		if ( empty( $key['client_email'] ) || empty( $key['private_key'] ) ) {
 			return new WP_Error( 'no_key', 'کلید سرویس اکانت گوگل تنظیم نشده است.' );
+		}
+		if ( empty( $key['token_uri'] ) ) {
+			$key['token_uri'] = 'https://oauth2.googleapis.com/token';
+		}
+		if ( ! self::valid_token_uri( $key['token_uri'] ) ) {
+			return new WP_Error( 'bad_token_uri', 'آدرس token_uri در کلید سرویس معتبر نیست؛ فقط نقطه‌های توکن گوگل مجاز است.' );
 		}
 		if ( ! function_exists( 'openssl_sign' ) ) {
 			return new WP_Error( 'no_openssl', 'افزونه OpenSSL روی سرور فعال نیست.' );

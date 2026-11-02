@@ -9,7 +9,16 @@
  *   disabled entirely when DISALLOW_FILE_EDIT or GOD_SEO_DISABLE_PHP_SNIPPETS is true.
  * - PHP is syntax-checked (token_get_all TOKEN_PARSE) before saving.
  * - Throwables deactivate the snippet; fatal errors are caught on shutdown.
- * - ?god-seo-safe-mode=1 skips all PHP snippets for that request.
+ * - Safe mode (skips all PHP snippets) is operator/admin controlled only: the
+ *   GOD_SEO_SNIPPETS_SAFE_MODE constant, a nonce'd ?god-seo-safe-mode=<nonce> link used by a
+ *   logged-in administrator, or a temporary recovery flag set after ambiguous repeated fatals.
+ *   A bare/anonymous ?god-seo-safe-mode=1 (or =0) has NO effect.
+ * - Deferred failures: a snippet may register a callback that fails later (outside the
+ *   eval). Arbitrary callbacks cannot be wrapped, so the shutdown handler attributes a fatal
+ *   to the PHP snippets that ran in that request (recently activated ones first), deactivates
+ *   a recently activated snippet at once and others after 3 fatal requests. Limits: attribution
+ *   is heuristic; a fatal that skips shutdown handlers (timeout/OOM kill) is not seen; code
+ *   that only runs in a context nobody requests is not exercised by the health check.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -31,6 +40,18 @@ class God_Seo_Growth_Snippets {
 	 * @var bool
 	 */
 	private static $shutdown = false;
+
+	/**
+	 * IDs of PHP snippets executed during this request.
+	 *
+	 * @var string[]
+	 */
+	private static $ran = array();
+
+	const HEALTH_OPTION   = 'god_seo_snippets_health';
+	const RECOVERY_OPTION = 'god_seo_snippets_recovery';
+	const RECENT_WINDOW   = 600; // Seconds a snippet counts as recently activated.
+	const FATAL_LIMIT     = 3;   // Fatal requests before an older snippet is deactivated.
 
 	/**
 	 * Location labels.
@@ -73,10 +94,36 @@ class God_Seo_Growth_Snippets {
 	/**
 	 * Safe mode for this request?
 	 *
+	 * Active only when (a) GOD_SEO_SNIPPETS_SAFE_MODE is true, (c) the persisted recovery flag
+	 * has not expired, or (b) the request carries a valid non-empty nonce AND the current user
+	 * can manage_options. Evaluated lazily at execution time so the user is known.
+	 *
 	 * @return bool
 	 */
-	private static function safe_mode() {
-		return isset( $_GET['god-seo-safe-mode'] ) || ( defined( 'GOD_SEO_SNIPPETS_SAFE_MODE' ) && GOD_SEO_SNIPPETS_SAFE_MODE ); // phpcs:ignore WordPress.Security.NonceVerification
+	public static function safe_mode() {
+		if ( defined( 'GOD_SEO_SNIPPETS_SAFE_MODE' ) && GOD_SEO_SNIPPETS_SAFE_MODE ) {
+			return true;
+		}
+		if ( (int) get_option( self::RECOVERY_OPTION, 0 ) > time() ) {
+			return true;
+		}
+		if ( ! isset( $_GET['god-seo-safe-mode'] ) || ! is_string( $_GET['god-seo-safe-mode'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+			return false;
+		}
+		$nonce = sanitize_text_field( wp_unslash( $_GET['god-seo-safe-mode'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
+		if ( '' === $nonce || '0' === $nonce ) {
+			return false;
+		}
+		return current_user_can( 'manage_options' ) && (bool) wp_verify_nonce( $nonce, 'god_seo_safe_mode' );
+	}
+
+	/**
+	 * Nonce'd safe-mode URL for the current administrator.
+	 *
+	 * @return string
+	 */
+	public static function safe_mode_url() {
+		return add_query_arg( 'god-seo-safe-mode', wp_create_nonce( 'god_seo_safe_mode' ), home_url( '/' ) );
 	}
 
 	/* ==================================================================
@@ -253,9 +300,10 @@ class God_Seo_Growth_Snippets {
 			register_shutdown_function( array( __CLASS__, 'on_shutdown' ) );
 			self::$shutdown = true;
 		}
-		self::$running = $sn['id'];
-		$code          = preg_replace( '/^\s*<\?php/i', '', (string) $sn['code'] );
-		$code          = preg_replace( '/\?>\s*$/', '', $code );
+		self::$running         = $sn['id'];
+		self::$ran[ $sn['id'] ] = $sn['id'];
+		$code                  = preg_replace( '/^\s*<\?php/i', '', (string) $sn['code'] );
+		$code                  = preg_replace( '/\?>\s*$/', '', $code );
 		try {
 			eval( $code ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Admin-authored snippet, syntax-checked on save.
 		} catch ( Throwable $e ) {
@@ -265,16 +313,160 @@ class God_Seo_Growth_Snippets {
 	}
 
 	/**
-	 * Catch fatal errors from the running snippet and deactivate it.
+	 * Shutdown: a fatal inside the running snippet deactivates it at once; a fatal
+	 * after snippets ran (e.g. a deferred callback) is counted; clean requests
+	 * expire stale counters.
 	 */
 	public static function on_shutdown() {
-		if ( '' === self::$running ) {
+		$err   = error_get_last();
+		$fatal = $err && in_array( $err['type'], array( E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR ), true );
+		if ( ! $fatal ) {
+			self::record_clean();
 			return;
 		}
-		$err = error_get_last();
-		if ( $err && in_array( $err['type'], array( E_ERROR, E_PARSE, E_COMPILE_ERROR, E_CORE_ERROR ), true ) ) {
-			self::deactivate( self::$running, $err['message'] . ' (خط ' . $err['line'] . ')' );
+		$msg = $err['message'] . ' (خط ' . $err['line'] . ')';
+		if ( '' !== self::$running ) {
+			self::deactivate( self::$running, $msg );
+			return;
 		}
+		// Only blame snippets for fatals raised in snippet code. Functions/closures a
+		// snippet defines (including deferred hook callbacks) report "eval()'d code"
+		// as their file, so deferred failures are still caught, while a timeout or
+		// memory fatal elsewhere (which anyone could provoke by hitting a heavy URL)
+		// can never switch off healthy snippets.
+		$in_eval = false !== strpos( (string) $err['file'], "eval()'d code" );
+		if ( ! $in_eval ) {
+			return;
+		}
+		self::record_fatal( array_values( self::$ran ), $msg, $in_eval );
+	}
+
+	/**
+	 * Count a fatal request against the snippets that ran in it and deactivate
+	 * offenders: recently activated/edited snippets immediately, others after
+	 * FATAL_LIMIT fatal requests. Public for unit tests.
+	 *
+	 * @param string[] $ids     Snippet IDs that ran in the failing request.
+	 * @param string   $message Error text.
+	 * @param bool     $in_eval Whether the fatal originated in eval'd snippet code.
+	 * @return string[] IDs deactivated.
+	 */
+	public static function record_fatal( $ids, $message, $in_eval = true ) {
+		$all    = self::all();
+		$health = get_option( self::HEALTH_OPTION, array() );
+		$health = is_array( $health ) ? $health : array();
+		$now    = time();
+		$ids    = array_values(
+			array_filter(
+				(array) $ids,
+				function ( $id ) use ( $all ) {
+					return isset( $all[ $id ] ) && ! empty( $all[ $id ]['active'] );
+				}
+			)
+		);
+		if ( empty( $ids ) ) {
+			return array();
+		}
+		// Prefer blaming recently activated/edited snippets when there are any.
+		$recent      = array_values(
+			array_filter(
+				$ids,
+				function ( $id ) use ( $all, $now ) {
+					return ! empty( $all[ $id ]['activated_at'] ) && ( $now - (int) $all[ $id ]['activated_at'] ) <= self::RECENT_WINDOW;
+				}
+			)
+		);
+		$blamed      = $recent ? $recent : $ids;
+		$deactivated = array();
+		foreach ( $blamed as $id ) {
+			$n = ( isset( $health[ $id ]['n'] ) ? (int) $health[ $id ]['n'] : 0 ) + 1;
+			if ( $recent || $n >= self::FATAL_LIMIT ) {
+				$deactivated[] = $id;
+				unset( $health[ $id ] );
+			} else {
+				$health[ $id ] = array(
+					'n' => $n,
+					't' => $now,
+				);
+			}
+		}
+		update_option( self::HEALTH_OPTION, $health, true );
+		foreach ( $deactivated as $id ) {
+			self::deactivate( $id, ( $in_eval ? '' : 'خطای مرگبار پس از اجرای اسنیپت: ' ) . $message );
+		}
+		if ( count( $deactivated ) > 1 && ! $recent ) {
+			// Culprit could not be isolated: suspend PHP snippets briefly as a safety net.
+			update_option( self::RECOVERY_OPTION, $now + self::RECENT_WINDOW, true );
+		}
+		return $deactivated;
+	}
+
+	/**
+	 * Clean request: expire stale failure counters (at most once a minute).
+	 */
+	public static function record_clean() {
+		$health = get_option( self::HEALTH_OPTION, array() );
+		if ( empty( $health ) || ! is_array( $health ) ) {
+			return;
+		}
+		$now = time();
+		if ( get_transient( 'god_seo_snip_health_gc' ) ) {
+			return;
+		}
+		set_transient( 'god_seo_snip_health_gc', 1, 60 );
+		foreach ( $health as $id => $h ) {
+			if ( $now - (int) ( isset( $h['t'] ) ? $h['t'] : 0 ) > self::RECENT_WINDOW ) {
+				unset( $health[ $id ] );
+			}
+		}
+		update_option( self::HEALTH_OPTION, $health, true );
+	}
+
+	/**
+	 * Staged health check after activating a PHP snippet: loopback requests run the
+	 * snippets; a 5xx or fatal marker deactivates it. An unreachable loopback is
+	 * inconclusive (the snippet stays active; shutdown tracking still protects).
+	 *
+	 * @param string $id Snippet ID.
+	 * @return string Error message, or '' when healthy/inconclusive.
+	 */
+	public static function health_check( $id ) {
+		$all = self::all();
+		if ( ! isset( $all[ $id ] ) || empty( $all[ $id ]['active'] ) || 'php' !== $all[ $id ]['type'] ) {
+			return '';
+		}
+		$token = wp_generate_password( 12, false );
+		if ( 'php_admin' === $all[ $id ]['location'] ) {
+			$url = add_query_arg(
+				array(
+					'action'     => 'god_seo_hc',
+					'god_seo_hc' => $token,
+				),
+				admin_url( 'admin-ajax.php' )
+			);
+		} else {
+			$url = add_query_arg( 'god_seo_hc', $token, home_url( '/' ) );
+		}
+		$resp = wp_remote_get(
+			$url,
+			array(
+				'timeout'     => 15,
+				'redirection' => 3,
+				'sslverify'   => God_Seo_Http_Policy::ssl_verify( $url ),
+				'headers'     => array( 'Cache-Control' => 'no-cache' ),
+			)
+		);
+		if ( is_wp_error( $resp ) ) {
+			return '';
+		}
+		$code = (int) wp_remote_retrieve_response_code( $resp );
+		$body = (string) wp_remote_retrieve_body( $resp );
+		if ( $code >= 500 || preg_match( '/Fatal error:|Parse error:|There has been a critical error on this website/i', $body ) ) {
+			$msg = 'بررسی سلامت ناموفق بود (HTTP ' . $code . ')؛ اسنیپت خودکار غیرفعال شد.';
+			self::deactivate( $id, $msg );
+			return $msg;
+		}
+		return '';
 	}
 
 	/**
@@ -403,6 +595,7 @@ class God_Seo_Growth_Snippets {
 			'active'     => ! empty( $a['active'] ) ? 1 : 0,
 			'error'      => '',
 			'updated'    => time(),
+			'activated_at' => ! empty( $a['active'] ) ? time() : 0,
 			'conditions' => array(
 				'device'     => isset( $a['device'] ) && in_array( $a['device'], array( 'all', 'mobile', 'desktop' ), true ) ? $a['device'] : 'all',
 				'users'      => isset( $a['users'] ) && in_array( $a['users'], array( 'all', 'logged_in', 'logged_out' ), true ) ? $a['users'] : 'all',
@@ -414,6 +607,16 @@ class God_Seo_Growth_Snippets {
 		self::compile( $all );
 		delete_transient( 'god_seo_snip_edit_' . get_current_user_id() );
 		self::purge();
+		if ( 'php' === $type && $all[ $id ]['active'] ) {
+			delete_option( self::RECOVERY_OPTION );
+			$hc = self::health_check( $id );
+			if ( '' !== $hc ) {
+				return array(
+					'ok'      => false,
+					'message' => $hc,
+				);
+			}
+		}
 		return array(
 			'ok'      => true,
 			'message' => 'اسنیپت ذخیره شد' . ( $all[ $id ]['active'] ? ' و فعال است.' : ' (غیرفعال).' ),
@@ -455,11 +658,22 @@ class God_Seo_Growth_Snippets {
 		} else {
 			$all[ $id ]['active'] = empty( $all[ $id ]['active'] ) ? 1 : 0;
 			$all[ $id ]['error']  = '';
+			$all[ $id ]['activated_at'] = $all[ $id ]['active'] ? time() : 0;
 			$msg                  = $all[ $id ]['active'] ? 'اسنیپت فعال شد.' : 'اسنیپت غیرفعال شد.';
 		}
 		update_option( 'god_seo_snippets', $all, false );
 		self::compile( $all );
 		self::purge();
+		if ( 'delete' !== $op && ! empty( $all[ $id ]['active'] ) && 'php' === $all[ $id ]['type'] ) {
+			delete_option( self::RECOVERY_OPTION );
+			$hc = self::health_check( $id );
+			if ( '' !== $hc ) {
+				return array(
+					'ok'      => false,
+					'message' => $hc,
+				);
+			}
+		}
 		return array(
 			'ok'      => true,
 			'message' => $msg,
@@ -743,7 +957,7 @@ class God_Seo_Growth_Snippets {
 				),
 			),
 			'ذخیره اسنیپت',
-			'کد PHP قبل از ذخیره از نظر نحوی بررسی می‌شود. در صورت خطای مرگبار، اسنیپت خودکار غیرفعال می‌شود. حالت امن: ' . home_url( '/?god-seo-safe-mode=1' ) . ' — شرط دستگاه فقط وقتی دقیق است که «کش جداگانه موبایل» فعال باشد.'
+			'کد PHP قبل از ذخیره از نظر نحوی بررسی می‌شود. در صورت خطای مرگبار، اسنیپت خودکار غیرفعال می‌شود. حالت امن (فقط مدیر واردشده، با توکن): ' . self::safe_mode_url() . ' — پس از فعال‌سازی PHP بررسی سلامت خودکار انجام می‌شود. شرط دستگاه فقط وقتی دقیق است که «کش جداگانه موبایل» فعال باشد.'
 		);
 
 		$lib_rows = array();

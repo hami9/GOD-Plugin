@@ -20,6 +20,11 @@ class God_Seo_Avalai_Client {
 	const CREDIT_URL = 'https://api.avalai.ir/user/v1/credit';
 
 	/**
+	 * Output-token cap applied when the caller does not pass one.
+	 */
+	const DEFAULT_MAX_TOKENS = 1200;
+
+	/**
 	 * Get configured AI settings.
 	 *
 	 * @return array
@@ -61,14 +66,58 @@ class God_Seo_Avalai_Client {
 	}
 
 	/**
-	 * Check AvalAI user wallet credit & API key validity.
+	 * Policy for AI endpoint requests: https, public host, never this site.
 	 *
-	 * @param string $api_key Optional API key override for live test before saving.
 	 * @return array
 	 */
-	public function check_credit( $api_key = '' ) {
+	private function endpoint_policy() {
+		return array(
+			'allow_self'    => false,
+			'require_https' => (bool) apply_filters( 'god_seo_ai_endpoint_require_https', true ),
+		);
+	}
+
+	/**
+	 * Validate and perform a request to an AI endpoint. Never follows redirects
+	 * (the Authorization header must not travel to another host).
+	 *
+	 * @param string $method GET|POST.
+	 * @param string $url    Full URL.
+	 * @param array  $args   Request args.
+	 * @return array|WP_Error
+	 */
+	private function remote( $method, $url, $args ) {
+		$ok = God_Seo_Http_Policy::validate_ai_endpoint( $url );
+		if ( is_wp_error( $ok ) ) {
+			return $ok;
+		}
+		$args['method']      = $method;
+		$args['redirection'] = 0;
+		return God_Seo_Http_Policy::request( $url, $args, $this->endpoint_policy() );
+	}
+
+	/**
+	 * Is the given base URL the AvalAI service itself?
+	 *
+	 * @param string $base_url Base URL.
+	 * @return bool
+	 */
+	private function is_avalai_base( $base_url ) {
+		$host = wp_parse_url( (string) $base_url, PHP_URL_HOST );
+		return is_string( $host ) && 'api.avalai.ir' === strtolower( $host );
+	}
+
+	/**
+	 * Check AI provider key validity (and AvalAI wallet credit when AvalAI is the provider).
+	 *
+	 * @param string $api_key  Optional API key override for a live test (never saved here).
+	 * @param string $base_url Optional base URL override for a live test (never saved here).
+	 * @return array
+	 */
+	public function check_credit( $api_key = '', $base_url = '' ) {
 		$settings = $this->get_settings();
 		$key      = ! empty( $api_key ) ? trim( $api_key ) : trim( $settings['api_key'] );
+		$base_url = rtrim( ! empty( $base_url ) ? $base_url : ( ! empty( $settings['base_url'] ) ? $settings['base_url'] : self::DEFAULT_BASE_URL ), '/' );
 
 		if ( empty( $key ) ) {
 			return array(
@@ -78,55 +127,81 @@ class God_Seo_Avalai_Client {
 			);
 		}
 
-		$response = wp_remote_get(
-			self::CREDIT_URL,
-			array(
-				'timeout' => 15,
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $key,
-					'Accept'        => 'application/json',
-				),
-			)
-		);
-
-		if ( is_wp_error( $response ) ) {
+		$ok = God_Seo_Http_Policy::validate_ai_endpoint( $base_url );
+		if ( is_wp_error( $ok ) ) {
 			return array(
 				'connected' => false,
-				'message'   => 'خطا در برقراری ارتباط با سرور AvalAI: ' . $response->get_error_message(),
+				'message'   => 'آدرس سرور API مجاز نیست: ' . $ok->get_error_message(),
 				'credit'    => null,
 			);
 		}
 
-		$code = wp_remote_retrieve_response_code( $response );
-		$body = json_decode( wp_remote_retrieve_body( $response ), true );
+		$headers = array(
+			'Authorization' => 'Bearer ' . $key,
+			'Accept'        => 'application/json',
+		);
+		$code    = 0;
+		$body    = null;
 
-		if ( 200 === (int) $code && is_array( $body ) ) {
-			return array(
-				'connected' => true,
-				'message'   => 'اتصال به AvalAI با موفقیت برقرار شد.',
-				'credit'    => $body,
+		// The fixed AvalAI credit endpoint only ever receives a key meant for AvalAI.
+		if ( $this->is_avalai_base( $base_url ) ) {
+			$response = $this->remote(
+				'GET',
+				self::CREDIT_URL,
+				array(
+					'timeout' => 15,
+					'headers' => $headers,
+				)
 			);
+
+			if ( is_wp_error( $response ) ) {
+				return array(
+					'connected' => false,
+					'message'   => 'خطا در برقراری ارتباط با سرور AvalAI: ' . $response->get_error_message(),
+					'credit'    => null,
+				);
+			}
+
+			$code = wp_remote_retrieve_response_code( $response );
+			$body = json_decode( wp_remote_retrieve_body( $response ), true );
+
+			if ( 200 === (int) $code && is_array( $body ) ) {
+				return array(
+					'connected' => true,
+					'message'   => 'اتصال به AvalAI با موفقیت برقرار شد.',
+					'credit'    => $body,
+				);
+			}
 		}
 
-		// Fallback check against /v1/models if custom OpenAI-compatible endpoint is used.
-		$base_url = rtrim( $settings['base_url'], '/' );
-		$mod_res  = wp_remote_get(
+		// Provider-neutral check against {base}/models.
+		$mod_res = $this->remote(
+			'GET',
 			$base_url . '/models',
 			array(
 				'timeout' => 15,
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $key,
-					'Accept'        => 'application/json',
-				),
+				'headers' => $headers,
 			)
 		);
 
-		if ( ! is_wp_error( $mod_res ) && 200 === (int) wp_remote_retrieve_response_code( $mod_res ) ) {
+		if ( is_wp_error( $mod_res ) ) {
+			return array(
+				'connected' => false,
+				'message'   => 'خطا در برقراری ارتباط با سرور هوش مصنوعی: ' . $mod_res->get_error_message(),
+				'credit'    => null,
+			);
+		}
+
+		if ( 200 === (int) wp_remote_retrieve_response_code( $mod_res ) ) {
 			return array(
 				'connected' => true,
 				'message'   => 'کلید API معتبر است و به سرور هوش مصنوعی متصل شدید.',
 				'credit'    => array( 'status' => 'active' ),
 			);
+		}
+
+		if ( ! $code ) {
+			$code = (int) wp_remote_retrieve_response_code( $mod_res );
 		}
 
 		return array(
@@ -143,7 +218,7 @@ class God_Seo_Avalai_Client {
 	 * @param string $system_prompt System persona instruction.
 	 * @param string $model         Optional model override.
 	 * @param bool   $json_mode     Whether to request structured JSON output.
-	 * @param int    $max_tokens    Optional output cap (0 = provider default).
+	 * @param int    $max_tokens    Optional output cap (0 = DEFAULT_MAX_TOKENS).
 	 * @return array{success:bool, content:string, data:mixed, model:string, fallback:bool, error:string}
 	 */
 	public function chat( $user_prompt, $system_prompt = '', $model = '', $json_mode = false, $max_tokens = 0 ) {
@@ -167,6 +242,18 @@ class God_Seo_Avalai_Client {
 			);
 		}
 
+		// Shared daily request cap (same ledger as the Growth AI gateway).
+		if ( class_exists( 'God_Seo_Growth_Ai' ) && God_Seo_Growth_Ai::daily_cap_reached() ) {
+			return array(
+				'success'  => false,
+				'content'  => '',
+				'data'     => null,
+				'model'    => $use_mod,
+				'fallback' => false,
+				'error'    => 'سقف روزانه درخواست AI پر شده است؛ سقف را در «هوش مصنوعی و مصرف» تغییر دهید یا فردا تلاش کنید.',
+			);
+		}
+
 		$payload = array(
 			'model'       => $use_mod,
 			'messages'    => array(
@@ -185,11 +272,10 @@ class God_Seo_Avalai_Client {
 		if ( $json_mode ) {
 			$payload['response_format'] = array( 'type' => 'json_object' );
 		}
-		if ( $max_tokens > 0 ) {
-			$payload['max_tokens'] = (int) $max_tokens;
-		}
+		$payload['max_tokens'] = $max_tokens > 0 ? (int) $max_tokens : self::DEFAULT_MAX_TOKENS;
 
-		$response = wp_remote_post(
+		$response = $this->remote(
+			'POST',
 			$base_url . '/chat/completions',
 			array(
 				'timeout' => 45,
@@ -227,6 +313,11 @@ class God_Seo_Avalai_Client {
 				'fallback' => false,
 				'error'    => $err_msg,
 			);
+		}
+
+		// Count calls made outside the Growth gateway (which records its own usage).
+		if ( class_exists( 'God_Seo_Growth_Ai' ) && ! God_Seo_Growth_Ai::in_gateway() ) {
+			God_Seo_Growth_Ai::record_request( isset( $body['usage'] ) && is_array( $body['usage'] ) ? $body['usage'] : array() );
 		}
 
 		$content = trim( $body['choices'][0]['message']['content'] );

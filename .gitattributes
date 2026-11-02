@@ -1,0 +1,12 @@
+# Files left out of the release ZIP (built with `git archive`, see bin/build-zip.sh).
+/.github                          export-ignore
+/.gitattributes                   export-ignore
+/.gitignore                       export-ignore
+/bin                              export-ignore
+/tests                            export-ignore
+/docs                             export-ignore
+/assets/images/ai-visibility.png  export-ignore
+/assets/images/dashboard.png      export-ignore
+/assets/images/god-rocket-post-settings.png export-ignore
+/assets/images/snippet-editor.png export-ignore
+/assets/images/speed-engine.png   export-ignore

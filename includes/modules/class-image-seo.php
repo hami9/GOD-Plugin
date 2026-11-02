@@ -53,15 +53,13 @@ class God_Seo_Image_Seo {
 					$fallback = str_replace( array( '-', '_' ), ' ', urldecode( (string) $filename ) );
 				}
 
-				if ( $auto_alt ) {
-					if ( ! preg_match( '/\balt\s*=/i', $attrs ) ) {
-						$attrs .= ' alt="' . esc_attr( $fallback ) . '"';
-					} elseif ( preg_match( '/\balt=(["\'])\s*\1/i', $attrs ) ) {
-						$attrs = preg_replace( '/\balt=(["\'])\s*\1/i', 'alt="' . esc_attr( $fallback ) . '"', $attrs );
-					}
+				// Only add alt when the attribute is entirely missing: alt="" is an intentional
+				// "decorative image" marker and must be preserved.
+				if ( $auto_alt && ! preg_match( '/(?<![\w-])alt\s*=/i', $attrs ) ) {
+					$attrs .= ' alt="' . esc_attr( $fallback ) . '"';
 				}
 
-				if ( $auto_title && ! preg_match( '/\btitle\s*=/i', $attrs ) && ! empty( $title_text ) ) {
+				if ( $auto_title && ! preg_match( '/(?<![\w-])title\s*=/i', $attrs ) && ! empty( $title_text ) ) {
 					$attrs .= ' title="' . esc_attr( $title_text ) . '"';
 				}
 

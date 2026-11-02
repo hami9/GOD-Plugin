@@ -66,7 +66,25 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 	foreach ( $options as $opt ) {
 		delete_option( $opt );
 	}
+
+	// Remove the GOD Rocket page-cache directory (recursively).
+	$god_rocket_dir = WP_CONTENT_DIR . '/cache/god-seo-rocket';
+	if ( is_dir( $god_rocket_dir ) ) {
+		$god_rocket_it = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator( $god_rocket_dir, FilesystemIterator::SKIP_DOTS ),
+			RecursiveIteratorIterator::CHILD_FIRST
+		);
+		foreach ( $god_rocket_it as $god_rocket_item ) {
+			if ( $god_rocket_item->isDir() && ! $god_rocket_item->isLink() ) {
+				@rmdir( $god_rocket_item->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			} else {
+				@unlink( $god_rocket_item->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			}
+		}
+		@rmdir( $god_rocket_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
 }
 
 wp_clear_scheduled_hook( 'god_seo_growth_aggregate' );
 wp_clear_scheduled_hook( 'god_seo_growth_daily' );
+wp_clear_scheduled_hook( 'god_rocket_scheduled_db_cleanup' );

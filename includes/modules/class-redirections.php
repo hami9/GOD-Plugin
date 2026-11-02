@@ -20,9 +20,59 @@ class God_Seo_Redirections {
 	 * Constructor.
 	 */
 	public function __construct() {
+		add_filter( 'query', array( __CLASS__, 'maybe_flush_rules_cache_on_write' ) );
 		add_action( 'template_redirect', array( $this, 'handle_request_redirect' ), 0 );
 		add_action( 'pre_post_update', array( $this, 'capture_old_permalink' ), 10, 2 );
 		add_action( 'post_updated', array( $this, 'maybe_auto_redirect_slug_change' ), 10, 3 );
+	}
+
+	const RULES_CACHE_KEY = 'god_seo_redirect_rules_v1';
+
+	/**
+	 * True while the plugin itself bumps a hit counter (must not invalidate the rules cache).
+	 *
+	 * @var bool
+	 */
+	private static $counting_hit = false;
+
+	/**
+	 * Active rules, cached in a transient (invalidated on any write to the redirections table).
+	 *
+	 * @return array
+	 */
+	private static function get_active_rules() {
+		$rules = get_transient( self::RULES_CACHE_KEY );
+		if ( is_array( $rules ) ) {
+			return $rules;
+		}
+		global $wpdb;
+		$table = $wpdb->prefix . 'god_seo_redirections';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rules = $wpdb->get_results( "SELECT id, source_url, match_type, target_url, header_code FROM {$table} WHERE status = 'active' ORDER BY id DESC", ARRAY_A );
+		$rules = is_array( $rules ) ? $rules : array();
+		set_transient( self::RULES_CACHE_KEY, $rules, HOUR_IN_SECONDS );
+		return $rules;
+	}
+
+	/**
+	 * Drop the cached rule set.
+	 */
+	public static function flush_rules_cache() {
+		delete_transient( self::RULES_CACHE_KEY );
+	}
+
+	/**
+	 * Any INSERT/UPDATE/DELETE/REPLACE on the redirections table (from this class, REST, admin or
+	 * other modules) invalidates the cached rules. Cheap prefix check; passes the query through.
+	 *
+	 * @param string $query SQL.
+	 * @return string
+	 */
+	public static function maybe_flush_rules_cache_on_write( $query ) {
+		if ( ! self::$counting_hit && preg_match( '/^\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b[^;]*?god_seo_redirections/i', $query ) ) {
+			self::flush_rules_cache();
+		}
+		return $query;
 	}
 
 	/**
@@ -44,8 +94,7 @@ class God_Seo_Redirections {
 
 		global $wpdb;
 		$table = $wpdb->prefix . 'god_seo_redirections';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$rules = $wpdb->get_results( "SELECT * FROM {$table} WHERE status = 'active' ORDER BY id DESC", ARRAY_A );
+		$rules = self::get_active_rules();
 
 		if ( empty( $rules ) ) {
 			return;
@@ -88,14 +137,11 @@ class God_Seo_Redirections {
 			}
 
 			if ( $matched ) {
-				$wpdb->update(
-					$table,
-					array(
-						'hits'          => ( (int) $rule['hits'] ) + 1,
-						'last_accessed' => current_time( 'mysql' ),
-					),
-					array( 'id' => (int) $rule['id'] )
-				);
+				// Atomic counter (the cached rule row has no live hit count).
+				self::$counting_hit = true;
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET hits = hits + 1, last_accessed = %s WHERE id = %d", current_time( 'mysql' ), (int) $rule['id'] ) );
+				self::$counting_hit = false;
 
 				if ( in_array( $code, array( 410, 451 ), true ) ) {
 					status_header( $code );
@@ -222,9 +268,11 @@ class God_Seo_Redirections {
 			$row_id = (int) $wpdb->insert_id;
 		}
 
+		self::flush_rules_cache();
+
 		if ( class_exists( 'God_Seo_Speed_Engine' ) ) {
-			$speed = new God_Seo_Speed_Engine();
-			$speed->purge_all_cache();
+			// Static purge: constructing the engine would register all of its hooks again.
+			God_Seo_Speed_Engine::purge_all();
 		} elseif ( class_exists( 'God_Seo_Integrations' ) ) {
 			God_Seo_Integrations::purge_wp_rocket_cache();
 		}

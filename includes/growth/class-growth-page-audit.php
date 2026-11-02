@@ -310,7 +310,11 @@ class God_Seo_Growth_Page_Audit {
 		$speed  = array();
 		$ttfb   = (int) $res['ttfb'];
 		$cache  = isset( $res['headers']['x-god-rocket-cache'] ) ? $res['headers']['x-god-rocket-cache'] : ( isset( $res['headers']['cf-cache-status'] ) ? 'CF:' . $res['headers']['cf-cache-status'] : ( isset( $res['headers']['x-cache'] ) ? $res['headers']['x-cache'] : '' ) );
-		$speed[] = God_Seo_Growth_Report::check( $ttfb <= 600 ? 'pass' : ( $ttfb <= 1200 ? 'warn' : 'fail' ), 'زمان پاسخ سرور (TTFB)', $ttfb . 'ms' . ( $cache ? ' — کش: ' . $cache : '' ), 'کش صفحه (GOD Rocket) + OPcache + Redis؛ هدف زیر ۶۰۰ میلی‌ثانیه (زیر ۲۰۰ با کش).', $P( 'very_high' ) );
+		if ( isset( $res['ttfb_available'] ) && ! $res['ttfb_available'] ) {
+			$speed[] = God_Seo_Growth_Report::check( 'warn', 'زمان پاسخ سرور (TTFB)', 'قابل اندازه‌گیری نیست (افزونه cURL در PHP فعال نیست)' . ( $cache ? ' — کش: ' . $cache : '' ), 'برای اندازه‌گیری واقعی TTFB، افزونه cURL را در PHP فعال کنید یا از PageSpeed استفاده کنید.', $P( 'low' ) );
+		} else {
+			$speed[] = God_Seo_Growth_Report::check( $ttfb <= 600 ? 'pass' : ( $ttfb <= 1200 ? 'warn' : 'fail' ), 'زمان پاسخ سرور (TTFB)', $ttfb . 'ms' . ( $cache ? ' — کش: ' . $cache : '' ), 'کش صفحه (GOD Rocket) + OPcache + Redis؛ هدف زیر ۶۰۰ میلی‌ثانیه (زیر ۲۰۰ با کش).', $P( 'very_high' ) );
+		}
 		$enc     = isset( $res['headers']['content-encoding'] ) ? $res['headers']['content-encoding'] : '';
 		$speed[] = God_Seo_Growth_Report::check( $enc ? 'pass' : 'fail', 'فشرده‌سازی (Gzip/Brotli)', $enc ? $enc : 'پاسخ فشرده نیست.', 'Brotli یا Gzip را روی وب‌سرور فعال کنید.', $P( 'high' ) );
 		$bytes   = strlen( $html );
