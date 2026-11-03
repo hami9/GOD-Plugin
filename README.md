@@ -1,4 +1,4 @@
-# GOD-SEO-GEO-SPEED-plugin
+# GOD Plugins
 
 <p align="center">
   <img src="assets/images/brand/god-seo-icon-128.png" alt="GOD SEO" width="72" />
@@ -9,9 +9,9 @@
 
 <p align="center"><b>GOD SEO</b> · <b>GOD Rocket</b> (speed &amp; cache) · <b>GOD Coder</b> (code snippets) · <b>GOD Statistics</b> (analytics)</p>
 
-All-in-one open-source WordPress SEO, Generative Engine Optimization (GEO), AvalAI Content AI, and GOD Rocket Speed & Cache Suite built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
+GOD Plugins brings GOD SEO, GOD Rocket, GOD Coder and GOD Statistics into one WordPress suite. GOD Security and GOD Sync are upcoming products. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![Version](https://img.shields.io/badge/version-2.4.0-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.5.0-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
@@ -33,7 +33,7 @@ Designed specifically for Iranian e-commerce and content publishers, it includes
 ## Features
 
 ### 1. SEO & Schema Engine
-- **Modular Architecture**: 23 independent modules that can be toggled without bloat, paired with 17 dedicated WordPress sidebar submenus for 1-click access.
+- **Grouped navigation**: six main sections plus direct WordPress menu entries for GOD Statistics, GOD Coder and Rocket Doctor. The overview lists every tool with direct links and shows module controls by default. A shared tool selector and local search (`Ctrl/Cmd+K`) provide quick access. Previous page URLs remain available.
 - **6-Step Interactive Setup Wizard**: Guided onboarding (`Getting Started` -> `Your Site` -> `Analytics & AI` -> `Sitemaps` -> `Optimization` -> `Ready`) with **Easy**, **Advanced**, and **Custom JSON Mode** plus automatic server compatibility verification.
 - **Rank Math Exact Snippet Editor Modal («پیش نمایش اسنیپت ویرایشگر»)**:
   - Sub-tabs for **General (عمومی)** and **Social (شبکه‌های اجتماعی)**.
@@ -155,8 +155,8 @@ A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data
 1. Download [`god-seo.zip`](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases/latest) from the [Releases](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases) page.
 2. In your WordPress dashboard, navigate to **Plugins > Add New > Upload Plugin**.
 3. Select `god-seo.zip`, click **Install Now**, and then **Activate Plugin**.
-4. Access **GOD SEO**, **GOD Rocket**, **GOD Coder** and **GOD Statistics** from the WordPress sidebar (GOD SEO menu) or the top Admin Bar.
-5. Open **GOD SEO › هاب رشد و تحلیل** and follow the *Foundation → Growth → Operation* checklist. Everything works without an AI key; add an AvalAI key later if you want the optional AI layer.
+4. Open **GOD SEO** and choose Overview, SEO & Links, Growth & Statistics, Content & AI, Speed & Cache, or Tools & Settings. Use the tool selector or `Ctrl/Cmd+K` to open a specific tool, including GOD Coder and GOD Statistics.
+5. Open **GOD SEO › رشد و آمار** and follow the *Foundation → Growth → Operation* checklist. Everything works without an AI key; add an AvalAI key later if you want the optional AI layer.
 
 **Requirements:** WordPress 6.0+, PHP 7.4+ (8.2+ recommended), WP-Cron or a real server cron (GOD Statistics aggregates every 5 minutes). WooCommerce is optional.
 

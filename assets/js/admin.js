@@ -1162,40 +1162,129 @@
 		const adminWrap = document.querySelector('.god-seo-admin-wrap');
 		if (!adminWrap) return;
 
-		function switchView(navKey) {
-			adminWrap.querySelectorAll('.god-seo-nav-btn').forEach((b) => {
-				b.classList.toggle('active', b.getAttribute('data-nav') === navKey);
-			});
-			adminWrap.querySelectorAll('.god-seo-view').forEach((v) => {
-				v.classList.toggle('active', v.id === 'god-seo-view-' + navKey);
-			});
-		}
-
+		const views = new Map(Array.from(adminWrap.querySelectorAll('.god-seo-view')).map((view) => [view.id.replace('god-seo-view-', ''), view]));
 		const initialTab = adminWrap.getAttribute('data-initial-tab') || 'modules';
 		const initialSubfocus = adminWrap.getAttribute('data-initial-subfocus') || '';
-		switchView(initialTab);
+		const pickers = new Map();
 
-		if (initialSubfocus) {
-			setTimeout(() => {
-				const targetCard = document.getElementById(initialSubfocus);
-				if (targetCard) {
-					targetCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
-					targetCard.style.boxShadow = '0 0 0 3px #6366f1';
-					setTimeout(() => { targetCard.style.boxShadow = ''; }, 2400);
-				}
-			}, 180);
+		// Keep each tool in place so switching preserves in-progress form values.
+		views.forEach((view, key) => {
+			if (['modules', 'wizard'].includes(key)) return;
+			const cards = Array.from(view.querySelectorAll('.god-seo-card')).filter((card) => !card.parentElement.closest('.god-seo-card'));
+			if (cards.length < 2) return;
+			const bar = document.createElement('div');
+			bar.className = 'god-seo-tool-picker';
+			bar.hidden = true;
+			const label = document.createElement('label');
+			label.htmlFor = 'god-tool-' + key;
+			label.textContent = 'ابزار این بخش';
+			const select = document.createElement('select');
+			select.id = label.htmlFor;
+			cards.forEach((card, index) => {
+				if (!card.id) card.id = 'god-tool-card-' + key + '-' + index;
+				const heading = card.querySelector('h2, h3');
+				const option = document.createElement('option');
+				option.value = card.id;
+				option.textContent = heading ? heading.textContent.trim() : 'ابزار ' + (index + 1);
+				select.appendChild(option);
+				if (card.parentElement.classList.contains('god-seo-grid-2')) card.parentElement.classList.add('god-seo-tool-group');
+			});
+			bar.append(label, select);
+			view.prepend(bar);
+			pickers.set(key, { cards, select });
+			select.addEventListener('change', () => navigate(key, select.value, true));
+		});
+
+		function switchView(navKey, focus, moveFocus) {
+			if (!views.has(navKey)) return false;
+			const view = views.get(navKey);
+			views.forEach((item) => {
+				const on = item === view;
+				item.classList.toggle('active', on);
+				item.hidden = !on;
+			});
+			const target = focus ? document.getElementById(focus) : null;
+			const safeTarget = target && view.contains(target) ? target : null;
+			const picker = pickers.get(navKey);
+			let activeTarget = safeTarget || view;
+			if (picker) {
+				const targetCard = safeTarget ? picker.cards.find((card) => card === safeTarget || card.contains(safeTarget)) : null;
+				const selected = targetCard || picker.cards.find((card) => card.id === picker.select.value) || picker.cards[0];
+				picker.select.value = selected.id;
+				picker.cards.forEach((card) => { card.hidden = card !== selected; });
+				view.querySelectorAll('.god-seo-tool-group').forEach((group) => {
+					group.hidden = !picker.cards.some((card) => group.contains(card) && !card.hidden);
+				});
+				activeTarget = safeTarget || selected;
+			}
+			if (moveFocus) {
+				const heading = activeTarget.querySelector('h2, h3') || activeTarget;
+				heading.setAttribute('tabindex', '-1');
+				heading.focus({ preventScroll: true });
+			}
+			document.dispatchEvent(new CustomEvent('god-seo:navigate', { detail: { view: navKey, focus: activeTarget !== view ? activeTarget.id : '' } }));
+			return true;
 		}
 
-		adminWrap.querySelectorAll('.god-seo-nav-btn').forEach((btn) => {
-			btn.addEventListener('click', () => switchView(btn.getAttribute('data-nav')));
-		});
+		function navigate(navKey, focus, moveFocus) {
+			if (!switchView(navKey, focus, moveFocus)) return;
+			const url = new URL(window.location.href);
+			url.searchParams.set('page', 'god-seo');
+			url.searchParams.set('tab', navKey);
+			if (focus && views.get(navKey).contains(document.getElementById(focus))) url.searchParams.set('focus', focus);
+			else url.searchParams.delete('focus');
+			url.hash = '';
+			window.history.pushState(null, '', url);
+		}
 
+		switchView(views.has(initialTab) ? initialTab : views.keys().next().value, initialSubfocus, false);
+		window.addEventListener('popstate', () => {
+			const url = new URL(window.location.href);
+			const tab = url.searchParams.get('tab');
+			const focus = url.searchParams.get('focus') || (!tab ? initialSubfocus : '');
+			switchView(tab || initialTab, focus, false);
+		});
+		adminWrap.addEventListener('click', (event) => {
+			const link = event.target.closest('a[data-god-view]');
+			if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || link.target === '_blank') return;
+			const url = new URL(link.href, window.location.href);
+			const key = link.getAttribute('data-god-view');
+			if (url.origin !== window.location.origin || !views.has(key)) return;
+			event.preventDefault();
+			navigate(key, link.getAttribute('data-god-focus') || '', true);
+		});
 		adminWrap.querySelectorAll('.god-seo-jump-tab').forEach((btn) => {
-			btn.addEventListener('click', (e) => {
-				e.preventDefault();
-				switchView(btn.getAttribute('data-target-nav'));
+			btn.addEventListener('click', (event) => {
+				event.preventDefault();
+				navigate(btn.getAttribute('data-target-nav'), btn.getAttribute('data-target-focus') || '', true);
 			});
 		});
+
+		const moduleGrid = adminWrap.querySelector('.god-seo-modules-grid');
+		if (moduleGrid) {
+			const label = document.createElement('label');
+			label.className = 'god-seo-module-search';
+			label.textContent = 'پیدا کردن ماژول';
+			const input = document.createElement('input');
+			input.type = 'search';
+			input.placeholder = 'نام ماژول…';
+			const empty = document.createElement('p');
+			empty.textContent = 'ماژولی با این نام پیدا نشد.';
+			empty.hidden = true;
+			empty.setAttribute('role', 'status');
+			label.appendChild(input);
+			moduleGrid.before(label);
+			moduleGrid.after(empty);
+			input.addEventListener('input', () => {
+				const query = normalizePersian(input.value);
+				let count = 0;
+				moduleGrid.querySelectorAll('.god-seo-module-card').forEach((card) => {
+					card.hidden = !normalizePersian(card.textContent).includes(query);
+					if (!card.hidden) count++;
+				});
+				empty.hidden = count > 0;
+			});
+		}
 
 		// Module Toggle Switches
 		adminWrap.querySelectorAll('.god-seo-module-toggle').forEach((cb) => {
