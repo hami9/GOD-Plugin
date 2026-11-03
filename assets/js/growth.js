@@ -14,9 +14,13 @@
 	const dialog = document.getElementById('gsg-dialog');
 	const toastEl = document.getElementById('gsg-toast');
 	let current = wrap.getAttribute('data-tab') || 'strategy';
+	const initialTab = current;
+	const tabs = new Set(cfg.tabs || [current]);
+	let loadSequence = 0;
 	let prefillUrl = wrap.getAttribute('data-prefill-url') || '';
 	let tableSeq = 0;
 	let range = 30;
+	const sectionStates = new Map();
 	const aiOn = !!cfg.ai;
 	const allowed = (item) => aiOn || !item.ai; // AI is an optional layer: hide AI-only buttons when it's off.
 
@@ -291,7 +295,7 @@
 		})));
 	}
 
-	function section(sec) {
+	function section(sec, index, first) {
 		if (sec.type === 'actions') return renderActions(sec);
 		if (sec.type === 'form' && !allowed(sec)) return null;
 		const inner = {
@@ -299,12 +303,20 @@
 			output: (s) => h('pre', { class: 'gsg-output', text: s.text })
 		}[sec.type];
 		if (!inner) return null;
-		return h('section', { class: 'gsg-card gsg-sec-' + sec.type }, [
-			sec.title ? h('h3', { text: sec.title }) : null,
+		const children = [
 			sec.desc && sec.type !== 'bars' ? h('p', { class: 'gsg-muted', text: sec.desc }) : null,
 			sec.desc && sec.type === 'bars' && sec.items.length ? h('p', { class: 'gsg-muted', text: sec.desc }) : null,
 			inner(sec)
+		];
+		if (!sec.title) return h('section', { class: 'gsg-card gsg-sec-' + sec.type }, children);
+		const key = JSON.stringify([current, index, sec.title]);
+		const open = sectionStates.has(key) ? sectionStates.get(key) : first || ['form', 'checks', 'note'].includes(sec.type);
+		const details = h('details', { class: 'gsg-card gsg-section-details gsg-sec-' + sec.type, open: open }, [
+			h('summary', null, h('h3', { text: sec.title })),
+			...children
 		]);
+		details.addEventListener('toggle', () => sectionStates.set(key, details.open));
+		return details;
 	}
 
 	function scoreRing(score) {
@@ -339,52 +351,72 @@
 				k.hint ? h('span', { class: 'gsg-kpi-hint', text: k.hint }) : null
 			]))));
 		}
-		(data.sections || []).forEach((s) => {
-			const el = section(s);
-			if (el) main.appendChild(el);
+		let firstSection = true;
+		(data.sections || []).forEach((s, index) => {
+			const el = section(s, index, firstSection);
+			if (el) {
+				main.appendChild(el);
+				if (s.type !== 'actions') firstSection = false;
+			}
 		});
 	}
 
 	/* ---------------- navigation ---------------- */
 	async function load(tab, refresh) {
+		if (!tabs.has(tab)) tab = initialTab;
+		const sequence = ++loadSequence;
 		current = tab;
-		wrap.querySelectorAll('.gsg-nav-btn').forEach((b) => {
-			const on = b.getAttribute('data-tab') === tab;
+		wrap.querySelectorAll('.gsg-nav-btn, [data-god-growth]').forEach((b) => {
+			const on = (b.getAttribute('data-god-growth') || b.getAttribute('data-tab')) === tab;
 			b.classList.toggle('is-active', on);
 			if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
 		});
+		document.dispatchEvent(new CustomEvent('god-seo:navigate', { detail: { view: 'growth:' + tab } }));
 		main.setAttribute('aria-busy', 'true');
-		const logo = document.getElementById('gsg-brand-logo');
-		if (logo && cfg.logos) {
-			const brand = (cfg.brands && cfg.brands[tab]) || 'seo';
-			if (cfg.logos[brand] && logo.getAttribute('src') !== cfg.logos[brand]) {
-				logo.src = cfg.logos[brand];
-				logo.alt = 'GOD ' + brand.toUpperCase();
-			}
-		}
 		if (!refresh) main.replaceChildren(h('div', { class: 'gsg-loading', text: 'در حال تحلیل… (گزارش‌های سنگین مثل سرعت و ایندکس ممکن است چند ثانیه طول بکشند)' }));
 		try {
 			const params = { range: range };
 			if (refresh) params.refresh = 1;
 			const data = await api('report/' + encodeURIComponent(tab), null, params);
-			if (current === tab) render(data);
+			if (sequence === loadSequence) render(data);
 		} catch (e) {
-			main.replaceChildren(h('div', { class: 'gsg-note is-bad' }, h('p', { text: 'بارگذاری گزارش ناموفق بود: ' + e.message })));
+			if (sequence === loadSequence) {
+				main.replaceChildren(h('div', { class: 'gsg-note is-bad' }, [
+					h('p', { text: 'بارگذاری گزارش ناموفق بود: ' + e.message }),
+					h('button', { type: 'button', class: 'gsg-btn', text: 'تلاش دوباره', onclick: () => load(tab, false) })
+				]));
+			}
 		} finally {
-			main.setAttribute('aria-busy', 'false');
+			if (sequence === loadSequence) main.setAttribute('aria-busy', 'false');
 		}
 	}
 
 	function go(tab) {
+		if (!tabs.has(tab)) return;
 		const url = new URL(window.location.href);
 		url.searchParams.set('tab', tab);
 		url.searchParams.delete('url');
-		window.history.replaceState(null, '', url);
+		if (url.href !== window.location.href) window.history.pushState(null, '', url);
+		prefillUrl = '';
 		load(tab, false);
-		main.scrollIntoView({ block: 'start', behavior: 'smooth' });
+		main.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 	}
 
 	wrap.querySelectorAll('.gsg-nav-btn').forEach((b) => b.addEventListener('click', () => go(b.getAttribute('data-tab'))));
+	wrap.addEventListener('click', (event) => {
+		const link = event.target.closest('a[data-god-growth]');
+		if (!link || !wrap.contains(link) || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+		const tab = link.getAttribute('data-god-growth');
+		if (!tabs.has(tab)) return;
+		event.preventDefault();
+		go(tab);
+	});
+	window.addEventListener('popstate', () => {
+		const url = new URL(window.location.href);
+		prefillUrl = url.searchParams.get('url') || '';
+		const tab = url.searchParams.get('tab');
+		load(tabs.has(tab) ? tab : initialTab, false);
+	});
 	document.getElementById('gsg-refresh').addEventListener('click', (e) => {
 		const btn = e.currentTarget;
 		btn.disabled = true;

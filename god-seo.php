@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       GOD SEO & GOD Rocket – Persian AI SEO, GEO & Speed Suite
+ * Plugin Name:       GOD Plugins – SEO, Rocket, Coder & Statistics
  * Plugin URI:        https://hami9.ir/
  * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
- * Version:           2.4.3
+ * Version:           2.5.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.4.3' );
+define( 'GOD_SEO_VERSION', '2.5.0' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -102,6 +102,7 @@ final class God_Seo_Main {
 		require_once GOD_SEO_PATH . 'includes/class-metabox.php';
 		require_once GOD_SEO_PATH . 'includes/class-rest-api.php';
 		require_once GOD_SEO_PATH . 'includes/class-admin.php';
+		require_once GOD_SEO_PATH . 'includes/class-admin-navigation.php';
 		require_once GOD_SEO_PATH . 'includes/growth/class-growth-loader.php';
 		God_Seo_Growth_Loader::init();
 	}
@@ -145,6 +146,7 @@ final class God_Seo_Main {
 		new God_Seo_Frontend();
 		new God_Seo_Rest_Api();
 		new God_Seo_Admin();
+		add_action( 'admin_enqueue_scripts', array( 'God_Seo_Admin_Navigation', 'assets' ), 30 );
 
 		if ( is_admin() ) {
 			new God_Seo_Metabox();
