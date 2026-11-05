@@ -3,11 +3,13 @@
 	'use strict';
 	const shell = document.querySelector('.god-shell');
 	if (!shell) return;
-	const brands = (window.GodSeoNavigation || {}).brands || {};
+	const cfg = window.GodSeoNavigation || {};
+	const brands = cfg.brands || {};
+	const tools = cfg.tools || [];
+	const sections = cfg.sections || {};
 	const dialog = shell.querySelector('.god-tool-dialog');
 	const open = shell.querySelector('.god-shell-search');
 	const search = shell.querySelector('#god-tool-search');
-	const select = shell.querySelector('#god-tool-select');
 	const links = Array.from(shell.querySelectorAll('[data-tool-index]'));
 	const normalize = (text) => String(text).toLowerCase().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[۰-۹]/g, (n) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(n))).replace(/[\u200c\u200d]/g, ' ').replace(/\s+/g, ' ').trim();
 	const index = links.map((link) => normalize(link.textContent + ' ' + link.dataset.keywords));
@@ -23,48 +25,55 @@
 		shell.querySelector('.god-tool-empty').hidden = count > 0;
 	}
 	function sync(view, focus) {
-		const matching = links.find((link) => link.dataset.toolView === view && (link.dataset.godFocus || '') === (focus || '')) || links.find((link) => link.dataset.toolView === view);
-		syncBrand(matching ? matching.dataset.toolBrand : shell.dataset.brand);
-		if (!matching) return;
-		const section = matching.dataset.toolSection;
+		// Read product ownership from the same PHP registry that renders the links.
+		const matching = tools.find((tool) => tool.view === view && tool.focus === (focus || '')) || tools.find((tool) => tool.view === view);
+		const workspace = matching ? matching.workspace : shell.dataset.workspace;
+		if (!workspace) return;
 		shell.dataset.view = view;
-		shell.dataset.section = section;
-		shell.querySelectorAll('[data-god-section]').forEach((link) => {
-			if (link.dataset.godSection === section) link.setAttribute('aria-current', 'page');
-			else link.removeAttribute('aria-current');
+		shell.dataset.focus = matching ? matching.focus : '';
+		shell.dataset.workspace = workspace;
+		shell.dataset.section = workspace;
+		syncBrand(workspace);
+		shell.querySelectorAll('[data-workspace-panel]').forEach((panel) => { panel.hidden = panel.dataset.workspacePanel !== workspace; });
+		shell.querySelectorAll('[data-workspace-link]').forEach((link) => {
+			const linkView = link.dataset.godGrowth ? 'growth:' + link.dataset.godGrowth : link.dataset.godView;
+			const on = !!matching && linkView === matching.view && (link.dataset.godFocus || '') === matching.focus;
+			if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
 		});
-		const primary = shell.querySelector('[data-god-section="' + section + '"]');
-		if (primary) {
-			const menu = document.querySelector('#toplevel_page_god-seo');
-			if (menu) {
-				menu.classList.remove('wp-not-current-submenu');
-				menu.classList.add('wp-has-current-submenu', 'wp-menu-open');
-				const topLink = menu.querySelector(':scope > a');
-				if (topLink) {
-					topLink.classList.remove('wp-not-current-submenu');
-					topLink.classList.add('wp-has-current-submenu', 'wp-menu-open');
-				}
-			}
-			const productPages = { 'growth:statistics': 'god-statistics', 'growth:speed': 'god-seo-speed-doctor', 'growth:snippets': 'god-seo-snippets' };
-			const page = productPages[view] || new URL(primary.href).searchParams.get('page');
-			document.querySelectorAll('#toplevel_page_god-seo .wp-submenu a').forEach((link) => {
-				const on = new URL(link.href).searchParams.get('page') === page;
-				link.classList.toggle('current', on);
-				link.parentElement.classList.toggle('current', on);
-				if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+		document.querySelectorAll('.god-connections').forEach((connections) => {
+			let available = false;
+			connections.querySelectorAll('[data-connection-workspace]').forEach((panel) => {
+				panel.hidden = panel.dataset.connectionWorkspace !== workspace || !panel.querySelector('a');
+				if (!panel.hidden) available = true;
 			});
-		}
-		Array.from(select.options).forEach((option) => {
-			option.hidden = option.dataset.section !== section;
-			option.disabled = option.hidden;
+			connections.hidden = !available;
 		});
-		select.value = matching.dataset.toolIndex;
+		const section = sections[workspace];
+		if (!section) return;
+		const page = section[1];
+		const menu = document.querySelector('#toplevel_page_god-seo');
+		if (menu) {
+			menu.classList.remove('wp-not-current-submenu');
+			menu.classList.add('wp-has-current-submenu', 'wp-menu-open');
+			const topLink = menu.querySelector(':scope > a');
+			if (topLink) {
+				topLink.classList.remove('wp-not-current-submenu');
+				topLink.classList.add('wp-has-current-submenu', 'wp-menu-open');
+			}
+		}
+		document.querySelectorAll('#toplevel_page_god-seo .wp-submenu a').forEach((link) => {
+			const on = new URL(link.href).searchParams.get('page') === page;
+			link.classList.toggle('current', on);
+			link.parentElement.classList.toggle('current', on);
+			if (on) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+		});
 	}
+
 	function syncBrand(id) {
 		if (!id) return;
 		shell.dataset.brand = id;
 		const wrapper = shell.closest('.god-seo-admin-wrap, .gsg-wrap');
-		if (wrapper) wrapper.dataset.brand = id;
+		if (wrapper) { wrapper.dataset.brand = id; wrapper.dataset.workspace = id; }
 		shell.querySelectorAll('[data-god-product]').forEach((link) => {
 			if (link.dataset.godProduct === id) link.setAttribute('aria-current', 'page');
 			else link.removeAttribute('aria-current');
@@ -106,10 +115,6 @@
 			dialog.close();
 		}
 	}));
-	select.addEventListener('change', () => {
-		const link = links.find((item) => item.dataset.toolIndex === select.value);
-		if (link) link.click();
-	});
 	search.addEventListener('input', filter);
 	dialog.addEventListener('keydown', (event) => {
 		if (event.key === 'Escape') {
@@ -136,5 +141,5 @@
 		}
 	});
 	document.addEventListener('god-seo:navigate', (event) => sync(event.detail.view, event.detail.focus));
-	sync(shell.dataset.view, new URL(window.location.href).searchParams.get('focus'));
+	sync(shell.dataset.view, shell.dataset.focus || new URL(window.location.href).searchParams.get('focus'));
 })();

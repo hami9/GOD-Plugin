@@ -3,7 +3,7 @@
  * Plugin Name:       GOD Plugins – SEO, Rocket, Coder & Statistics
  * Plugin URI:        https://hami9.ir/
  * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
- * Version:           2.5.0
+ * Version:           2.5.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.5.0' );
+define( 'GOD_SEO_VERSION', '2.5.1' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );

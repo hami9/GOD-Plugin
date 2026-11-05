@@ -188,10 +188,11 @@ class God_Seo_Growth_Admin {
 				</button>
 			</div>
 			<div class="gsg-layout">
-				<main class="gsg-main" id="gsg-main" aria-live="polite" aria-busy="true">
+				<main class="gsg-main" id="gsg-main" tabindex="-1" aria-live="polite" aria-busy="true">
 					<div class="gsg-loading">در حال بارگذاری…</div>
 				</main>
 			</div>
+			<?php God_Seo_Admin_Navigation::render_connections( 'growth:' . $tab ); ?>
 			<dialog class="gsg-dialog" id="gsg-dialog" closedby="any" aria-labelledby="gsg-dialog-title">
 				<div class="gsg-dialog-head">
 					<strong id="gsg-dialog-title">نتیجه</strong>

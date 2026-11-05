@@ -20,7 +20,6 @@
 	let prefillUrl = wrap.getAttribute('data-prefill-url') || '';
 	let tableSeq = 0;
 	let range = 30;
-	const sectionStates = new Map();
 	const aiOn = !!cfg.ai;
 	const allowed = (item) => aiOn || !item.ai; // AI is an optional layer: hide AI-only buttons when it's off.
 
@@ -295,7 +294,7 @@
 		})));
 	}
 
-	function section(sec, index, first) {
+	function section(sec) {
 		if (sec.type === 'actions') return renderActions(sec);
 		if (sec.type === 'form' && !allowed(sec)) return null;
 		const inner = {
@@ -303,20 +302,12 @@
 			output: (s) => h('pre', { class: 'gsg-output', text: s.text })
 		}[sec.type];
 		if (!inner) return null;
-		const children = [
+		return h('section', { class: 'gsg-card gsg-sec-' + sec.type }, [
+			sec.title ? h('h3', { text: sec.title }) : null,
 			sec.desc && sec.type !== 'bars' ? h('p', { class: 'gsg-muted', text: sec.desc }) : null,
 			sec.desc && sec.type === 'bars' && sec.items.length ? h('p', { class: 'gsg-muted', text: sec.desc }) : null,
 			inner(sec)
-		];
-		if (!sec.title) return h('section', { class: 'gsg-card gsg-sec-' + sec.type }, children);
-		const key = JSON.stringify([current, index, sec.title]);
-		const open = sectionStates.has(key) ? sectionStates.get(key) : first || ['form', 'checks', 'note'].includes(sec.type);
-		const details = h('details', { class: 'gsg-card gsg-section-details gsg-sec-' + sec.type, open: open }, [
-			h('summary', null, h('h3', { text: sec.title })),
-			...children
 		]);
-		details.addEventListener('toggle', () => sectionStates.set(key, details.open));
-		return details;
 	}
 
 	function scoreRing(score) {
@@ -351,13 +342,9 @@
 				k.hint ? h('span', { class: 'gsg-kpi-hint', text: k.hint }) : null
 			]))));
 		}
-		let firstSection = true;
-		(data.sections || []).forEach((s, index) => {
-			const el = section(s, index, firstSection);
-			if (el) {
-				main.appendChild(el);
-				if (s.type !== 'actions') firstSection = false;
-			}
+		(data.sections || []).forEach((s) => {
+			const el = section(s);
+			if (el) main.appendChild(el);
 		});
 	}
 
@@ -398,7 +385,11 @@
 		url.searchParams.delete('url');
 		if (url.href !== window.location.href) window.history.pushState(null, '', url);
 		prefillUrl = '';
-		load(tab, false);
+		const loading = load(tab, false);
+		const sequence = loadSequence;
+		loading.then(() => {
+			if (sequence === loadSequence) main.focus({ preventScroll: true });
+		});
 		main.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 	}
 
@@ -406,6 +397,7 @@
 	wrap.addEventListener('click', (event) => {
 		const link = event.target.closest('a[data-god-growth]');
 		if (!link || !wrap.contains(link) || event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+		if (link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
 		const tab = link.getAttribute('data-god-growth');
 		if (!tabs.has(tab)) return;
 		event.preventDefault();

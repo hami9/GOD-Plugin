@@ -1165,73 +1165,45 @@
 		const views = new Map(Array.from(adminWrap.querySelectorAll('.god-seo-view')).map((view) => [view.id.replace('god-seo-view-', ''), view]));
 		const initialTab = adminWrap.getAttribute('data-initial-tab') || 'modules';
 		const initialSubfocus = adminWrap.getAttribute('data-initial-subfocus') || '';
-		const pickers = new Map();
-
-		// Keep each tool in place so switching preserves in-progress form values.
-		views.forEach((view, key) => {
-			if (['modules', 'wizard'].includes(key)) return;
-			const cards = Array.from(view.querySelectorAll('.god-seo-card')).filter((card) => !card.parentElement.closest('.god-seo-card'));
-			if (cards.length < 2) return;
-			const bar = document.createElement('div');
-			bar.className = 'god-seo-tool-picker';
-			bar.hidden = true;
-			const label = document.createElement('label');
-			label.htmlFor = 'god-tool-' + key;
-			label.textContent = 'ابزار این بخش';
-			const select = document.createElement('select');
-			select.id = label.htmlFor;
-			cards.forEach((card, index) => {
-				if (!card.id) card.id = 'god-tool-card-' + key + '-' + index;
-				const heading = card.querySelector('h2, h3');
-				const option = document.createElement('option');
-				option.value = card.id;
-				option.textContent = heading ? heading.textContent.trim() : 'ابزار ' + (index + 1);
-				select.appendChild(option);
-				if (card.parentElement.classList.contains('god-seo-grid-2')) card.parentElement.classList.add('god-seo-tool-group');
-			});
-			bar.append(label, select);
-			view.prepend(bar);
-			pickers.set(key, { cards, select });
-			select.addEventListener('change', () => navigate(key, select.value, true));
-		});
+		const toolRegistry = (window.GodSeoNavigation || {}).tools || [];
 
 		function switchView(navKey, focus, moveFocus) {
-			if (!views.has(navKey)) return false;
+			// Old audit bookmarks for shared settings now open the suite workspace.
+			const moved = toolRegistry.find((tool) => tool.view === 'system' && tool.focus === focus);
+			if (navKey === 'seo-audit' && moved) navKey = moved.view;
+			if (!views.has(navKey)) return null;
 			const view = views.get(navKey);
 			views.forEach((item) => {
 				const on = item === view;
 				item.classList.toggle('active', on);
 				item.hidden = !on;
 			});
-			const target = focus ? document.getElementById(focus) : null;
-			const safeTarget = target && view.contains(target) ? target : null;
-			const picker = pickers.get(navKey);
-			let activeTarget = safeTarget || view;
-			if (picker) {
-				const targetCard = safeTarget ? picker.cards.find((card) => card === safeTarget || card.contains(safeTarget)) : null;
-				const selected = targetCard || picker.cards.find((card) => card.id === picker.select.value) || picker.cards[0];
-				picker.select.value = selected.id;
-				picker.cards.forEach((card) => { card.hidden = card !== selected; });
-				view.querySelectorAll('.god-seo-tool-group').forEach((group) => {
-					group.hidden = !picker.cards.some((card) => group.contains(card) && !card.hidden);
-				});
-				activeTarget = safeTarget || selected;
+			let target = focus ? document.getElementById(focus) : null;
+			if (!target || !view.contains(target)) {
+				const firstTool = toolRegistry.find((tool) => tool.view === navKey);
+				target = firstTool && firstTool.focus ? document.getElementById(firstTool.focus) : null;
 			}
+			const safeTarget = target && view.contains(target) ? target : null;
 			if (moveFocus) {
-				const heading = activeTarget.querySelector('h2, h3') || activeTarget;
+				const destination = safeTarget || view;
+				const heading = destination.querySelector('h2, h3') || destination;
 				heading.setAttribute('tabindex', '-1');
 				heading.focus({ preventScroll: true });
+				const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+				destination.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' });
 			}
-			document.dispatchEvent(new CustomEvent('god-seo:navigate', { detail: { view: navKey, focus: activeTarget !== view ? activeTarget.id : '' } }));
-			return true;
+			const route = { view: navKey, focus: safeTarget ? safeTarget.id : '' };
+			document.dispatchEvent(new CustomEvent('god-seo:navigate', { detail: route }));
+			return route;
 		}
 
 		function navigate(navKey, focus, moveFocus) {
-			if (!switchView(navKey, focus, moveFocus)) return;
+			const route = switchView(navKey, focus, moveFocus);
+			if (!route) return;
 			const url = new URL(window.location.href);
 			url.searchParams.set('page', 'god-seo');
-			url.searchParams.set('tab', navKey);
-			if (focus && views.get(navKey).contains(document.getElementById(focus))) url.searchParams.set('focus', focus);
+			url.searchParams.set('tab', route.view);
+			if (route.focus) url.searchParams.set('focus', route.focus);
 			else url.searchParams.delete('focus');
 			url.hash = '';
 			window.history.pushState(null, '', url);

@@ -30,17 +30,10 @@ class God_Seo_Admin {
 	/** Keep legacy callbacks registered while showing only the main destinations. */
 	public function compact_admin_menus() {
 		global $submenu;
-		$labels = array(
-			'god-seo' => 'پیشخوان',
-			'god-seo-titles' => 'سئو و لینک‌ها',
-			'god-seo-growth' => 'رشد و آمار',
-			'god-statistics' => 'GOD Statistics',
-			'god-seo-ai' => 'محتوا و AI',
-			'god-seo-speed' => 'سرعت و کش',
-			'god-seo-speed-doctor' => 'Rocket Doctor',
-			'god-seo-tools' => 'ابزار و تنظیمات',
-			'god-seo-snippets' => 'GOD Coder',
-		);
+		$labels = array();
+		foreach ( God_Seo_Admin_Navigation::sections() as $section ) {
+			$labels[ $section[1] ] = $section[0];
+		}
 		$items = isset( $submenu['god-seo'] ) ? $submenu['god-seo'] : array();
 		$hidden = array();
 		foreach ( $items as $item ) {
@@ -88,32 +81,15 @@ class God_Seo_Admin {
 	/** Highlight the primary destination for bookmarked legacy routes. */
 	public function active_admin_menu( $submenu_file ) {
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
 		if ( 'god-seo' !== $page && 0 !== strpos( $page, 'god-seo-' ) && 'god-statistics' !== $page ) {
 			return $submenu_file;
 		}
-		if ( '' === $tab && in_array( $page, array( 'god-statistics', 'god-seo-speed-doctor', 'god-seo-snippets' ), true ) ) {
-			return $page;
-		}
-		if ( 'god-seo-growth' === $page ) {
-			$product_pages = array( 'statistics' => 'god-statistics', 'speed' => 'god-seo-speed-doctor', 'snippets' => 'god-seo-snippets' );
-			if ( isset( $product_pages[ $tab ] ) ) {
-				return $product_pages[ $tab ];
-			}
-		}
-		if ( 'god-seo-growth' === $page || 'god-statistics' === $page ) {
-			return in_array( $tab, array( 'speed', 'assets' ), true ) ? 'god-seo-speed' : ( in_array( $tab, array( 'snippets', 'settings' ), true ) ? 'god-seo-tools' : ( in_array( $tab, array( 'geo', 'ai-strategy', 'ai-usage' ), true ) ? 'god-seo-ai' : 'god-seo-growth' ) );
-		}
-		if ( 'god-seo-speed-doctor' === $page || 'god-seo-speed' === $page || 'speed' === $tab ) {
-			return 'god-seo-speed';
-		}
-		if ( in_array( $page, array( 'god-seo-tools', 'god-seo-wizard', 'god-seo-snippets', 'god-seo-role-manager', 'god-seo-audit', 'god-seo-analytics' ), true ) || in_array( $tab, array( 'wizard', 'seo-audit' ), true ) ) {
-			return 'god-seo-tools';
-		}
-		if ( in_array( $page, array( 'god-seo-ai', 'god-seo-help' ), true ) || in_array( $tab, array( 'ai-visibility', 'content-ai', 'llms-txt' ), true ) ) {
-			return 'god-seo-ai';
-		}
-		return 'god-seo' === $page && ( '' === $tab || 'modules' === $tab ) ? 'god-seo' : 'god-seo-titles';
+		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+		$focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) : '';
+		$route = God_Seo_Admin_Navigation::resolve_route( $page, $tab, $focus );
+		$sections = God_Seo_Admin_Navigation::sections();
+		$workspace = God_Seo_Admin_Navigation::workspace_for( $route[0], $route[1] );
+		return isset( $sections[ $workspace ] ) ? $sections[ $workspace ][1] : $submenu_file;
 	}
 
 	/**
@@ -416,41 +392,14 @@ class God_Seo_Admin {
 		global $wpdb;
 
 		$current_page     = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'god-seo';
-		$initial_tab      = 'modules';
-		$initial_subfocus = '';
-
-		$page_map = array(
-			'god-seo'                  => array( 'modules', '' ),
-			'god-seo-links'            => array( 'links-redirects', 'god-seo-lg-card-main' ),
-			'god-seo-ai'               => array( 'ai-visibility', '' ),
-			'god-seo-analytics'        => array( 'seo-audit', 'god-seo-card-analytics' ),
-			'god-seo-general'          => array( 'titles', 'god-seo-card-general-wc' ),
-			'god-seo-titles'           => array( 'titles', 'god-seo-card-titles-meta' ),
-			'god-seo-sitemap'          => array( 'titles', 'god-seo-card-sitemap-settings' ),
-			'god-seo-schema'           => array( 'titles', 'god-seo-card-schema-templates' ),
-			'god-seo-instant-indexing' => array( 'titles', 'god-seo-card-instant-indexing' ),
-			'god-seo-role-manager'     => array( 'seo-audit', 'god-seo-card-role-manager' ),
-			'god-seo-404-monitor'      => array( 'links-redirects', 'god-seo-card-404-monitor' ),
-			'god-seo-redirections'     => array( 'links-redirects', 'god-seo-card-redirections' ),
-			'god-seo-audit'            => array( 'seo-audit', '' ),
-			'god-seo-speed'            => array( 'speed', '' ),
-			'god-seo-tools'            => array( 'seo-audit', 'god-seo-card-status-tools' ),
-			'god-seo-wizard'           => array( 'wizard', '' ),
-			'god-seo-help'             => array( 'content-ai', '' ),
-		);
-
-		if ( isset( $page_map[ $current_page ] ) ) {
-			$initial_tab      = $page_map[ $current_page ][0];
-			$initial_subfocus = $page_map[ $current_page ][1];
-		}
-		if ( isset( $_GET['tab'] ) ) {
-			$initial_tab = sanitize_key( wp_unslash( $_GET['tab'] ) );
-		}
-		if ( ! in_array( $initial_tab, array( 'modules', 'ai-visibility', 'content-ai', 'llms-txt', 'links-redirects', 'titles', 'seo-audit', 'speed', 'wizard' ), true ) ) {
+		$requested_tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
+		$requested_focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) : '';
+		$route = God_Seo_Admin_Navigation::resolve_route( $current_page, $requested_tab, $requested_focus );
+		$initial_tab = $route[0];
+		$initial_subfocus = $route[1];
+		if ( ! in_array( $initial_tab, array( 'modules', 'ai-visibility', 'content-ai', 'llms-txt', 'links-redirects', 'titles', 'seo-audit', 'system', 'speed', 'wizard' ), true ) ) {
 			$initial_tab = 'modules';
-		}
-		if ( isset( $_GET['focus'] ) ) {
-			$initial_subfocus = sanitize_key( wp_unslash( $_GET['focus'] ) );
+			$initial_subfocus = '';
 		}
 
 		// Configuration, secrets and site-wide data are for administrators only; lower
@@ -1524,8 +1473,6 @@ class God_Seo_Admin {
 						<?php endforeach; ?>
 					</div>
 				</div>
-
-				<!-- Keyword Rank Tracker & Migration Tools -->
 				<div class="god-seo-grid-2" style="margin-top:20px;">
 					<div class="god-seo-card" id="god-seo-card-analytics">
 						<h3>آنالیتیکس و ردیاب جایگاه کلمات کلیدی (Keyword Rank Tracker PRO)</h3>
@@ -1555,7 +1502,23 @@ class God_Seo_Admin {
 							</table>
 						</div>
 					</div>
+					<div class="god-seo-card" id="god-seo-card-robots">
+						<h3>ویرایشگر پیشرفته فایل <code>robots.txt</code></h3>
+						<p class="god-seo-muted">دستورات سفارشی زیر همراه با قوانین ربات‌های هوش مصنوعی و آدرس نقشه سایت به خروجی <code>/robots.txt</code> تزریق می‌شوند:</p>
+						<form class="god-seo-settings-form" data-option-group="god_seo_options">
+							<textarea name="custom_robots_txt" rows="6" class="god-seo-input-full" dir="ltr" placeholder="User-agent: *&#10;Disallow: /wp-admin/&#10;Allow: /wp-admin/admin-ajax.php"><?php echo esc_textarea( isset( $options['custom_robots_txt'] ) ? $options['custom_robots_txt'] : '' ); ?></textarea>
+							<div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
+								<button type="submit" class="god-seo-btn-primary">ذخیره قوانین robots.txt</button>
+								<a href="<?php echo esc_url( home_url( '/robots.txt' ) ); ?>" target="_blank" class="god-seo-btn-sm">مشاهده زنده /robots.txt ↗</a>
+							</div>
+						</form>
+					</div>
+				</div>
+			</section>
 
+			<section class="god-seo-view" id="god-seo-view-system">
+				<h2>مدیریت GOD Plugins</h2>
+				<div class="god-seo-grid-2">
 					<div class="god-seo-card" id="god-seo-card-status-tools">
 						<h3>آمار و ابزارها، درون‌ریزی و پشتیبان‌گیری (Status &amp; Tools)</h3>
 						<p class="god-seo-muted">تولید دسته‌ای متا و Alt با AvalAI، درون‌ریزی ۱ کلیکی، و پشتیبان‌گیری JSON/CSV:</p>
@@ -1569,22 +1532,6 @@ class God_Seo_Admin {
 							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="purge_rocket">پاکسازی کامل کش سرعت و پیش‌بارگذاری نقشه سایت</button>
 						</div>
 					</div>
-				</div>
-
-				<!-- Robots.txt Editor & System Status -->
-				<div class="god-seo-grid-2" style="margin-top:20px;">
-					<div class="god-seo-card" id="god-seo-card-robots">
-						<h3>ویرایشگر پیشرفته فایل <code>robots.txt</code></h3>
-						<p class="god-seo-muted">دستورات سفارشی زیر همراه با قوانین ربات‌های هوش مصنوعی و آدرس نقشه سایت به خروجی <code>/robots.txt</code> تزریق می‌شوند:</p>
-						<form class="god-seo-settings-form" data-option-group="god_seo_options">
-							<textarea name="custom_robots_txt" rows="6" class="god-seo-input-full" dir="ltr" placeholder="User-agent: *&#10;Disallow: /wp-admin/&#10;Allow: /wp-admin/admin-ajax.php"><?php echo esc_textarea( isset( $options['custom_robots_txt'] ) ? $options['custom_robots_txt'] : '' ); ?></textarea>
-							<div style="margin-top:10px;display:flex;gap:10px;align-items:center;">
-								<button type="submit" class="god-seo-btn-primary">ذخیره قوانین robots.txt</button>
-								<a href="<?php echo esc_url( home_url( '/robots.txt' ) ); ?>" target="_blank" class="god-seo-btn-sm">مشاهده زنده /robots.txt ↗</a>
-							</div>
-						</form>
-					</div>
-
 					<div class="god-seo-card" id="god-seo-card-system">
 						<h3>وضعیت سیستم، سرور و جداول دیتابیس (System Status)</h3>
 						<div tabindex="0" role="region" aria-label="وضعیت سیستم" class="god-seo-table-wrapper">
@@ -1602,7 +1549,6 @@ class God_Seo_Admin {
 						</div>
 					</div>
 				</div>
-
 				<!-- Role Manager Card -->
 				<?php if ( class_exists( 'God_Seo_Role_Manager' ) && function_exists( 'wp_roles' ) ) :
 					$rm_caps  = God_Seo_Role_Manager::get_capabilities();
@@ -2100,6 +2046,8 @@ class God_Seo_Admin {
 
 			<?php endif; // $is_admin: configuration views. ?>
 
+			<?php God_Seo_Admin_Navigation::render_connections( $initial_tab, $initial_subfocus ); ?>
+
 			<!-- Credit Footer -->
 			<footer class="god-seo-credit-footer" style="margin-top:24px;padding:14px 20px;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:12.5px;color:#475569;">
 				<div><strong>GOD Plugins v<?php echo esc_html( GOD_SEO_VERSION ); ?></strong> — ابزارهای سئو، سرعت، آمار و کدنویسی</div>
@@ -2133,8 +2081,8 @@ class God_Seo_Admin {
 			'speed'            => 'speed',
 			'seo-analysis'     => 'seo-audit',
 			'analytics'        => 'seo-audit',
-			'role-manager'     => 'seo-audit',
-			'integrations'     => 'seo-audit',
+			'role-manager'     => 'system',
+			'integrations'     => 'system',
 		);
 		return isset( $map[ $tab ] ) ? $map[ $tab ] : 'modules';
 	}
