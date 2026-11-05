@@ -496,7 +496,7 @@ class God_Seo_Admin {
 					<?php foreach ( $all_modules as $mod_id => $mod ) :
 						$is_on = ! isset( $module_states[ $mod_id ] ) || ! empty( $module_states[ $mod_id ] );
 						?>
-						<div class="god-seo-module-card <?php echo $is_on ? 'is-active' : ''; ?>">
+						<div id="god-seo-module-<?php echo esc_attr( $mod_id ); ?>" class="god-seo-module-card <?php echo $is_on ? 'is-active' : ''; ?>">
 							<div class="god-seo-module-card-top">
 								<div class="god-seo-module-icon">
 									<?php if ( ! empty( $mod['brand'] ) ) : ?>
