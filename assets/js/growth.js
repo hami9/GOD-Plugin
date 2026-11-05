@@ -17,6 +17,7 @@
 	const initialTab = current;
 	const tabs = new Set(cfg.tabs || [current]);
 	let loadSequence = 0;
+	let navigationUrl = window.location.pathname + window.location.search;
 	let prefillUrl = wrap.getAttribute('data-prefill-url') || '';
 	let tableSeq = 0;
 	let range = 30;
@@ -302,7 +303,7 @@
 			output: (s) => h('pre', { class: 'gsg-output', text: s.text })
 		}[sec.type];
 		if (!inner) return null;
-		return h('section', { class: 'gsg-card gsg-sec-' + sec.type }, [
+		return h('section', { class: 'gsg-card gsg-sec-' + sec.type, id: sec.id || null, tabindex: sec.id ? '-1' : null }, [
 			sec.title ? h('h3', { text: sec.title }) : null,
 			sec.desc && sec.type !== 'bars' ? h('p', { class: 'gsg-muted', text: sec.desc }) : null,
 			sec.desc && sec.type === 'bars' && sec.items.length ? h('p', { class: 'gsg-muted', text: sec.desc }) : null,
@@ -349,6 +350,15 @@
 	}
 
 	/* ---------------- navigation ---------------- */
+	function focusSection() {
+		let id;
+		try { id = decodeURIComponent(window.location.hash.slice(1)); } catch (e) { return; }
+		const target = id && document.getElementById(id);
+		if (!target || !main.contains(target)) return;
+		target.focus({ preventScroll: true });
+		target.scrollIntoView({ block: 'start' });
+	}
+
 	async function load(tab, refresh) {
 		if (!tabs.has(tab)) tab = initialTab;
 		const sequence = ++loadSequence;
@@ -365,7 +375,10 @@
 			const params = { range: range };
 			if (refresh) params.refresh = 1;
 			const data = await api('report/' + encodeURIComponent(tab), null, params);
-			if (sequence === loadSequence) render(data);
+			if (sequence === loadSequence) {
+				render(data);
+				if (!refresh) focusSection();
+			}
 		} catch (e) {
 			if (sequence === loadSequence) {
 				main.replaceChildren(h('div', { class: 'gsg-note is-bad' }, [
@@ -383,7 +396,9 @@
 		const url = new URL(window.location.href);
 		url.searchParams.set('tab', tab);
 		url.searchParams.delete('url');
+		url.hash = '';
 		if (url.href !== window.location.href) window.history.pushState(null, '', url);
+		navigationUrl = url.pathname + url.search;
 		prefillUrl = '';
 		const loading = load(tab, false);
 		const sequence = loadSequence;
@@ -405,6 +420,12 @@
 	});
 	window.addEventListener('popstate', () => {
 		const url = new URL(window.location.href);
+		const nextUrl = url.pathname + url.search;
+		if (nextUrl === navigationUrl) {
+			focusSection();
+			return;
+		}
+		navigationUrl = nextUrl;
 		prefillUrl = url.searchParams.get('url') || '';
 		const tab = url.searchParams.get('tab');
 		load(tabs.has(tab) ? tab : initialTab, false);

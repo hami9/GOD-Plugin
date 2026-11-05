@@ -101,6 +101,39 @@ const { chromium } = require('playwright');
 		assert(await page.locator('#god-seo-view-speed form button[type="submit"]').isVisible());
 		console.log('PASS legacy routes, shared system separation and complete Rocket settings with Save');
 
+		await visit('page=god-seo-growth&tab=geo');
+		await waitReport();
+		await page.locator('#gsg-refresh').click();
+		await waitReport();
+		const geoChecks = page.locator('.gsg-sec-checks').filter({ has: page.getByRole('heading', { name: 'زیرساخت GEO', exact: true }) });
+		assert.equal(await geoChecks.locator('.gsg-check-actions a').count(), 4);
+		const aeoLink = geoChecks.locator('a[href="#gsg-geo-content"]');
+		const geoRequests = reportRequests.length;
+		await aeoLink.click();
+		await page.waitForLoadState('networkidle');
+		assert.equal(reportRequests.length, geoRequests, 'AEO anchor must not reload its report');
+		assert.equal(await page.evaluate(() => document.activeElement.id), 'gsg-geo-content');
+		await page.reload();
+		await waitReport();
+		assert.equal(await page.evaluate(() => document.activeElement.id), 'gsg-geo-content', 'Direct fragment must focus after report rendering');
+		await ownLink('growth:keywords').click();
+		await waitReport();
+		assert.equal(new URL(page.url()).hash, '', 'Switching reports must clear the old fragment');
+		await page.goBack();
+		await waitReport();
+		assert.equal(await page.evaluate(() => document.activeElement.id), 'gsg-geo-content', 'Back must restore the content anchor');
+		const settingsLinks = await geoChecks.locator('a:not([href^="#"])').evaluateAll((links) => links.map((link) => ({ label: link.textContent, url: link.href })));
+		for (const link of settingsLinks) {
+			await visit('page=god-seo-growth&tab=geo');
+			await waitReport();
+			await page.getByRole('link', { name: link.label, exact: true }).click();
+			const target = new URL(link.url).hash;
+			await page.locator(target).waitFor();
+			const bounds = await page.locator(target).boundingBox();
+			assert(bounds.y < 900 && bounds.y + bounds.height > 0, link.label + ' must open its exact settings card');
+		}
+		console.log('PASS GEO action links, exact settings targets, AEO anchor, reload and history');
+
 		await visit('page=god-seo-titles');
 		const reportCount = reportRequests.length;
 		const connections = page.locator('[data-connection-workspace="seo"]');

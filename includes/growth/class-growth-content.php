@@ -1492,13 +1492,25 @@ class God_Seo_Growth_Content {
 				'miss'  => 'کمبودها',
 			),
 			array_slice( $weak, 0, 30 ),
-			'همه محتواها آمادگی خوبی دارند.'
+			'همه محتواها آمادگی خوبی دارند.',
+			'',
+			array(),
+			'gsg-geo-content'
 		);
 
 		// 5. Infrastructure checks.
 		$c        = array();
 		$llms     = god_seo()->modules->is_active( 'llms-txt' );
-		$c[]      = God_Seo_Growth_Report::check( $llms ? 'pass' : 'fail', 'llms.txt', $llms ? 'فعال: ' . home_url( '/llms.txt' ) : 'غیرفعال', 'ماژول LLMs.txt را فعال کنید.', array( 'priority' => 'high' ) );
+		$settings_link = static function ( $tab, $focus, $label ) {
+			return array(
+				'label' => $label,
+				'url'   => add_query_arg( array( 'page' => 'god-seo', 'tab' => $tab, 'focus' => $focus ), admin_url( 'admin.php' ) ) . '#' . $focus,
+			);
+		};
+		$c[] = God_Seo_Growth_Report::check( $llms ? 'pass' : 'fail', 'llms.txt', $llms ? 'فعال: ' . home_url( '/llms.txt' ) : 'غیرفعال', 'ماژول LLMs.txt را فعال کنید.', array(
+			'priority' => 'high',
+			'link'     => $llms ? $settings_link( 'llms-txt', 'god-seo-card-llms-settings', 'تنظیمات LLMs.txt' ) : $settings_link( 'modules', 'god-seo-module-llms-txt', 'فعال‌سازی ماژول LLMs.txt' ),
+		) );
 		$policies = God_Seo_Helper::get_opt( 'god_seo_options', 'ai_bots_policy', array() );
 		$blocked  = array();
 		foreach ( array( 'OAI-SearchBot', 'ChatGPT-User', 'PerplexityBot', 'Google-Extended', 'ClaudeBot', 'GPTBot' ) as $bot ) {
@@ -1506,10 +1518,19 @@ class God_Seo_Growth_Content {
 				$blocked[] = $bot;
 			}
 		}
-		$c[] = God_Seo_Growth_Report::check( empty( $blocked ) ? 'pass' : 'warn', 'دسترسی ربات‌های جستجوی AI', empty( $blocked ) ? 'ربات‌های جستجوی AI اجازه خزش دارند.' : 'مسدود: ' . implode( '، ', $blocked ), 'حداقل OAI-SearchBot، ChatGPT-User و PerplexityBot را باز بگذارید تا در پاسخ‌ها استناد شوید.', array( 'priority' => 'very_high' ) );
+		$c[] = God_Seo_Growth_Report::check( empty( $blocked ) ? 'pass' : 'warn', 'دسترسی ربات‌های جستجوی AI', empty( $blocked ) ? 'ربات‌های جستجوی AI اجازه خزش دارند.' : 'مسدود: ' . implode( '، ', $blocked ), 'حداقل OAI-SearchBot، ChatGPT-User و PerplexityBot را باز بگذارید تا در پاسخ‌ها استناد شوید.', array(
+			'priority' => 'very_high',
+			'link'     => $settings_link( 'ai-visibility', 'god-seo-card-ai-bots', 'مدیریت دسترسی ربات‌های AI' ),
+		) );
 		$ai  = god_seo()->ai->get_settings();
-		$c[] = God_Seo_Growth_Report::check( ! empty( $ai['competitors'] ) ? 'pass' : 'warn', 'تعریف رقبا برای سهم صدا', ! empty( $ai['competitors'] ) ? 'رقبا: ' . $ai['competitors'] : 'رقبا تعریف نشده‌اند.', 'نام رقبا را در تنظیمات AvalAI وارد کنید.', array( 'priority' => 'low' ) );
-		$c[] = God_Seo_Growth_Report::check( $avg >= 60 ? 'pass' : 'warn', 'ساختار محتوای قابل نقل (AEO)', 'میانگین آمادگی: ' . $avg . '/100', 'سوال + پاسخ مستقیم، جدول، FAQ و خلاصه AI به محتواها اضافه کنید.', array( 'priority' => 'high' ) );
+		$c[] = God_Seo_Growth_Report::check( ! empty( $ai['competitors'] ) ? 'pass' : 'warn', 'تعریف رقبا برای سهم صدا', ! empty( $ai['competitors'] ) ? 'رقبا: ' . $ai['competitors'] : 'رقبا تعریف نشده‌اند.', 'نام رقبا را در تنظیمات AvalAI وارد کنید.', array(
+			'priority' => 'low',
+			'link'     => $settings_link( 'content-ai', 'god-seo-card-ai-settings', 'تعریف رقبا در AvalAI' ),
+		) );
+		$c[] = God_Seo_Growth_Report::check( $avg >= 60 ? 'pass' : 'warn', 'ساختار محتوای قابل نقل (AEO)', 'میانگین آمادگی: ' . $avg . '/100', 'سوال + پاسخ مستقیم، جدول، FAQ و خلاصه AI به محتواها اضافه کنید.', array(
+			'priority' => 'high',
+			'link'     => array( 'label' => 'بررسی و ویرایش محتواها', 'url' => '#gsg-geo-content' ),
+		) );
 		$r->checks( 'زیرساخت GEO', $c );
 		$r->score_from_checks();
 		return $r->to_array();

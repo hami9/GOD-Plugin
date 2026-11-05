@@ -104,9 +104,10 @@ class God_Seo_Growth_Report {
 	 * @param string $empty   Empty-state message.
 	 * @param string $desc    Description.
 	 * @param array  $row_actions Optional row actions: [{label, action, arg_key, confirm}].
+	 * @param string $id Optional section anchor for direct navigation.
 	 * @return $this
 	 */
-	public function table( $title, $columns, $rows, $empty = '', $desc = '', $row_actions = array() ) {
+	public function table( $title, $columns, $rows, $empty = '', $desc = '', $row_actions = array(), $id = '' ) {
 		$this->data['sections'][] = array(
 			'type'        => 'table',
 			'title'       => $title,
@@ -115,6 +116,7 @@ class God_Seo_Growth_Report {
 			'rows'        => array_values( $rows ),
 			'empty'       => $empty ? $empty : 'داده‌ای برای نمایش وجود ندارد.',
 			'row_actions' => $row_actions,
+			'id'          => sanitize_key( $id ),
 		);
 		return $this;
 	}
