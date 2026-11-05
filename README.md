@@ -16,7 +16,7 @@ GOD Plugins brings GOD SEO, GOD Rocket, GOD Coder and GOD Statistics into one Wo
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
 ![PHP](https://img.shields.io/badge/PHP-7.4+-777bb4.svg)
-![Release](https://img.shields.io/github/v/release/hami9/GOD-SEO-GEO-SPEED-plugin?color=green)
+![Release](https://img.shields.io/github/v/release/hami9/GOD-Plugin?color=green)
 
 ---
 
@@ -181,7 +181,7 @@ SEO reports are grouped in the **GOD SEO** workspace. Speed, snippets and visito
 
 ## Install
 
-1. Download [`god-seo.zip`](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases/latest) from the [Releases](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases) page.
+1. Download [`god-seo.zip`](https://github.com/hami9/GOD-Plugin/releases/latest) from the [Releases](https://github.com/hami9/GOD-Plugin/releases) page.
 2. In your WordPress dashboard, navigate to **Plugins > Add New > Upload Plugin**.
 3. Select `god-seo.zip`, click **Install Now**, and then **Activate Plugin**.
 4. Open **GOD Plugins** and choose GOD SEO, GOD Rocket, GOD Coder or GOD Statistics. Each product has its own grouped navigation. Use `Ctrl/Cmd+K` to open a specific tool.
