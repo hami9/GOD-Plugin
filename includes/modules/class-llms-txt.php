@@ -17,6 +17,17 @@ class God_Seo_Llms_Txt {
 		add_filter( 'query_vars', array( $this, 'register_query_vars' ) );
 		add_action( 'template_redirect', array( $this, 'maybe_render_llms_txt' ), 1 );
 		add_action( 'wp_head', array( $this, 'output_geo_citation_meta' ), 4 );
+		add_action( 'save_post', array( __CLASS__, 'invalidate_cache' ) );
+		add_action( 'deleted_post', array( __CLASS__, 'invalidate_cache' ) );
+		foreach ( array( 'edited_term', 'delete_term', 'set_object_terms' ) as $hook ) {
+			add_action( $hook, array( __CLASS__, 'invalidate_cache' ) );
+		}
+		foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
+			add_action( $hook, array( __CLASS__, 'invalidate_meta_cache' ), 10, 3 );
+		}
+		foreach ( array( 'added_option', 'updated_option', 'deleted_option' ) as $hook ) {
+			add_action( $hook, array( __CLASS__, 'invalidate_option_cache' ) );
+		}
 	}
 
 	/**
@@ -39,22 +50,34 @@ class God_Seo_Llms_Txt {
 	}
 
 	/**
-	 * Intercept /llms.txt and /llms-full.txt requests even if permalinks haven't been flushed.
+	 * Resolve only this site's root files, including installations in a subdirectory.
+	 *
+	 * @param string $uri Request URI.
+	 * @return string
 	 */
-	public function maybe_render_llms_txt() {
-		$mode = get_query_var( 'god_seo_llms' );
-		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		$path = wp_parse_url( $uri, PHP_URL_PATH );
-
-		if ( empty( $mode ) && is_string( $path ) ) {
-			if ( preg_match( '#/llms\.txt$#i', $path ) ) {
-				$mode = 'summary';
-			} elseif ( preg_match( '#/llms-full\.txt$#i', $path ) ) {
-				$mode = 'full';
+	public static function mode_from_uri( $uri ) {
+		$path = wp_parse_url( (string) $uri, PHP_URL_PATH );
+		$root = trailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
+		foreach ( array( 'llms.txt' => 'summary', 'llms-full.txt' => 'full' ) as $file => $mode ) {
+			if ( is_string( $path ) && 0 === strcasecmp( $root . $file, $path ) ) {
+				return $mode;
 			}
 		}
+		return '';
+	}
 
-		if ( empty( $mode ) ) {
+	/** Serve after WordPress content policies have initialized, with query-var compatibility. */
+	public function maybe_render_llms_txt( $wp = null ) {
+		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) $_SERVER['REQUEST_METHOD'] ) : 'GET';
+		if ( is_admin() || ! in_array( $method, array( 'GET', 'HEAD' ), true ) || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || ( is_object( $wp ) && ! empty( $wp->query_vars['rest_route'] ) ) ) {
+			return;
+		}
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
+		$mode = self::mode_from_uri( $uri );
+		if ( '' === $mode ) {
+			$mode = is_object( $wp ) && isset( $wp->query_vars['god_seo_llms'] ) ? $wp->query_vars['god_seo_llms'] : get_query_var( 'god_seo_llms' );
+		}
+		if ( ! in_array( $mode, array( 'summary', 'full' ), true ) || ! god_seo()->modules->is_active( 'llms-txt' ) ) {
 			return;
 		}
 
@@ -69,11 +92,69 @@ class God_Seo_Llms_Txt {
 		status_header( 200 );
 		header( 'Content-Type: text/markdown; charset=utf-8' );
 		header( 'X-Robots-Tag: index, follow' );
-		header( 'Cache-Control: public, max-age=3600' );
+		// The server body cache is invalidated immediately. Do not let a browser or
+		// CDN keep a fresh copy after content becomes password-protected or private.
+		header( self::can_cache_public_response() ? 'Cache-Control: public, max-age=0, s-maxage=0, must-revalidate' : 'Cache-Control: private, no-store' );
 
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-		echo $this->build_llms_markdown( 'full' === $mode );
+		if ( 'HEAD' !== $method ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo $this->get_public_markdown( 'full' === $mode );
+		}
 		exit;
+	}
+
+	/** Shared caching is only safe for anonymous, non-personalized output. */
+	public static function can_cache_public_response() {
+		if ( is_admin() || is_user_logged_in() || ! empty( $_COOKIE ) ) {
+			return false;
+		}
+		foreach ( array( 'god_seo_post_is_publicly_readable', 'woocommerce_product_get_price', 'woocommerce_product_variation_get_price', 'woocommerce_currency', 'wc_price' ) as $filter ) {
+			if ( false !== has_filter( $filter ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Cache only the public request path; admin previews use the uncached builder. */
+	public function get_public_markdown( $is_full = false ) {
+		if ( ! self::can_cache_public_response() ) {
+			return $this->build_llms_markdown( $is_full );
+		}
+		$revision = (string) get_option( 'god_seo_llms_revision', '0' );
+		$key = 'god_seo_llms_' . ( $is_full ? 'full_' : 'summary_' ) . md5( $revision . '|' . home_url( '/' ) . '|' . get_locale() . '|' . implode( ',', get_post_types( array( 'public' => true ) ) ) );
+		$body = get_transient( $key );
+		if ( is_string( $body ) ) {
+			return $body;
+		}
+		$body = $this->build_llms_markdown( $is_full );
+		if ( strlen( $body ) <= 1024 * 1024 ) {
+			set_transient( $key, $body, HOUR_IN_SECONDS );
+		}
+		return $body;
+	}
+
+	/** A new key prevents an in-flight old build from repopulating a current cache. */
+	public static function invalidate_cache() {
+		update_option( 'god_seo_llms_revision', wp_generate_uuid4(), false );
+	}
+
+	public static function invalidate_meta_cache( $meta_id, $post_id, $key ) {
+		if ( in_array( $key, array( '_god_seo_description', '_price', '_regular_price', '_sale_price' ), true ) ) {
+			self::invalidate_cache();
+		}
+	}
+
+	public static function invalidate_option_cache( $option ) {
+		if ( in_array( $option, array( 'god_seo_llms', 'god_seo_modules', 'god_seo_options', 'active_plugins', 'blogname', 'blogdescription', 'home', 'siteurl', 'permalink_structure', 'woocommerce_currency', 'woocommerce_price_num_decimals', 'woocommerce_price_decimal_sep', 'woocommerce_price_thousand_sep', 'woocommerce_currency_pos' ), true ) ) {
+			self::invalidate_cache();
+		}
+	}
+
+	/** Keep generated headings and descriptions on one bounded Markdown line. */
+	private static function markdown_line( $text, $length = 500 ) {
+		$text = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $text ) ) );
+		return wp_html_excerpt( $text, $length, '' );
 	}
 
 	/**
@@ -84,8 +165,15 @@ class God_Seo_Llms_Txt {
 	 */
 	public function build_llms_markdown( $is_full = false ) {
 		$settings  = get_option( 'god_seo_llms', array() );
-		$sitename  = get_bloginfo( 'name' );
-		$sitedesc  = ! empty( $settings['site_summary'] ) ? $settings['site_summary'] : get_bloginfo( 'description' );
+		$sitename  = self::markdown_line( get_bloginfo( 'name' ), 200 );
+		if ( '' === $sitename ) {
+			$sitename = (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST );
+			$sitename = '' !== $sitename ? $sitename : 'Website';
+		}
+		$sitedesc  = self::markdown_line( ! empty( $settings['site_summary'] ) ? $settings['site_summary'] : get_bloginfo( 'description' ) );
+		if ( '' === $sitedesc ) {
+			$sitedesc = 'Official website information and public resources.';
+		}
 		$max_items = ! empty( $settings['max_posts'] ) ? max( 5, min( 100, (int) $settings['max_posts'] ) ) : 25;
 
 		$lines   = array();
@@ -93,12 +181,15 @@ class God_Seo_Llms_Txt {
 		$lines[] = '';
 		$lines[] = '> ' . $sitedesc;
 		$lines[] = '';
+		$lines[] = '- [Official Website](' . esc_url_raw( home_url( '/' ) ) . ')';
+		if ( ! empty( $settings['enable_llms_full_txt'] ) ) {
+			$lines[] = '- [Full Context Version](' . esc_url_raw( home_url( '/llms-full.txt' ) ) . ')';
+		}
+		$lines[] = '';
 
 		if ( ! empty( $settings['ai_citation_note'] ) ) {
 			$lines[] = '## دستورالعمل استناد برای مدل‌های هوش مصنوعی (AI Citation Guidelines)';
 			$lines[] = $settings['ai_citation_note'];
-			$lines[] = '- Official Website: ' . home_url( '/' );
-			$lines[] = '- Full Context Version: ' . home_url( '/llms-full.txt' );
 			if ( god_seo()->modules->is_active( 'sitemap' ) && ( ! class_exists( 'God_Seo_Ownership' ) || God_Seo_Ownership::owns( 'sitemap' ) ) ) {
 				$lines[] = '- XML Sitemap: ' . home_url( '/sitemap_index.xml' );
 			}
@@ -202,7 +293,9 @@ class God_Seo_Llms_Txt {
 	 * Output GEO (Generative Engine Optimization) citation meta tags in <head>.
 	 */
 	public function output_geo_citation_meta() {
-		echo '<link rel="llms-txt" href="' . esc_url( home_url( '/llms.txt' ) ) . '" />' . "\n";
+		if ( ! empty( God_Seo_Helper::get_opt( 'god_seo_llms', 'enable_llms_txt', 0 ) ) ) {
+			echo '<link rel="llms-txt" href="' . esc_url( home_url( '/llms.txt' ) ) . '" />' . "\n";
+		}
 
 		if ( ! is_singular() ) {
 			return;

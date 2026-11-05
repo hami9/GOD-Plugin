@@ -11,7 +11,7 @@
 
 GOD Plugins brings GOD SEO, GOD Rocket, GOD Coder and GOD Statistics into one WordPress suite. GOD Security and GOD Sync are upcoming products. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![Version](https://img.shields.io/badge/version-2.5.0-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.5.1-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
@@ -20,20 +20,50 @@ GOD Plugins brings GOD SEO, GOD Rocket, GOD Coder and GOD Statistics into one Wo
 
 ---
 
+## Preview
+
+Screenshots from a local demo installation. The demo installation has no production traffic.
+
+<table>
+  <tr>
+    <th>GOD SEO</th>
+    <th>GOD Rocket</th>
+  </tr>
+  <tr>
+    <td><a href="docs/previews/seo.png"><img src="docs/previews/seo.png" alt="GOD SEO workspace" width="600" /></a></td>
+    <td><a href="docs/previews/rocket.png"><img src="docs/previews/rocket.png" alt="GOD Rocket workspace" width="600" /></a></td>
+  </tr>
+  <tr>
+    <th>GOD Coder</th>
+    <th>GOD Statistics</th>
+  </tr>
+  <tr>
+    <td><a href="docs/previews/coder.png"><img src="docs/previews/coder.png" alt="GOD Coder workspace" width="600" /></a></td>
+    <td><a href="docs/previews/statistics.png"><img src="docs/previews/statistics.png" alt="GOD Statistics workspace" width="600" /></a></td>
+  </tr>
+</table>
+
+**Related tools**
+
+![SEO widgets linking to related products](docs/previews/connections.png)
+
+**Mobile navigation**
+
+<a href="docs/previews/mobile.png"><img src="docs/previews/mobile.png" alt="GOD SEO workspace on mobile" width="280" /></a>
+
 ## Overview
 
 **GOD SEO & GOD Rocket** is an open-source suite that brings SEO, structured data, page caching/asset optimization, first-party analytics and an optional AI layer into one plugin. It covers many features people use in commercial SEO and caching plugins, but it is not a drop-in replacement for them and has not been benchmarked against them.
 
 Designed specifically for Iranian e-commerce and content publishers, it includes native integrations for **AvalAI**, **Torob**, **Emalls**, **Aparat**, **Shamsi (Jalali) dates**, plus **Generative Engine Optimization (GEO)** helpers: AI-referral traffic classification (ChatGPT, Gemini, Claude, Perplexity) and model-response probes. Probes ask a model about your brand; they do not measure live visibility inside consumer AI search products.
 
-![GOD SEO Dashboard](assets/images/dashboard.png)
 
 ---
 
 ## Features
 
 ### 1. SEO & Schema Engine
-- **Grouped navigation**: six main sections plus direct WordPress menu entries for GOD Statistics, GOD Coder and Rocket Doctor. The overview lists every tool with direct links and shows module controls by default. A shared tool selector and local search (`Ctrl/Cmd+K`) provide quick access. Previous page URLs remain available.
+- **Product workspaces**: GOD SEO, GOD Rocket, GOD Coder and GOD Statistics each keep their own tools together, with shared controls under GOD Plugins. Related settings remain visible together. Cross-product widgets link to the relevant tools without loading extra reports. The overview and local search (`Ctrl/Cmd+K`) retain direct access to every tool and previous page URLs remain available.
 - **6-Step Interactive Setup Wizard**: Guided onboarding (`Getting Started` -> `Your Site` -> `Analytics & AI` -> `Sitemaps` -> `Optimization` -> `Ready`) with **Easy**, **Advanced**, and **Custom JSON Mode** plus automatic server compatibility verification.
 - **Rank Math Exact Snippet Editor Modal («پیش نمایش اسنیپت ویرایشگر»)**:
   - Sub-tabs for **General (عمومی)** and **Social (شبکه‌های اجتماعی)**.
@@ -61,7 +91,6 @@ Designed specifically for Iranian e-commerce and content publishers, it includes
 ### 2. Generative Engine Optimization & AI Search Visibility
 Optimize and audit how AI search engines (ChatGPT Search, Perplexity, Google Gemini, and Claude) discover, understand, and cite your website.
 
-![AI Search Visibility](assets/images/ai-visibility.png)
 
 - **AI Visibility probes**: asks AI models about your brand and competitors and parses mentions, links and sentiment from the answers. These are model probes, not measurements of real AI-search rankings.
 - **Optional `/llms.txt` export**: `/llms.txt` and `/llms-full.txt` summaries of public content (password-protected and non-public posts are excluded). Google Search does not use llms.txt; treat it as an optional export.
@@ -72,7 +101,7 @@ Optimize and audit how AI search engines (ChatGPT Search, Perplexity, Google Gem
 ### 3. GOD Rocket Speed & Caching Engine
 A page cache and asset optimization engine. Results depend on your theme, plugins and hosting; no specific PageSpeed score is guaranteed. Lab scores (Lighthouse) and field Core Web Vitals are different measurements.
 
-![GOD Rocket Speed Engine](assets/images/speed-engine.png)
+![GOD Rocket workspace](docs/previews/rocket.png)
 
 - **Full-Page Disk HTML Cache**: cached pages are served in `template_redirect` after core canonical redirects (WordPress still boots, theme rendering is skipped). Separate mobile cache and an optional logged-in cache kept in an access-denied directory. Pages that set cookies, send `Cache-Control: private/no-store`, or define `DONOTCACHEPAGE` are never cached.
 - **Per-Post & Per-Product Optimization Metabox («تنظیمات GOD Rocket»)**:
@@ -98,7 +127,7 @@ A page cache and asset optimization engine. Results depend on your theme, plugin
 - **WooCommerce Cart Fragments**: Automatically disables `wc-cart-fragments` AJAX overhead when the cart is empty, drastically reducing server load.
 
 ### 5. Growth Hub — Strategy, Analytics & Diagnostics (v2.3.0)
-A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data-driven reports. Heavy audits load only in wp-admin/REST and are cached; the public site only gets a ~3.6 KB (gzipped) tracker plus optional snippet/asset rules.
+SEO reports are grouped in the **GOD SEO** workspace. Speed, snippets and visitor reports live in **GOD Rocket**, **GOD Coder** and **GOD Statistics**. The suite includes 25 data-driven reports. Heavy audits load only in wp-admin/REST and are cached; the public site only gets a ~3.6 KB (gzipped) tracker plus optional snippet/asset rules.
 
 - **Strategy OS — Foundation → Growth → Operation**: live checklists per stage, weighted maturity score, daily health snapshots and week-over-week alerts (organic drop, 404 spikes, LCP regressions, AI-traffic growth).
 - **Lightweight first-party tracker**: classifies every visit (organic search, AI search — ChatGPT/Perplexity/Gemini/Copilot/Claude —, social, referral, paid, direct), samples real-user Core Web Vitals (LCP, INP, CLS, TTFB, FCP) and attributes WooCommerce orders to SEO. Beacons are appended to a buffer file (no DB write, no full WordPress boot) and folded into daily tables every 5 minutes. Raw IPs and user IDs are not stored (see Privacy below for what is).
@@ -155,8 +184,8 @@ A single admin screen (**GOD SEO › هاب رشد و تحلیل**) with 25 data
 1. Download [`god-seo.zip`](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases/latest) from the [Releases](https://github.com/hami9/GOD-SEO-GEO-SPEED-plugin/releases) page.
 2. In your WordPress dashboard, navigate to **Plugins > Add New > Upload Plugin**.
 3. Select `god-seo.zip`, click **Install Now**, and then **Activate Plugin**.
-4. Open **GOD SEO** and choose Overview, SEO & Links, Growth & Statistics, Content & AI, Speed & Cache, or Tools & Settings. Use the tool selector or `Ctrl/Cmd+K` to open a specific tool, including GOD Coder and GOD Statistics.
-5. Open **GOD SEO › رشد و آمار** and follow the *Foundation → Growth → Operation* checklist. Everything works without an AI key; add an AvalAI key later if you want the optional AI layer.
+4. Open **GOD Plugins** and choose GOD SEO, GOD Rocket, GOD Coder or GOD Statistics. Each product has its own grouped navigation. Use `Ctrl/Cmd+K` to open a specific tool.
+5. In GOD SEO, open the strategy report and follow the *Foundation → Growth → Operation* checklist. Everything works without an AI key; add an AvalAI key later if you want the optional AI layer.
 
 **Requirements:** WordPress 6.0+, PHP 7.4+ (8.2+ recommended), WP-Cron or a real server cron (GOD Statistics aggregates every 5 minutes). WooCommerce is optional.
 

@@ -23,8 +23,9 @@ class God_Seo_Admin_Navigation {
 		return $brands;
 	}
 
-	public static function brand_for( $view, $focus = '' ) {
-		if ( in_array( $view, array( 'modules', 'wizard', 'growth:settings' ), true ) ) {
+	/** Product ownership is shared by menus, links, headers and the browser. */
+	public static function workspace_for( $view, $focus = '' ) {
+		if ( in_array( $view, array( 'modules', 'wizard', 'system', 'growth:settings' ), true ) ) {
 			return 'plugins';
 		}
 		if ( in_array( $view, array( 'speed', 'growth:speed', 'growth:assets' ), true ) ) {
@@ -36,42 +37,74 @@ class God_Seo_Admin_Navigation {
 		if ( 'growth:statistics' === $view ) {
 			return 'statistics';
 		}
-		if ( 'seo-audit' === $view && in_array( $focus, array( 'god-seo-card-status-tools', 'god-seo-card-role-manager', 'god-seo-card-system' ), true ) ) {
+		if ( 'seo-audit' === $view && self::is_system_focus( $focus ) ) {
 			return 'plugins';
 		}
 		return 'seo';
 	}
 
+	public static function brand_for( $view, $focus = '' ) {
+		return self::workspace_for( $view, $focus );
+	}
+
 	public static function sections() {
 		return array(
-			'overview' => array( 'پیشخوان', 'god-seo', 'modules', 'edit_posts' ),
-			'seo'      => array( 'سئو و لینک‌ها', 'god-seo-titles', 'titles', 'manage_options' ),
-			'growth'   => array( 'رشد و آمار', 'god-seo-growth', 'growth:strategy', 'manage_options' ),
-			'ai'       => array( 'محتوا و AI', 'god-seo-ai', 'ai-visibility', 'edit_posts' ),
-			'speed'    => array( 'سرعت و کش', 'god-seo-speed', 'speed', 'manage_options' ),
-			'tools'    => array( 'ابزار و تنظیمات', 'god-seo-tools', 'seo-audit', 'manage_options' ),
+			'plugins'    => array( 'GOD Plugins — مدیریت مجموعه', 'god-seo', 'modules', 'edit_posts' ),
+			'seo'        => array( 'GOD SEO — سئو و محتوا', 'god-seo-titles', 'titles', 'edit_posts' ),
+			'rocket'     => array( 'GOD Rocket — سرعت و کش', 'god-seo-speed', 'speed', 'manage_options' ),
+			'coder'      => array( 'GOD Coder — قطعه کدها', 'god-seo-snippets', 'growth:snippets', 'manage_options' ),
+			'statistics' => array( 'GOD Statistics — آمار بازدید', 'god-statistics', 'growth:statistics', 'manage_options' ),
 		);
 	}
 
 	public static function growth_section( $tab ) {
-		if ( in_array( $tab, array( 'speed', 'assets' ), true ) ) {
-			return 'speed';
-		}
-		if ( in_array( $tab, array( 'snippets', 'settings' ), true ) ) {
-			return 'tools';
-		}
-		if ( in_array( $tab, array( 'ai-strategy', 'geo', 'ai-usage' ), true ) ) {
-			return 'ai';
-		}
-		return 'growth';
+		return self::workspace_for( 'growth:' . $tab );
 	}
 
-	public static function section_for( $view ) {
-		if ( 0 === strpos( $view, 'growth:' ) ) {
-			return self::growth_section( substr( $view, 7 ) );
+	public static function section_for( $view, $focus = '' ) {
+		return self::workspace_for( $view, $focus );
+	}
+
+	private static function is_system_focus( $focus ) {
+		return in_array( $focus, array( 'god-seo-card-status-tools', 'god-seo-card-role-manager', 'god-seo-card-system' ), true );
+	}
+
+	/** Resolve old bookmarks and current links without changing their capability checks. */
+	public static function resolve_route( $page, $tab = '', $focus = '' ) {
+		$routes = array(
+			'god-seo' => array( 'modules', '' ),
+			'god-seo-links' => array( 'links-redirects', 'god-seo-lg-card-main' ),
+			'god-seo-ai' => array( 'ai-visibility', '' ),
+			'god-seo-analytics' => array( 'seo-audit', 'god-seo-card-analytics' ),
+			'god-seo-general' => array( 'titles', 'god-seo-card-general-wc' ),
+			'god-seo-titles' => array( 'titles', 'god-seo-card-titles-meta' ),
+			'god-seo-sitemap' => array( 'titles', 'god-seo-card-sitemap-settings' ),
+			'god-seo-schema' => array( 'titles', 'god-seo-card-schema-templates' ),
+			'god-seo-instant-indexing' => array( 'titles', 'god-seo-card-instant-indexing' ),
+			'god-seo-role-manager' => array( 'system', 'god-seo-card-role-manager' ),
+			'god-seo-404-monitor' => array( 'links-redirects', 'god-seo-card-404-monitor' ),
+			'god-seo-redirections' => array( 'links-redirects', 'god-seo-card-redirections' ),
+			'god-seo-audit' => array( 'seo-audit', '' ),
+			'god-seo-speed' => array( 'speed', '' ),
+			'god-seo-tools' => array( 'system', 'god-seo-card-status-tools' ),
+			'god-seo-wizard' => array( 'wizard', '' ),
+			'god-seo-help' => array( 'content-ai', '' ),
+			'god-seo-growth' => array( 'growth:strategy', '' ),
+			'god-seo-speed-doctor' => array( 'growth:speed', '' ),
+			'god-seo-snippets' => array( 'growth:snippets', '' ),
+			'god-statistics' => array( 'growth:statistics', '' ),
+		);
+		$route = isset( $routes[ $page ] ) ? $routes[ $page ] : $routes['god-seo'];
+		if ( '' !== $tab ) {
+			$route = array( 0 === strpos( $route[0], 'growth:' ) ? 'growth:' . preg_replace( '/^growth:/', '', $tab ) : $tab, '' );
 		}
-		$map = array( 'modules' => 'overview', 'titles' => 'seo', 'links-redirects' => 'seo', 'seo-audit' => 'tools', 'ai-visibility' => 'ai', 'content-ai' => 'ai', 'llms-txt' => 'ai', 'speed' => 'speed', 'wizard' => 'tools' );
-		return isset( $map[ $view ] ) ? $map[ $view ] : 'overview';
+		if ( '' !== $focus ) {
+			$route[1] = $focus;
+		}
+		if ( 'seo-audit' === $route[0] && self::is_system_focus( $route[1] ) ) {
+			$route[0] = 'system';
+		}
+		return $route;
 	}
 
 	/** Every entry is a real link; no REST request is needed to find a tool. */
@@ -100,10 +133,10 @@ class God_Seo_Admin_Navigation {
 			array( 'speed', 'speed', 'god-seo-card-speed-comparison', 'راهنمای قابلیت‌های سرعت', 'comparison wp rocket مقایسه' ),
 			array( 'tools', 'seo-audit', 'god-seo-card-site-audit', 'تحلیلگر سئو', 'audit آنالیز' ),
 			array( 'tools', 'seo-audit', 'god-seo-card-analytics', 'ردیاب رتبه کلمات', 'analytics rank keyword' ),
-			array( 'tools', 'seo-audit', 'god-seo-card-role-manager', 'مدیریت دسترسی', 'roles permissions' ),
-			array( 'tools', 'seo-audit', 'god-seo-card-status-tools', 'وضعیت سیستم و درون‌ریزی', 'import export backup خروجی' ),
+			array( 'plugins', 'system', 'god-seo-card-role-manager', 'مدیریت دسترسی', 'roles permissions' ),
+			array( 'plugins', 'system', 'god-seo-card-status-tools', 'وضعیت سیستم و درون‌ریزی', 'import export backup خروجی' ),
 			array( 'tools', 'seo-audit', 'god-seo-card-robots', 'ویرایش robots.txt', 'robots ربات خزنده' ),
-			array( 'tools', 'seo-audit', 'god-seo-card-system', 'گزارش فنی سیستم', 'php server memory سرور حافظه' ),
+			array( 'plugins', 'system', 'god-seo-card-system', 'گزارش فنی سیستم', 'php server memory سرور حافظه' ),
 			array( 'tools', 'wizard', '', 'راه‌اندازی', 'setup wizard جادوگر' ),
 		);
 		$tools = array();
@@ -112,16 +145,119 @@ class God_Seo_Admin_Navigation {
 			if ( ! current_user_can( $cap ) ) {
 				continue;
 			}
-			$tools[] = array( 'section' => $row[0], 'view' => $row[1], 'focus' => $row[2], 'label' => $row[3], 'keywords' => $row[4], 'url' => add_query_arg( array_filter( array( 'page' => 'god-seo', 'tab' => $row[1], 'focus' => $row[2] ) ), admin_url( 'admin.php' ) ) );
+			$groups = array( 'modules' => 'مدیریت مجموعه', 'titles' => 'تنظیمات سئو', 'links-redirects' => 'لینک‌ها و مسیرها', 'ai-visibility' => 'محتوا و هوش مصنوعی', 'content-ai' => 'محتوا و هوش مصنوعی', 'llms-txt' => 'محتوا و هوش مصنوعی', 'seo-audit' => 'گزارش‌ها و بررسی سئو', 'speed' => 'تنظیمات سرعت', 'system' => 'مدیریت و تنظیمات', 'wizard' => 'مدیریت و تنظیمات' );
+			$workspace = self::workspace_for( $row[1], $row[2] );
+			$tools[] = array( 'section' => $workspace, 'workspace' => $workspace, 'group' => $groups[ $row[1] ], 'view' => $row[1], 'focus' => $row[2], 'label' => $row[3], 'keywords' => $row[4], 'url' => add_query_arg( array_filter( array( 'page' => 'god-seo', 'tab' => $row[1], 'focus' => $row[2] ) ), admin_url( 'admin.php' ) ) );
 		}
 		if ( current_user_can( 'manage_options' ) && class_exists( 'God_Seo_Growth_Admin' ) ) {
 			foreach ( God_Seo_Growth_Admin::nav() as $group => $items ) {
 				foreach ( $items as $tab => $label ) {
-					$tools[] = array( 'section' => self::growth_section( $tab ), 'view' => 'growth:' . $tab, 'focus' => '', 'label' => $label, 'keywords' => $group . ' ' . $tab, 'url' => add_query_arg( array( 'page' => 'god-seo-growth', 'tab' => $tab ), admin_url( 'admin.php' ) ) );
+					$tools[] = array( 'section' => self::growth_section( $tab ), 'workspace' => self::growth_section( $tab ), 'group' => $group, 'view' => 'growth:' . $tab, 'focus' => '', 'label' => $label, 'keywords' => $group . ' ' . $tab, 'url' => add_query_arg( array( 'page' => 'god-seo-growth', 'tab' => $tab ), admin_url( 'admin.php' ) ) );
 				}
 			}
 		}
 		return $tools;
+	}
+
+	/** Native links work across the two renderers and without JavaScript. */
+	private static function link_attributes( $tool ) {
+		if ( 0 === strpos( $tool['view'], 'growth:' ) ) {
+			echo 'data-god-growth="' . esc_attr( substr( $tool['view'], 7 ) ) . '"';
+		} else {
+			echo 'data-god-view="' . esc_attr( $tool['view'] ) . '" data-god-focus="' . esc_attr( $tool['focus'] ) . '"';
+		}
+	}
+
+	/** All groups in the active product remain visible. */
+	public static function render_workspace( $view, $focus = '' ) {
+		$tools = self::tools();
+		$workspace = self::workspace_for( $view, $focus );
+		$active = null;
+		foreach ( $tools as $tool ) {
+			if ( $tool['view'] === $view && ( null === $active || $tool['focus'] === $focus ) ) {
+				$active = $tool;
+			}
+			if ( null !== $active && $active['focus'] === $focus ) {
+				break;
+			}
+		}
+		?>
+		<nav class="god-workspace-nav" aria-label="ابزارهای محصول">
+			<?php foreach ( self::sections() as $id => $section ) : ?>
+				<?php
+				$groups = array();
+				foreach ( $tools as $tool ) {
+					if ( $tool['workspace'] === $id ) {
+						$groups[ $tool['group'] ][] = $tool;
+					}
+				}
+				if ( empty( $groups ) || ! current_user_can( $section[3] ) ) { continue; }
+				?>
+				<div class="god-workspace-panel" data-workspace-panel="<?php echo esc_attr( $id ); ?>" <?php echo $workspace !== $id ? 'hidden' : ''; ?>>
+					<h2><?php echo esc_html( $section[0] ); ?></h2>
+					<div class="god-workspace-groups">
+						<?php foreach ( $groups as $label => $items ) : ?>
+							<section class="god-workspace-group">
+								<h3><?php echo esc_html( $label ); ?></h3>
+								<?php foreach ( $items as $tool ) : ?>
+									<a href="<?php echo esc_url( $tool['url'] ); ?>" data-workspace-link="<?php echo esc_attr( $id ); ?>" <?php self::link_attributes( $tool ); ?> <?php echo null !== $active && $active['view'] === $tool['view'] && $active['focus'] === $tool['focus'] ? 'aria-current="page"' : ''; ?>><?php echo esc_html( $tool['label'] ); ?></a>
+								<?php endforeach; ?>
+							</section>
+						<?php endforeach; ?>
+					</div>
+				</div>
+			<?php endforeach; ?>
+		</nav>
+		<?php
+	}
+
+	/** Related product links describe real tools and do not load extra reports. */
+	public static function render_connections( $view, $focus = '' ) {
+		$connections = array(
+			'seo' => array(
+				array( 'growth:speed', '', 'GOD Rocket Doctor', 'مشکل‌های سرعت صفحات را بررسی کنید.' ),
+				array( 'growth:statistics', '', 'GOD Statistics', 'بازدیدها و مسیر ورود کاربران را ببینید.' ),
+				array( 'growth:snippets', '', 'GOD Coder', 'کدهای سفارشی مورد نیاز سایت را مدیریت کنید.' ),
+			),
+			'rocket' => array(
+				array( 'growth:page-audit', '', 'بررسی صفحه در GOD SEO', 'محتوا و وضعیت فنی یک صفحه را بررسی کنید.' ),
+				array( 'growth:snippets', '', 'GOD Coder', 'قطعه کدهای سفارشی مرتبط با سایت را مدیریت کنید.' ),
+			),
+			'statistics' => array(
+				array( 'growth:performance', '', 'عملکرد جستجو در GOD SEO', 'صفحات و ترافیک ارگانیک را بررسی کنید.' ),
+				array( 'growth:ctr', '', 'فرصت‌های CTR در GOD SEO', 'فرصت‌های بهبود کلیک در جستجو را پیدا کنید.' ),
+			),
+			'coder' => array(
+				array( 'growth:assets', '', 'مدیریت فایل‌ها در GOD Rocket', 'بارگذاری فایل‌های JS و CSS را برای صفحات تنظیم کنید.' ),
+			),
+		);
+		$tools = self::tools();
+		$workspace = self::workspace_for( $view, $focus );
+		$panels = array();
+		foreach ( $connections as $id => $items ) {
+			foreach ( $items as $item ) {
+				foreach ( $tools as $tool ) {
+					if ( $tool['view'] === $item[0] && $tool['focus'] === $item[1] ) {
+						$panels[ $id ][] = array( $tool, $item );
+					}
+				}
+			}
+		}
+		if ( empty( $panels ) ) {
+			return;
+		}
+		?>
+		<section class="god-connections" aria-label="ابزارهای مرتبط در مجموعه" <?php echo empty( $panels[ $workspace ] ) ? 'hidden' : ''; ?>>
+			<h2>ابزارهای مرتبط در مجموعه</h2>
+			<?php foreach ( $panels as $id => $items ) : ?>
+				<div class="god-connection-panel" data-connection-workspace="<?php echo esc_attr( $id ); ?>" <?php echo $workspace !== $id ? 'hidden' : ''; ?>>
+					<?php foreach ( $items as $entry ) : $tool = $entry[0]; $item = $entry[1]; ?>
+						<a class="god-connection-widget" href="<?php echo esc_url( $tool['url'] ); ?>" data-connection-product="<?php echo esc_attr( $tool['workspace'] ); ?>" <?php self::link_attributes( $tool ); ?>><img src="<?php echo esc_url( God_Seo_Helper::brand( $tool['workspace'], 'icon-64' ) ); ?>" alt="" width="40" height="40" /><strong><?php echo esc_html( $item[2] ); ?></strong><span><?php echo esc_html( $item[3] ); ?></span></a>
+					<?php endforeach; ?>
+				</div>
+			<?php endforeach; ?>
+		</section>
+		<?php
 	}
 
 	/** A visible directory keeps every available tool discoverable on the overview. */
@@ -159,16 +295,16 @@ class God_Seo_Admin_Navigation {
 		}
 		wp_enqueue_style( 'god-seo-shell', GOD_SEO_URL . 'assets/css/admin-shell.css', array(), GOD_SEO_VERSION );
 		wp_enqueue_script( 'god-seo-navigation', GOD_SEO_URL . 'assets/js/admin-navigation.js', array(), GOD_SEO_VERSION, true );
-		wp_localize_script( 'god-seo-navigation', 'GodSeoNavigation', array( 'brands' => self::brands() ) );
+		wp_localize_script( 'god-seo-navigation', 'GodSeoNavigation', array( 'brands' => self::brands(), 'tools' => self::tools(), 'sections' => self::sections() ) );
 	}
 
 	public static function render( $view, $focus = '' ) {
 		$sections = self::sections();
-		$current  = self::section_for( $view );
 		$tools    = self::tools();
 		$brands   = self::brands();
 		$focus    = '' === $focus && isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) : $focus;
 		$brand_id = self::brand_for( $view, $focus );
+		$current  = $brand_id;
 		$brand    = $brands[ $brand_id ];
 		$products = array(
 			'seo'        => array( 'titles', 'god-seo-card-titles-meta', 'god-seo-titles', 'edit_posts', 'سئو و محتوا' ),
@@ -180,7 +316,7 @@ class God_Seo_Admin_Navigation {
 			$products['seo'] = array( 'content-ai', 'god-seo-card-ai-chat', 'god-seo-ai', 'edit_posts', 'سئو و محتوا' );
 		}
 		?>
-		<div class="god-shell" data-view="<?php echo esc_attr( $view ); ?>" data-section="<?php echo esc_attr( $current ); ?>" data-brand="<?php echo esc_attr( $brand_id ); ?>">
+		<div class="god-shell" data-view="<?php echo esc_attr( $view ); ?>" data-focus="<?php echo esc_attr( $focus ); ?>" data-section="<?php echo esc_attr( $current ); ?>" data-workspace="<?php echo esc_attr( $brand_id ); ?>" data-brand="<?php echo esc_attr( $brand_id ); ?>">
 			<header class="god-shell-head">
 				<div class="god-shell-brand"><a class="god-brand-logo" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo' ) ); ?>" data-god-view="modules" data-god-focus="" data-god-product="plugins" aria-label="پیشخوان GOD Plugins" <?php echo 'plugins' === $brand_id ? 'aria-current="page"' : ''; ?>><img src="<?php echo esc_url( $brand['logo'] ); ?>" alt="<?php echo esc_attr( $brand['label'] ); ?>" width="<?php echo esc_attr( (string) $brand['width'] ); ?>" height="<?php echo esc_attr( (string) $brand['height'] ); ?>" /></a><div><h1 class="screen-reader-text god-brand-title"><?php echo esc_html( $brand['label'] ); ?></h1><p class="god-brand-suite" dir="ltr"><?php echo 'plugins' === $brand_id ? 'GOD Plugins' : esc_html( 'GOD Plugins / ' . $brand['label'] ); ?></p><p class="god-brand-description"><?php echo esc_html( $brand['description'] ); ?></p><span class="god-shell-version"><?php echo esc_html( GOD_SEO_VERSION ); ?></span></div></div>
 				<button type="button" class="god-shell-search" aria-haspopup="dialog"><span class="dashicons dashicons-search" aria-hidden="true"></span> جستجوی ابزار <kbd>Ctrl K</kbd></button>
@@ -193,16 +329,7 @@ class God_Seo_Admin_Navigation {
 					<span class="god-product-upcoming" data-god-product="<?php echo esc_attr( $id ); ?>" aria-label="<?php echo esc_attr( $brands[ $id ]['label'] . ' — به‌زودی' ); ?>"><span class="god-product-source-icon" data-source-product="<?php echo esc_attr( $id ); ?>"><img src="<?php echo esc_url( $brands[ $id ]['logo'] ); ?>" alt="" width="1774" height="887" /></span><span class="god-product-label"><strong dir="ltr"><?php echo esc_html( $brands[ $id ]['label'] ); ?></strong><small>به‌زودی</small></span></span>
 				<?php endforeach; ?>
 			</nav>
-			<nav class="god-shell-nav" aria-label="بخش‌های GOD Plugins">
-				<?php foreach ( $sections as $id => $section ) : if ( ! current_user_can( $section[3] ) ) { continue; } ?>
-					<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . $section[1] ) ); ?>" data-god-section="<?php echo esc_attr( $id ); ?>" <?php if ( 0 === strpos( $section[2], 'growth:' ) ) : ?>data-god-growth="<?php echo esc_attr( substr( $section[2], 7 ) ); ?>"<?php else : ?>data-god-view="<?php echo esc_attr( $section[2] ); ?>" data-god-focus="<?php echo 'tools' === $id ? 'god-seo-card-status-tools' : ( 'seo' === $id ? 'god-seo-card-titles-meta' : ( 'ai' === $id ? 'god-seo-card-ai-visibility' : ( 'speed' === $id ? 'god-seo-card-speed-cache' : '' ) ) ); ?>"<?php endif; ?> <?php echo $current === $id ? 'aria-current="page"' : ''; ?>><?php echo esc_html( $section[0] ); ?></a>
-				<?php endforeach; ?>
-			</nav>
-			<div class="god-shell-context"><label for="god-tool-select">ابزار</label><select id="god-tool-select" aria-label="انتخاب ابزار این بخش">
-				<?php foreach ( $tools as $i => $tool ) : ?>
-					<option value="<?php echo esc_attr( (string) $i ); ?>" data-section="<?php echo esc_attr( $tool['section'] ); ?>" <?php echo $current !== $tool['section'] ? 'hidden disabled' : ''; ?> <?php selected( $view, $tool['view'] ); ?>><?php echo esc_html( $tool['label'] ); ?></option>
-				<?php endforeach; ?>
-			</select><span class="god-shell-context-hint">همه ابزارها از جستجو در دسترس‌اند</span></div>
+			<?php self::render_workspace( $view, $focus ); ?>
 			<dialog class="god-tool-dialog" aria-labelledby="god-tool-title">
 				<div class="god-tool-dialog-head"><h2 id="god-tool-title">دسترسی سریع به ابزارها</h2><button type="button" class="button god-tool-close" aria-label="بستن جستجو">بستن</button></div>
 				<label class="screen-reader-text" for="god-tool-search">نام یا کاربرد ابزار</label><input id="god-tool-search" type="search" placeholder="مثلا: کش، اسکیما، ریدایرکت، آمار…" autocomplete="off" />
