@@ -703,6 +703,7 @@ class God_Seo_Growth_Statistics {
 			add_action( "manage_{$pt}_posts_custom_column", array( __CLASS__, 'render_column' ), 10, 2 );
 		}
 		add_action( 'wp_dashboard_setup', array( __CLASS__, 'dashboard_setup' ) );
+		add_action( 'admin_head-index.php', array( __CLASS__, 'render_dashboard_widget_css' ) );
 	}
 
 	/**
@@ -754,34 +755,513 @@ class God_Seo_Growth_Statistics {
 	}
 
 	/**
+	 * Scoped CSS for the WP Dashboard Statistics widget.
+	 *
+	 * @return string
+	 */
+	private static function dashboard_widget_css() {
+		return <<<'CSS'
+#god_statistics_widget .inside { margin: 0; padding: 12px; }
+.god-dw {
+	container-type: inline-size;
+	color: #0f172a;
+	font-size: 13px;
+	line-height: 1.55;
+}
+.god-dw *, .god-dw *::before, .god-dw *::after { box-sizing: border-box; }
+.god-dw-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 11px 13px;
+	border-radius: 10px;
+	background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 58%, #312e81 100%);
+	color: #ffffff;
+	margin-bottom: 10px;
+}
+.god-dw-brand {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+}
+.god-dw-brand img {
+	width: 30px;
+	height: 30px;
+	border-radius: 8px;
+	flex: none;
+	display: block;
+	background: rgba(255, 255, 255, 0.12);
+}
+.god-dw-brand-txt { min-width: 0; }
+.god-dw-brand-title {
+	display: block;
+	font-weight: 700;
+	font-size: 13px;
+	color: #ffffff;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.god-dw-brand-sub {
+	display: block;
+	font-size: 11px;
+	color: #c7d2fe;
+}
+.god-dw-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.12);
+	border: 1px solid rgba(255, 255, 255, 0.18);
+	color: #e2e8f0;
+	font-size: 11.5px;
+	font-weight: 600;
+	white-space: nowrap;
+	flex: none;
+}
+.god-dw-live.is-online {
+	background: rgba(16, 185, 129, 0.2);
+	border-color: rgba(52, 211, 153, 0.45);
+	color: #ecfdf5;
+}
+.god-dw-dot {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: #94a3b8;
+	display: inline-block;
+}
+.god-dw-live.is-online .god-dw-dot {
+	background: #34d399;
+	box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.25);
+	animation: god-dw-pulse 1.8s ease-in-out infinite;
+}
+@keyframes god-dw-pulse {
+	0%, 100% { box-shadow: 0 0 0 2px rgba(52, 211, 153, 0.35); }
+	50% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+	.god-dw-live.is-online .god-dw-dot { animation: none; }
+}
+.god-dw-kpis {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 8px;
+}
+@container (max-width: 390px) {
+	.god-dw-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.god-dw-kpi {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-inline-start: 3px solid var(--god-kpi-accent, #4f46e5);
+	border-radius: 9px;
+	padding: 9px 10px;
+	transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.god-dw-kpi:hover {
+	background: #ffffff;
+	box-shadow: 0 3px 10px rgba(15, 23, 42, 0.06);
+	transform: translateY(-1px);
+}
+.god-dw-kpi-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	margin-bottom: 3px;
+}
+.god-dw-kpi-label {
+	color: #475569;
+	font-size: 11.5px;
+	font-weight: 600;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.god-dw-kpi-tag {
+	font-size: 10px;
+	color: #64748b;
+	background: #e2e8f0;
+	border-radius: 999px;
+	padding: 1px 6px;
+	line-height: 1.4;
+	white-space: nowrap;
+	flex: none;
+}
+.god-dw-kpi-val {
+	display: block;
+	font-size: 19px;
+	font-weight: 800;
+	color: #0f172a;
+	line-height: 1.25;
+	font-variant-numeric: tabular-nums;
+}
+.god-dw-kpi-hint {
+	display: block;
+	font-size: 11px;
+	color: #64748b;
+	margin-top: 2px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.god-dw-kpi-hint.is-good { color: #059669; font-weight: 600; }
+.god-dw-kpi-hint.is-bad { color: #dc2626; font-weight: 600; }
+.god-dw-section {
+	margin-top: 12px;
+	padding-top: 10px;
+	border-top: 1px dashed #e2e8f0;
+}
+.god-dw-sec-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-bottom: 8px;
+}
+.god-dw-sec-title {
+	margin: 0;
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #1e293b;
+}
+.god-dw-sec-badge {
+	font-size: 11px;
+	color: #64748b;
+}
+.god-dw-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 6px;
+}
+.god-dw-row {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 7px 10px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 8px;
+	overflow: hidden;
+}
+.god-dw-row:hover { border-color: #c7d2fe; background: #ffffff; }
+.god-dw-bar {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: 0;
+	background: rgba(79, 70, 229, 0.07);
+	pointer-events: none;
+}
+.god-dw-row-main {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	flex: 1;
+}
+.god-dw-rank {
+	width: 21px;
+	height: 21px;
+	border-radius: 6px;
+	display: grid;
+	place-items: center;
+	font-size: 11px;
+	font-weight: 700;
+	background: #e2e8f0;
+	color: #475569;
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+.god-dw-rank.is-top {
+	background: #eef2ff;
+	color: #4338ca;
+	border: 1px solid #c7d2fe;
+}
+.god-dw-page-link {
+	min-width: 0;
+	flex: 1;
+	text-align: start;
+	color: #0f172a;
+	text-decoration: none;
+	font-weight: 500;
+	font-size: 12.5px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.god-dw-page-link:hover { color: #4f46e5; }
+.god-dw-path {
+	display: inline;
+	direction: ltr;
+	unicode-bidi: isolate;
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 12px;
+	background: transparent;
+	padding: 0;
+}
+.god-dw-views {
+	position: relative;
+	z-index: 1;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: 999px;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	color: #334155;
+	font-size: 11px;
+	white-space: nowrap;
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+.god-dw-views strong {
+	color: #0f172a;
+	font-size: 12px;
+	font-weight: 700;
+}
+.god-dw-empty {
+	margin: 0;
+	padding: 12px;
+	border-radius: 8px;
+	background: #f8fafc;
+	border: 1px dashed #cbd5e1;
+	color: #64748b;
+	text-align: center;
+	font-size: 12px;
+}
+.god-dw-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
+	padding-top: 10px;
+	border-top: 1px solid #e2e8f0;
+}
+.god-dw-cta {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 12px;
+	border-radius: 8px;
+	background: #4f46e5;
+	color: #ffffff !important;
+	text-decoration: none;
+	font-size: 12px;
+	font-weight: 600;
+	transition: background-color .15s ease;
+}
+.god-dw-cta:hover, .god-dw-cta:focus { background: #4338ca; color: #ffffff !important; }
+.god-dw-quick {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+.god-dw-qlink {
+	display: inline-flex;
+	align-items: center;
+	padding: 5px 9px;
+	border-radius: 7px;
+	background: #f1f5f9;
+	color: #334155;
+	text-decoration: none;
+	font-size: 11.5px;
+	font-weight: 600;
+	border: 1px solid #e2e8f0;
+}
+.god-dw-qlink:hover { border-color: #4f46e5; color: #4f46e5; background: #eef2ff; }
+CSS;
+	}
+
+	/**
+	 * Output scoped widget CSS once inside wp-admin Dashboard <head>.
+	 */
+	public static function render_dashboard_widget_css() {
+		if ( current_user_can( 'manage_options' ) ) {
+			echo '<style id="god-statistics-dashboard-widget-css">' . self::dashboard_widget_css() . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+	}
+
+	/**
 	 * Dashboard widget body.
 	 */
 	public static function dashboard_widget() {
+		if ( ! did_action( 'admin_head-index.php' ) ) {
+			echo '<style id="god-statistics-dashboard-widget-css">' . self::dashboard_widget_css() . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
 		if ( ! God_Seo_Growth_Data::table_ready( 'god_seo_stats_dims' ) ) {
-			echo '<p>در حال آماده‌سازی…</p>';
+			echo '<div class="god-dw" dir="rtl"><p class="god-dw-empty">در حال آماده‌سازی جداول آمار…</p></div>';
 			return;
 		}
-		$today = current_time( 'Y-m-d' );
-		$t     = self::totals( $today, $today );
-		$w     = self::window( 7 );
-		$week  = self::totals( $w[0], $w[1] );
-		$rt    = God_Seo_Growth_Tracker::realtime();
-		$cells = array(
-			'آنلاین'             => $rt['visitors'],
-			'بازدید امروز'       => $t['views'],
-			'بازدیدکننده امروز' => $t['visitors'],
-			'ارگانیک ۷ روز'      => $week['organic'],
-			'از AI ۷ روز'        => $week['ai'],
+		$today     = current_time( 'Y-m-d' );
+		$yesterday = gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) );
+		$t         = self::totals( $today, $today );
+		$yday      = self::totals( $yesterday, $yesterday );
+		$w         = self::window( 7 );
+		$week      = self::totals( $w[0], $w[1] );
+		$rt        = God_Seo_Growth_Tracker::realtime();
+
+		$jalali_today = '';
+		$parts        = explode( '-', $today );
+		if ( 3 === count( $parts ) && method_exists( 'God_Seo_Helper', 'gregorian_to_jalali' ) ) {
+			list( $jy, $jm, $jd ) = God_Seo_Helper::gregorian_to_jalali( (int) $parts[0], (int) $parts[1], (int) $parts[2] );
+			$jalali_today         = str_replace(
+				array( '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' ),
+				array( '۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹' ),
+				sprintf( '%04d/%02d/%02d', $jy, $jm, $jd )
+			);
+		}
+
+		$views_hint      = 'در جریان';
+		$views_hint_cls  = '';
+		if ( $yday['views'] > 0 ) {
+			$pct            = (int) round( ( ( $t['views'] - $yday['views'] ) / $yday['views'] ) * 100 );
+			$views_hint     = ( $pct >= 0 ? '+' : '' ) . number_format_i18n( $pct ) . '% نسبت به دیروز';
+			$views_hint_cls = $pct >= 0 ? ' is-good' : ' is-bad';
+		}
+
+		$online_count = (int) $rt['visitors'];
+		$cells        = array(
+			array(
+				'label'    => 'آنلاین اکنون',
+				'tag'      => 'زنده',
+				'val'      => $online_count,
+				'hint'     => '۵ دقیقه اخیر',
+				'hint_cls' => $online_count > 0 ? ' is-good' : '',
+				'accent'   => '#10b981',
+			),
+			array(
+				'label'    => 'بازدید امروز',
+				'tag'      => 'امروز',
+				'val'      => $t['views'],
+				'hint'     => $views_hint,
+				'hint_cls' => $views_hint_cls,
+				'accent'   => '#4f46e5',
+			),
+			array(
+				'label'    => 'بازدیدکننده یکتا',
+				'tag'      => 'امروز',
+				'val'      => $t['visitors'],
+				'hint'     => number_format_i18n( $t['sessions'] ) . ' جلسه فعال',
+				'hint_cls' => '',
+				'accent'   => '#0284c7',
+			),
+			array(
+				'label'    => 'ورودی ارگانیک',
+				'tag'      => '۷ روز',
+				'val'      => $week['organic'],
+				'hint'     => 'موتورهای جستجو',
+				'hint_cls' => '',
+				'accent'   => '#059669',
+			),
+			array(
+				'label_html' => 'ورودی <bdi dir="ltr">AI</bdi>',
+				'tag'        => '۷ روز',
+				'val'        => $week['ai'],
+				'hint'       => 'پاسخ‌های هوش مصنوعی',
+				'hint_cls'   => '',
+				'accent'     => '#7c3aed',
+			),
+			array(
+				'label'    => 'تکمیل هدف',
+				'tag'      => '۷ روز',
+				'val'      => $week['goals'],
+				'hint'     => 'نرخ تبدیل و اهداف',
+				'hint_cls' => '',
+				'accent'   => '#d97706',
+			),
 		);
-		echo '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;">';
-		foreach ( $cells as $label => $val ) {
-			echo '<div style="background:#f6f7fb;border-radius:8px;padding:8px;"><span style="display:block;color:#64748b;font-size:12px;">' . esc_html( $label ) . '</span><strong style="font-size:18px;">' . esc_html( number_format_i18n( $val ) ) . '</strong></div>';
+
+		$pages     = self::top_pages( $today, $today, 5 );
+		$max_views = 1;
+		foreach ( $pages as $p ) {
+			if ( (int) $p['views'] > $max_views ) {
+				$max_views = (int) $p['views'];
+			}
 		}
-		echo '</div><ol style="margin:12px 0 0;">';
-		foreach ( self::top_pages( $today, $today, 5 ) as $p ) {
-			echo '<li>' . esc_html( $p['post_id'] ? get_the_title( $p['post_id'] ) : rawurldecode( $p['path'] ) ) . ' — ' . esc_html( number_format_i18n( $p['views'] ) ) . '</li>';
+
+		$icon_url = method_exists( 'God_Seo_Helper', 'brand' ) ? God_Seo_Helper::brand( 'statistics', 'icon-64' ) : '';
+		echo '<div class="god-dw" dir="rtl">';
+		echo '<div class="god-dw-head">';
+		echo '<div class="god-dw-brand">';
+		if ( '' !== $icon_url ) {
+			echo '<img src="' . esc_url( $icon_url ) . '" alt="GOD Statistics" width="30" height="30" />';
 		}
-		echo '</ol><p><a href="' . esc_url( admin_url( 'admin.php?page=god-seo-growth&tab=statistics' ) ) . '">مشاهده GOD Statistics ←</a></p>';
+		echo '<div class="god-dw-brand-txt"><span class="god-dw-brand-title">نمای کلی آمار سایت</span>';
+		if ( '' !== $jalali_today ) {
+			echo '<span class="god-dw-brand-sub">امروز ' . esc_html( $jalali_today ) . '</span>';
+		}
+		echo '</div></div>';
+		echo '<span class="god-dw-live' . ( $online_count > 0 ? ' is-online' : '' ) . '"><i class="god-dw-dot" aria-hidden="true"></i>آنلاین: ' . esc_html( number_format_i18n( $online_count ) ) . '</span>';
+		echo '</div>';
+
+		echo '<div class="god-dw-kpis">';
+		foreach ( $cells as $cell ) {
+			$label_out = isset( $cell['label_html'] ) ? $cell['label_html'] : esc_html( $cell['label'] );
+			echo '<div class="god-dw-kpi" style="--god-kpi-accent:' . esc_attr( $cell['accent'] ) . ';">';
+			echo '<div class="god-dw-kpi-top"><span class="god-dw-kpi-label">' . $label_out . '</span><span class="god-dw-kpi-tag">' . esc_html( $cell['tag'] ) . '</span></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo '<strong class="god-dw-kpi-val">' . esc_html( number_format_i18n( $cell['val'] ) ) . '</strong>';
+			echo '<span class="god-dw-kpi-hint' . esc_attr( $cell['hint_cls'] ) . '">' . esc_html( $cell['hint'] ) . '</span>';
+			echo '</div>';
+		}
+		echo '</div>';
+
+		echo '<div class="god-dw-section">';
+		echo '<div class="god-dw-sec-head"><h4 class="god-dw-sec-title">صفحات پربازدید امروز</h4><span class="god-dw-sec-badge">۵ صفحه برتر</span></div>';
+		if ( empty( $pages ) ) {
+			echo '<p class="god-dw-empty">هنوز بازدیدی برای امروز ثبت نشده است.</p>';
+		} else {
+			echo '<ol class="god-dw-list">';
+			foreach ( $pages as $idx => $p ) {
+				$post_id    = ! empty( $p['post_id'] ) ? (int) $p['post_id'] : 0;
+				$post_title = $post_id ? trim( (string) get_the_title( $post_id ) ) : '';
+				$raw_path   = rawurldecode( (string) $p['path'] );
+				$is_path    = ( '' === $post_title );
+				$label      = $is_path ? ( '' !== $raw_path ? $raw_path : '/' ) : $post_title;
+				$permalink  = $post_id ? get_permalink( $post_id ) : '';
+				if ( ! $permalink ) {
+					$permalink = home_url( (string) $p['path'] );
+				}
+				$views = (int) $p['views'];
+				$pct   = max( 6, min( 100, (int) round( ( $views / $max_views ) * 100 ) ) );
+				$rank  = $idx + 1;
+				echo '<li class="god-dw-row">';
+				echo '<span class="god-dw-bar" style="width:' . esc_attr( (string) $pct ) . '%;" aria-hidden="true"></span>';
+				echo '<span class="god-dw-row-main">';
+				echo '<span class="god-dw-rank' . ( 1 === $rank ? ' is-top' : '' ) . '">' . esc_html( number_format_i18n( $rank ) ) . '</span>';
+				echo '<a class="god-dw-page-link" href="' . esc_url( $permalink ) . '" target="_blank" rel="noopener" title="' . esc_attr( $label ) . '">';
+				if ( $is_path ) {
+					echo '<code class="god-dw-path" dir="ltr">' . esc_html( $label ) . '</code>';
+				} else {
+					echo '<bdi dir="auto">' . esc_html( $label ) . '</bdi>';
+				}
+				echo '</a></span>';
+				echo '<span class="god-dw-views"><strong>' . esc_html( number_format_i18n( $views ) ) . '</strong><span>بازدید</span></span>';
+				echo '</li>';
+			}
+			echo '</ol>';
+		}
+		echo '</div>';
+
+		echo '<div class="god-dw-foot">';
+		echo '<a class="god-dw-cta" href="' . esc_url( admin_url( 'admin.php?page=god-statistics' ) ) . '">مشاهده گزارش کامل GOD Statistics ←</a>';
+		echo '<div class="god-dw-quick">';
+		echo '<a class="god-dw-qlink" href="' . esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ) . '">GOD Rocket</a>';
+		echo '<a class="god-dw-qlink" href="' . esc_url( admin_url( 'admin.php?page=god-security' ) ) . '">GOD Security</a>';
+		echo '</div></div></div>';
 	}
 
 	/* ==================================================================
