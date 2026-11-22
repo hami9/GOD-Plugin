@@ -12,7 +12,7 @@ class God_Seo_Helper {
 	/**
 	 * Brand asset URL.
 	 *
-	 * @param string $product plugins|seo|rocket|coder|statistics.
+	 * @param string $product plugins|seo|rocket|coder|statistics|security.
 	 * @param string $variant logo (white text, dark bg) | logo-light (navy text) | mark | mark-light | icon | icon-32 | icon-64 | icon-128.
 	 * @return string
 	 */
@@ -20,7 +20,7 @@ class God_Seo_Helper {
 		if ( 'plugins' === $product ) {
 			return GOD_SEO_URL . 'assets/images/brand/god-plugins-source.png';
 		}
-		$product = in_array( $product, array( 'seo', 'rocket', 'coder', 'statistics' ), true ) ? $product : 'seo';
+		$product = in_array( $product, array( 'seo', 'rocket', 'coder', 'statistics', 'security' ), true ) ? $product : 'seo';
 		$ext     = preg_match( '/^icon-\d+$/', $variant ) ? 'png' : 'webp';
 		return GOD_SEO_URL . 'assets/images/brand/god-' . $product . '-' . $variant . '.' . $ext;
 	}

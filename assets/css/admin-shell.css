@@ -24,6 +24,7 @@
 :is(.god-shell, .god-seo-admin-wrap, .gsg-wrap)[data-brand="rocket"] { --god-brand: #ff941a; --god-brand-strong: #995008; --god-brand-soft: #fff3e5; --god-brand-rgb: 255, 148, 26; --god-brand-end: #3d240e; }
 :is(.god-shell, .god-seo-admin-wrap, .gsg-wrap)[data-brand="coder"] { --god-brand: #02baff; --god-brand-strong: #006993; --god-brand-soft: #e8f7ff; --god-brand-rgb: 2, 186, 255; --god-brand-end: #0b2d47; }
 :is(.god-shell, .god-seo-admin-wrap, .gsg-wrap)[data-brand="statistics"] { --god-brand: #bd6df4; --god-brand-strong: #7435ab; --god-brand-soft: #f7efff; --god-brand-rgb: 189, 109, 244; --god-brand-end: #301641; }
+:is(.god-shell, .god-seo-admin-wrap, .gsg-wrap)[data-brand="security"] { --god-brand: #22e58b; --god-brand-strong: #167443; --god-brand-soft: #eafbf0; --god-brand-rgb: 34, 229, 139; --god-brand-end: #0c3523; }
 .gsg-wrap[data-brand] { --gsg-brand: var(--god-brand-strong); --gsg-brand-soft: var(--god-brand-soft); }
 .god-shell *, .god-shell *::before, .god-shell *::after { box-sizing: border-box; }
 .god-seo-admin-wrap [hidden], .gsg-wrap [hidden] { display: none !important; }

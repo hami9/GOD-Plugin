@@ -44,8 +44,15 @@ class God_Seo_Growth_Rest {
 			'local'          => array( array( 'God_Seo_Growth_Offpage', 'report_local' ), 0 ),
 			'speed'          => array( array( 'God_Seo_Growth_Speed_Doctor', 'report' ), 6 * HOUR_IN_SECONDS ),
 			'assets'         => array( array( 'God_Seo_Growth_Assets', 'report' ), 0 ),
-			'snippets'       => array( array( 'God_Seo_Growth_Snippets', 'report' ), 0 ),
-			'settings'       => array( array( 'God_Seo_Growth_Strategy', 'report_settings' ), 0 ),
+			'snippets'         => array( array( 'God_Seo_Growth_Snippets', 'report' ), 0 ),
+			'settings'         => array( array( 'God_Seo_Growth_Strategy', 'report_settings' ), 0 ),
+			'security'         => array( array( 'God_Seo_Security_Reports', 'report_overview' ), 0 ),
+			'security-login'   => array( array( 'God_Seo_Security_Reports', 'report_login' ), 0 ),
+			'security-staff'   => array( array( 'God_Seo_Security_Reports', 'report_staff' ), 0 ),
+			'security-ips'     => array( array( 'God_Seo_Security_Reports', 'report_ips' ), 0 ),
+			'security-headers' => array( array( 'God_Seo_Security_Reports', 'report_headers' ), 0 ),
+			'security-seo'     => array( array( 'God_Seo_Security_Reports', 'report_seo' ), 0 ),
+			'security-audit'   => array( array( 'God_Seo_Security_Reports', 'report_audit' ), 0 ),
 		);
 	}
 
@@ -334,6 +341,12 @@ class God_Seo_Growth_Rest {
 					'ok'      => true,
 					'message' => 'اسنپ‌شات سلامت ثبت شد.',
 				);
+		}
+		if ( 0 === strpos( $action, 'sec_' ) && class_exists( 'God_Seo_Security_Reports' ) ) {
+			$sec_res = God_Seo_Security_Reports::handle_action( $action, $a );
+			if ( is_array( $sec_res ) ) {
+				return $sec_res;
+			}
 		}
 		return array(
 			'ok'      => false,

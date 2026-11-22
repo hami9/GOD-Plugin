@@ -13,11 +13,11 @@ class God_Seo_Admin_Navigation {
 			'rocket'     => array( 'label' => 'GOD Rocket', 'description' => 'سرعت، کش و تجربه بهتر بازدیدکننده', 'width' => 1046, 'height' => 174 ),
 			'coder'      => array( 'label' => 'GOD Coder', 'description' => 'مدیریت قطعه کدها و سفارشی‌سازی سایت', 'width' => 972, 'height' => 174 ),
 			'statistics' => array( 'label' => 'GOD Statistics', 'description' => 'آمار بازدید، رفتار کاربران و عملکرد سایت', 'width' => 1115, 'height' => 174 ),
-			'security'   => array( 'label' => 'GOD Security', 'description' => 'در حال آماده‌سازی', 'width' => 1774, 'height' => 887 ),
+			'security'   => array( 'label' => 'GOD Security', 'description' => 'امنیت کامل، ضد بروت‌فورس، هدرها و پنل کارکنان', 'width' => 1012, 'height' => 174 ),
 			'sync'       => array( 'label' => 'GOD Sync', 'description' => 'در حال آماده‌سازی', 'width' => 1774, 'height' => 887 ),
 		);
 		foreach ( $brands as $key => &$brand ) {
-			$brand['logo'] = in_array( $key, array( 'security', 'sync' ), true ) ? GOD_SEO_URL . 'assets/images/brand/god-products-source.png' : God_Seo_Helper::brand( $key, 'logo' );
+			$brand['logo'] = ( 'sync' === $key ) ? GOD_SEO_URL . 'assets/images/brand/god-products-source.png' : God_Seo_Helper::brand( $key, 'logo' );
 		}
 		unset( $brand );
 		return $brands;
@@ -37,6 +37,9 @@ class God_Seo_Admin_Navigation {
 		if ( 'growth:statistics' === $view ) {
 			return 'statistics';
 		}
+		if ( 0 === strpos( (string) $view, 'growth:security' ) ) {
+			return 'security';
+		}
 		if ( 'seo-audit' === $view && self::is_system_focus( $focus ) ) {
 			return 'plugins';
 		}
@@ -54,6 +57,7 @@ class God_Seo_Admin_Navigation {
 			'rocket'     => array( 'GOD Rocket — سرعت و کش', 'god-seo-speed', 'speed', 'manage_options' ),
 			'coder'      => array( 'GOD Coder — قطعه کدها', 'god-seo-snippets', 'growth:snippets', 'manage_options' ),
 			'statistics' => array( 'GOD Statistics — آمار بازدید', 'god-statistics', 'growth:statistics', 'manage_options' ),
+			'security'   => array( 'GOD Security — امنیت و محافظت', 'god-security', 'growth:security', 'manage_options' ),
 		);
 	}
 
@@ -93,6 +97,7 @@ class God_Seo_Admin_Navigation {
 			'god-seo-speed-doctor' => array( 'growth:speed', '' ),
 			'god-seo-snippets' => array( 'growth:snippets', '' ),
 			'god-statistics' => array( 'growth:statistics', '' ),
+			'god-security' => array( 'growth:security', '' ),
 		);
 		$route = isset( $routes[ $page ] ) ? $routes[ $page ] : $routes['god-seo'];
 		if ( '' !== $tab ) {
@@ -229,6 +234,12 @@ class God_Seo_Admin_Navigation {
 			),
 			'coder' => array(
 				array( 'growth:assets', '', 'مدیریت فایل‌ها در GOD Rocket', 'بارگذاری فایل‌های JS و CSS را برای صفحات تنظیم کنید.' ),
+				array( 'growth:security', '', 'GOD Security', 'فایروال، امنیت کدها و ضد خرابی را بررسی کنید.' ),
+			),
+			'security' => array(
+				array( 'growth:snippets', '', 'GOD Coder', 'قطعه کدهای PHP را با حالت امن مدیریت کنید.' ),
+				array( 'growth:architecture', '', 'سئو تکنیکال در GOD SEO', 'ساختار URLها، robots و وضعیت ایندکس را ببینید.' ),
+				array( 'speed', 'god-seo-card-speed-cache', 'GOD Rocket', 'پاکسازی کش و تنظیم استثناهای سرعت و کش.' ),
 			),
 		);
 		$tools = self::tools();
@@ -290,7 +301,7 @@ class God_Seo_Admin_Navigation {
 	}
 
 	public static function assets( $hook ) {
-		if ( false === strpos( (string) $hook, 'god-seo' ) && false === strpos( (string) $hook, 'god-statistics' ) ) {
+		if ( false === strpos( (string) $hook, 'god-seo' ) && false === strpos( (string) $hook, 'god-statistics' ) && false === strpos( (string) $hook, 'god-security' ) ) {
 			return;
 		}
 		wp_enqueue_style( 'god-seo-shell', GOD_SEO_URL . 'assets/css/admin-shell.css', array(), GOD_SEO_VERSION );
@@ -311,6 +322,7 @@ class God_Seo_Admin_Navigation {
 			'rocket'     => array( 'speed', 'god-seo-card-speed-cache', 'god-seo-speed', 'manage_options', 'سرعت و کش' ),
 			'coder'      => array( 'growth:snippets', '', 'god-seo-snippets', 'manage_options', 'قطعه کدها' ),
 			'statistics' => array( 'growth:statistics', '', 'god-statistics', 'manage_options', 'آمار بازدید' ),
+			'security'   => array( 'growth:security', '', 'god-security', 'manage_options', 'امنیت و محافظت' ),
 		);
 		if ( ! current_user_can( 'manage_options' ) ) {
 			$products['seo'] = array( 'content-ai', 'god-seo-card-ai-chat', 'god-seo-ai', 'edit_posts', 'سئو و محتوا' );
@@ -325,7 +337,7 @@ class God_Seo_Admin_Navigation {
 				<?php foreach ( $products as $id => $product ) : if ( ! current_user_can( $product[3] ) ) { continue; } ?>
 					<a href="<?php echo esc_url( admin_url( 'admin.php?page=' . $product[2] ) ); ?>" data-god-product="<?php echo esc_attr( $id ); ?>" <?php if ( 0 === strpos( $product[0], 'growth:' ) ) : ?>data-god-growth="<?php echo esc_attr( substr( $product[0], 7 ) ); ?>"<?php else : ?>data-god-view="<?php echo esc_attr( $product[0] ); ?>" data-god-focus="<?php echo esc_attr( $product[1] ); ?>"<?php endif; ?> <?php echo $brand_id === $id ? 'aria-current="page"' : ''; ?>><?php if ( 'plugins' === $id ) : ?><span class="god-product-suite-icon"><img src="<?php echo esc_url( $brands['plugins']['logo'] ); ?>" alt="" width="1672" height="941" /></span><?php else : ?><img src="<?php echo esc_url( God_Seo_Helper::brand( $id, 'icon-32' ) ); ?>" alt="" width="24" height="24" /><?php endif; ?><span class="god-product-label"><strong dir="ltr"><?php echo esc_html( $brands[ $id ]['label'] ); ?></strong><small><?php echo esc_html( $product[4] ); ?></small></span></a>
 				<?php endforeach; ?>
-				<?php foreach ( array( 'security', 'sync' ) as $id ) : ?>
+				<?php foreach ( array( 'sync' ) as $id ) : ?>
 					<span class="god-product-upcoming" data-god-product="<?php echo esc_attr( $id ); ?>" aria-label="<?php echo esc_attr( $brands[ $id ]['label'] . ' — به‌زودی' ); ?>"><span class="god-product-source-icon" data-source-product="<?php echo esc_attr( $id ); ?>"><img src="<?php echo esc_url( $brands[ $id ]['logo'] ); ?>" alt="" width="1774" height="887" /></span><span class="god-product-label"><strong dir="ltr"><?php echo esc_html( $brands[ $id ]['label'] ); ?></strong><small>به‌زودی</small></span></span>
 				<?php endforeach; ?>
 			</nav>

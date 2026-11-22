@@ -51,6 +51,9 @@ class God_Seo_Installer {
 		if ( class_exists( 'God_Seo_Growth_Loader' ) ) {
 			God_Seo_Growth_Loader::unschedule();
 		}
+		if ( class_exists( 'God_Seo_Security_Loader' ) ) {
+			God_Seo_Security_Loader::unschedule();
+		}
 		wp_clear_scheduled_hook( 'god_rocket_scheduled_db_cleanup' );
 		flush_rewrite_rules();
 	}
@@ -219,6 +222,10 @@ class God_Seo_Installer {
 		dbDelta( $sql_auto_links );
 		dbDelta( $sql_ai_visibility );
 		dbDelta( $sql_analytics );
+
+		if ( class_exists( 'God_Seo_Security_Data' ) ) {
+			God_Seo_Security_Data::create_tables();
+		}
 	}
 
 	/**
@@ -254,6 +261,7 @@ class God_Seo_Installer {
 			'growth-tracker'   => true,
 			'code-snippets'    => true,
 			'asset-manager'    => true,
+			'god-security'     => true,
 		);
 
 		$existing_modules = get_option( 'god_seo_modules' );

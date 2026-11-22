@@ -1023,7 +1023,10 @@ class God_Seo_Metabox {
 		// Create/update redirection rule in Redirections table if inline redirect toggle is active.
 		if ( ! empty( $_POST['god_seo_redirect_enable'] ) && class_exists( 'God_Seo_Redirections' ) ) {
 			$r_type = isset( $_POST['god_seo_redirect_type'] ) ? (int) $_POST['god_seo_redirect_type'] : 301;
-			$r_dest = isset( $_POST['god_seo_redirect_url'] ) ? esc_url_raw( wp_unslash( $_POST['god_seo_redirect_url'] ) ) : '';
+			if ( ! in_array( $r_type, array( 301, 302, 307, 308, 410, 451 ), true ) ) {
+				$r_type = 301;
+			}
+			$r_dest = isset( $_POST['god_seo_redirect_url'] ) ? esc_url_raw( wp_unslash( $_POST['god_seo_redirect_url'] ), array( 'http', 'https' ) ) : '';
 			$source = wp_parse_url( get_permalink( $post_id ), PHP_URL_PATH );
 			if ( ! empty( $source ) && ( ! empty( $r_dest ) || in_array( $r_type, array( 410, 451 ), true ) ) ) {
 				God_Seo_Redirections::create_redirect( $source, $r_dest, $r_type, 'exact' );
@@ -1069,7 +1072,8 @@ class God_Seo_Metabox {
 			update_post_meta( $post_id, '_god_rocket_post_opts', $clean_opts );
 
 			if ( isset( $_POST['god_rocket_post_cpcss'] ) ) {
-				update_post_meta( $post_id, '_god_rocket_post_cpcss', wp_strip_all_tags( wp_unslash( $_POST['god_rocket_post_cpcss'] ) ) );
+				$clean_cpcss = str_ireplace( array( '</style', '<script' ), '', wp_strip_all_tags( wp_unslash( $_POST['god_rocket_post_cpcss'] ) ) );
+				update_post_meta( $post_id, '_god_rocket_post_cpcss', $clean_cpcss );
 			}
 		}
 	}

@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       GOD Plugins – SEO, Rocket, Coder & Statistics
+ * Plugin Name:       GOD Plugins – SEO, Rocket, Coder, Security & Statistics
  * Plugin URI:        https://hami9.ir/
- * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO و شتاب‌دهنده سرعت و کش GOD Rocket بهینه‌سازی شده برای ایران و ووکامرس (ترب و ایمالز) — توسعه توسط hami (hami9.ir).
- * Version:           2.5.1
+ * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO، شتاب‌دهنده سرعت GOD Rocket، آمارگیر GOD Statistics، قطعه کد GOD Coder و سپر امنیتی GOD Security — توسعه توسط hami (hami9.ir).
+ * Version:           2.6.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.5.1' );
+define( 'GOD_SEO_VERSION', '2.6.0' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -105,6 +105,8 @@ final class God_Seo_Main {
 		require_once GOD_SEO_PATH . 'includes/class-admin-navigation.php';
 		require_once GOD_SEO_PATH . 'includes/growth/class-growth-loader.php';
 		God_Seo_Growth_Loader::init();
+		require_once GOD_SEO_PATH . 'includes/security/class-security-loader.php';
+		God_Seo_Security_Loader::init();
 	}
 
 	/**
@@ -199,6 +201,7 @@ final class God_Seo_Main {
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo' ) ) . '" style="font-weight:700;color:#6366f1;">' . esc_html__( 'داشبورد سئو', 'god-seo' ) . '</a>',
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-growth' ) ) . '" style="font-weight:700;color:#059669;">' . esc_html__( 'هاب رشد و تحلیل', 'god-seo' ) . '</a>',
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ) . '" style="font-weight:700;color:#f59e0b;">' . esc_html__( 'پکیج سرعت GOD Rocket', 'god-seo' ) . '</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=god-security' ) ) . '" style="font-weight:700;color:#167443;">' . esc_html__( 'امنیت GOD Security', 'god-seo' ) . '</a>',
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-ai' ) ) . '">' . esc_html__( 'هوش مصنوعی AvalAI', 'god-seo' ) . '</a>',
 		);
 		return array_merge( $custom, $links );

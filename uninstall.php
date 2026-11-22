@@ -25,6 +25,9 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		$wpdb->prefix . 'god_seo_backlinks',
 		$wpdb->prefix . 'god_seo_stats_dims',
 		$wpdb->prefix . 'god_seo_stats_goals',
+		$wpdb->prefix . 'god_seo_security_events',
+		$wpdb->prefix . 'god_seo_security_rules',
+		$wpdb->prefix . 'god_seo_staff_links',
 	);
 
 	foreach ( $tables as $table ) {
@@ -61,10 +64,22 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		'god_seo_stats_goals',
 		'god_seo_stats_last_mail',
 		'god_seo_ai_usage',
+		'god_seo_security',
+		'god_seo_security_db',
+		'god_seo_security_recovery_hash',
+		'god_seo_security_recovery_hint',
+		'god_seo_security_route_baseline',
+		'god_seo_security_file_baseline',
+		'god_seo_security_htaccess_bak',
+		'god_seo_security_malware_scan',
 	);
 
 	foreach ( $options as $opt ) {
 		delete_option( $opt );
+	}
+
+	foreach ( array( '_god_sec_totp_enabled', '_god_sec_totp_secret', '_god_sec_totp_backups', '_god_sec_totp_last_slice', '_god_sec_session_seen', '_god_sec_session_scopes' ) as $meta_key ) {
+		delete_metadata( 'user', 0, $meta_key, '', true );
 	}
 
 	// Remove the GOD Rocket page-cache directory (recursively).
@@ -87,4 +102,5 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 
 wp_clear_scheduled_hook( 'god_seo_growth_aggregate' );
 wp_clear_scheduled_hook( 'god_seo_growth_daily' );
+wp_clear_scheduled_hook( 'god_seo_security_daily' );
 wp_clear_scheduled_hook( 'god_rocket_scheduled_db_cleanup' );

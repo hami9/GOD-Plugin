@@ -95,7 +95,7 @@
 			toast(res.message || (res.ok ? 'انجام شد.' : 'ناموفق'), !res.ok);
 			if (res.download) { download(res.download); return res; }
 			if (res.output) showOutput(res.message, res.output);
-			if (res.ok && !res.output) await load(current, true);
+			if (res.ok && (res.refresh || !res.output)) await load(current, true);
 			return res;
 		} catch (e) {
 			toast('خطا: ' + e.message, true);
@@ -207,7 +207,7 @@
 		if (f.type === 'hidden') return h('input', { type: 'hidden', name: f.name, value: f.value || '' });
 		let input;
 		if (f.type === 'textarea' || f.type === 'code') {
-			input = h('textarea', { id: id, name: f.name, rows: f.type === 'code' ? 12 : 4, placeholder: f.placeholder || '', class: f.type === 'code' ? 'is-code' : '', dir: f.type === 'code' ? 'ltr' : 'auto', spellcheck: f.type === 'code' ? 'false' : null });
+			input = h('textarea', { id: id, name: f.name, rows: f.type === 'code' ? 12 : 4, placeholder: f.placeholder || '', class: f.type === 'code' ? 'is-code' : '', dir: f.dir || (f.type === 'code' ? 'ltr' : 'auto'), spellcheck: f.type === 'code' ? 'false' : null });
 			input.value = f.value || '';
 		} else if (f.type === 'select') {
 			input = h('select', { id: id, name: f.name }, Object.keys(f.options || {}).map((k) => h('option', { value: k, selected: String(f.value) === k ? true : null, text: f.options[k] })));
@@ -228,7 +228,7 @@
 		} else if (f.type === 'file') {
 			input = h('input', { id: id, type: 'file', name: f.name, accept: f.accept || '' });
 		} else {
-			input = h('input', { id: id, type: f.type === 'number' ? 'number' : 'text', name: f.name, value: f.value === undefined || f.value === null ? '' : f.value, placeholder: f.placeholder || '', dir: f.name === 'url' || f.name === 'source_url' || f.name === 'target_url' ? 'ltr' : 'auto' });
+			input = h('input', { id: id, type: f.type === 'number' ? 'number' : 'text', name: f.name, value: f.value === undefined || f.value === null ? '' : f.value, placeholder: f.placeholder || '', dir: f.dir || (f.name === 'url' || f.name === 'source_url' || f.name === 'target_url' ? 'ltr' : 'auto') });
 			if (f.name === 'url' && prefillUrl) { input.value = prefillUrl; }
 		}
 		return h('div', { class: 'gsg-field' + (f.type === 'code' || f.type === 'textarea' ? ' is-wide' : '') }, [

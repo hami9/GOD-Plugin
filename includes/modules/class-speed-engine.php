@@ -223,6 +223,25 @@ class God_Seo_Speed_Engine {
 		if ( isset( $_SERVER['REQUEST_URI'] ) && false !== stripos( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), 'wp-login.php' ) ) {
 			return false;
 		}
+		if ( class_exists( 'God_Seo_Security_Data' ) && isset( $_SERVER['REQUEST_URI'] ) ) {
+			$sec_cfg  = God_Seo_Security_Data::settings();
+			$raw_uri  = sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) );
+			$req_path = trim( (string) wp_parse_url( $raw_uri, PHP_URL_PATH ), '/' );
+			$home_sub = trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
+			if ( '' !== $home_sub && 0 === strpos( $req_path, $home_sub . '/' ) ) {
+				$req_path = substr( $req_path, strlen( $home_sub ) + 1 );
+			} elseif ( '' !== $home_sub && $req_path === $home_sub ) {
+				$req_path = '';
+			}
+			$custom_slug = trim( (string) $sec_cfg['custom_login_slug'], '/' );
+			if ( '' !== $custom_slug && ( 0 === strcasecmp( $req_path, $custom_slug ) || 0 === stripos( $req_path, $custom_slug . '/' ) ) ) {
+				return false;
+			}
+			$staff_pref = trim( (string) $sec_cfg['staff_portal_prefix'], '/' );
+			if ( '' !== $staff_pref && ( 0 === strcasecmp( $req_path, $staff_pref ) || 0 === stripos( $req_path, $staff_pref . '/' ) ) ) {
+				return false;
+			}
+		}
 		if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' !== strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) ) {
 			return false;
 		}

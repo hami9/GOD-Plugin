@@ -43,10 +43,10 @@ const { chromium } = require('playwright');
 		await page.locator('#user_pass').fill(process.env.GOD_TEST_PASSWORD);
 		await Promise.all([page.waitForURL(/wp-admin/), page.locator('#wp-submit').click()]);
 		await visit('page=god-seo-titles');
-		assert.equal(await page.locator('#toplevel_page_god-seo .wp-submenu a').count(), 5);
+		assert.equal(await page.locator('#toplevel_page_god-seo .wp-submenu a').count(), 6);
 		assert.equal(await page.locator('.god-shell-nav, #god-tool-select, .god-seo-tool-picker').count(), 0);
 		assert.equal(await page.locator('.god-product-nav > [data-god-product]').count(), 6);
-		assert.equal(await page.locator('.god-product-upcoming').count(), 2);
+		assert.equal(await page.locator('.god-product-upcoming').count(), 1);
 		assert.equal(await page.locator('.god-product-upcoming a, a.god-product-upcoming').count(), 0);
 		assert.equal(await workspace(), 'seo');
 		const seoCards = ['god-seo-card-titles-meta', 'god-seo-card-general-wc', 'god-seo-card-schema-templates', 'god-seo-card-sitemap-settings', 'god-seo-card-local-seo', 'god-seo-card-instant-indexing'];
@@ -54,7 +54,7 @@ const { chromium } = require('playwright');
 		const seoNav = page.locator('[data-workspace-panel="seo"]');
 		for (const view of ['titles', 'links-redirects', 'content-ai', 'llms-txt', 'seo-audit']) assert(await seoNav.locator('[data-god-view="' + view + '"]').count() > 0, 'SEO tool missing: ' + view);
 		for (const tab of ['keywords', 'page-audit', 'geo', 'performance']) assert.equal(await seoNav.locator('[data-god-growth="' + tab + '"]').count(), 1, 'SEO report missing: ' + tab);
-		for (const tab of ['statistics', 'snippets', 'speed', 'assets']) assert.equal(await seoNav.locator('[data-god-growth="' + tab + '"]').count(), 0, 'Other product mixed into SEO navigation: ' + tab);
+		for (const tab of ['statistics', 'snippets', 'speed', 'assets', 'security', 'security-login', 'security-staff', 'security-ips', 'security-headers', 'security-seo', 'security-audit']) assert.equal(await seoNav.locator('[data-god-growth="' + tab + '"]').count(), 0, 'Other product mixed into SEO navigation: ' + tab);
 		const registry = await page.locator('.god-tool-results [data-god-view][data-god-focus]').evaluateAll((links) => links.map((link) => ({ view: link.dataset.godView, focus: link.dataset.godFocus })).filter((item) => item.focus));
 		for (const item of registry) assert.equal(await page.locator('#' + item.focus).count(), 1, 'Missing target: ' + item.focus);
 		console.log('PASS five product workspaces, complete SEO navigation and related settings visible together');
@@ -174,12 +174,12 @@ const { chromium } = require('playwright');
 		assert.equal(await workspace(), 'seo');
 		console.log('PASS Statistics, all available directory tools and direct module settings');
 
-		const routes = [['god-seo', 'plugins'], ['god-seo-titles', 'seo'], ['god-seo-speed', 'rocket'], ['god-seo-snippets', 'coder'], ['god-statistics', 'statistics']];
+		const routes = [['god-seo', 'plugins'], ['god-seo-titles', 'seo'], ['god-seo-speed', 'rocket'], ['god-seo-snippets', 'coder'], ['god-statistics', 'statistics'], ['god-security', 'security']];
 		for (const width of [375, 768, 1280]) {
 			await page.setViewportSize({ width, height: 900 });
 			for (const [route, owner] of routes) {
 				await visit('page=' + route);
-				if (owner === 'coder' || owner === 'statistics') await waitReport();
+				if (owner === 'coder' || owner === 'statistics' || owner === 'security') await waitReport();
 				assert.equal(await workspace(), owner);
 				assert.equal(await page.locator('.god-shell').getAttribute('data-brand'), owner);
 				await page.waitForFunction(() => Array.from(document.querySelectorAll('.god-shell img')).every((img) => img.complete && img.naturalWidth > 0));

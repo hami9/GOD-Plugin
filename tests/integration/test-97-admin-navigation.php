@@ -5,6 +5,7 @@ god_test( 'Navigation: umbrella and product identities match the selected tool',
 		array( 'modules', '', 'plugins' ), array( 'titles', '', 'seo' ),
 		array( 'speed', '', 'rocket' ), array( 'growth:assets', '', 'rocket' ),
 		array( 'growth:snippets', '', 'coder' ), array( 'growth:statistics', '', 'statistics' ),
+		array( 'growth:security', '', 'security' ), array( 'growth:security-staff', '', 'security' ),
 		array( 'growth:strategy', '', 'seo' ), array( 'growth:settings', '', 'plugins' ),
 		array( 'seo-audit', 'god-seo-card-role-manager', 'plugins' ), array( 'seo-audit', 'god-seo-card-robots', 'seo' ),
 		array( 'ai-visibility', '', 'seo' ), array( 'content-ai', '', 'seo' ), array( 'llms-txt', '', 'seo' ),
@@ -32,7 +33,20 @@ god_test( 'Navigation: every Growth report has a direct tool link', function () 
 
 god_test( 'Navigation: SEO settings and reports belong to one product workspace', function () {
 	god_as_user( 'administrator' );
-	$special = array( 'growth:statistics' => 'statistics', 'growth:speed' => 'rocket', 'growth:assets' => 'rocket', 'growth:snippets' => 'coder', 'growth:settings' => 'plugins' );
+	$special = array(
+		'growth:statistics'       => 'statistics',
+		'growth:speed'            => 'rocket',
+		'growth:assets'           => 'rocket',
+		'growth:snippets'         => 'coder',
+		'growth:security'         => 'security',
+		'growth:security-login'   => 'security',
+		'growth:security-staff'   => 'security',
+		'growth:security-ips'     => 'security',
+		'growth:security-headers' => 'security',
+		'growth:security-seo'     => 'security',
+		'growth:security-audit'   => 'security',
+		'growth:settings'         => 'plugins',
+	);
 	foreach ( God_Seo_Admin_Navigation::tools() as $tool ) {
 		if ( 0 === strpos( $tool['view'], 'growth:' ) ) {
 			god_assert_same( isset( $special[ $tool['view'] ] ) ? $special[ $tool['view'] ] : 'seo', $tool['workspace'], $tool['view'] );
@@ -68,8 +82,8 @@ god_test( 'Navigation: grouped menus keep dedicated products and legacy callback
 			$hooks[ $page ] = get_plugin_page_hookname( $page, 'god-seo' );
 		}
 		$admin->compact_admin_menus();
-		god_assert_same( array( 'plugins', 'seo', 'rocket', 'coder', 'statistics' ), array_keys( God_Seo_Admin_Navigation::sections() ) );
-		god_assert_same( array( 'god-seo', 'god-seo-titles', 'god-seo-speed', 'god-seo-snippets', 'god-statistics' ), array_column( $submenu['god-seo'], 2 ) );
+		god_assert_same( array( 'plugins', 'seo', 'rocket', 'coder', 'statistics', 'security' ), array_keys( God_Seo_Admin_Navigation::sections() ) );
+		god_assert_same( array( 'god-seo', 'god-seo-titles', 'god-seo-speed', 'god-seo-snippets', 'god-statistics', 'god-security' ), array_column( $submenu['god-seo'], 2 ) );
 		foreach ( $hooks as $page => $hook ) {
 			god_assert( isset( $_registered_pages[ $hook ] ) && has_action( $hook ), 'legacy callback lost: ' . $page );
 		}

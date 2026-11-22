@@ -328,6 +328,14 @@ class God_Seo_Admin {
 					'href'   => wp_nonce_url( add_query_arg( 'god_rocket_bar_action', 'optimize_db', admin_url( 'index.php' ) ), 'god_rocket_bar' ),
 				)
 			);
+
+			$wp_admin_bar->add_node(
+				array(
+					'id'    => 'god-security-bar',
+					'title' => '<img class="god-brand-ab" src="' . esc_url( God_Seo_Helper::brand( 'security', 'icon-32' ) ) . '" alt="" width="18" height="18" /><span class="ab-label">GOD Security</span>',
+					'href'  => admin_url( 'admin.php?page=god-security' ),
+				)
+			);
 		}
 	}
 
@@ -343,7 +351,7 @@ class God_Seo_Admin {
 		wp_dequeue_style( 'wp-emoji-styles' );
 
 		$is_plugin_page = ( false !== strpos( (string) $hook, 'god-seo' ) );
-		if ( preg_match( '/(god-seo-(growth|speed-doctor|snippets)|god-statistics)$/', (string) $hook ) ) {
+		if ( preg_match( '/(god-seo-(growth|speed-doctor|snippets)|god-statistics|god-security)$/', (string) $hook ) ) {
 			return;
 		}
 		$is_editor_page = in_array( $hook, array( 'post.php', 'post-new.php' ), true );
@@ -473,6 +481,7 @@ class God_Seo_Admin {
 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ); ?>">سرعت و کش</a>
 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-statistics' ) ); ?>">GOD Statistics — آمار بازدید</a>
 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-snippets' ) ); ?>">GOD Coder — قطعه کدها</a>
+						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-security' ) ); ?>">GOD Security — امنیت و پنل کارکنان</a>
 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-speed-doctor' ) ); ?>">GOD Rocket Doctor — بررسی سرعت</a>
 						<a class="god-seo-btn-sm" data-god-view="wizard" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo&tab=wizard' ) ); ?>">راه‌اندازی</a>
 					</div>

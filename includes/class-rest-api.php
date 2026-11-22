@@ -424,15 +424,21 @@ class God_Seo_Rest_Api {
 		}
 
 		$source = sanitize_text_field( (string) $request->get_param( 'source_url' ) );
-		$target = esc_url_raw( (string) $request->get_param( 'target_url' ) );
+		$target = esc_url_raw( (string) $request->get_param( 'target_url' ), array( 'http', 'https' ) );
 		$code   = (int) $request->get_param( 'header_code' );
 		$match  = sanitize_key( (string) $request->get_param( 'match_type' ) );
+		if ( ! in_array( $code, array( 301, 302, 307, 308, 410, 451 ), true ) ) {
+			$code = 301;
+		}
+		if ( ! in_array( $match, array( 'exact', 'contains', 'starts_with', 'ends_with', 'regex' ), true ) ) {
+			$match = 'exact';
+		}
 
 		if ( empty( $source ) ) {
 			return rest_ensure_response( array( 'success' => false, 'message' => 'آدرس مبدا الزامی است.' ) );
 		}
 
-		$id = God_Seo_Redirections::create_redirect( $source, $target, $code ? $code : 301, $match ? $match : 'exact' );
+		$id = God_Seo_Redirections::create_redirect( $source, $target, $code, $match );
 		return rest_ensure_response(
 			array(
 				'success' => true,
@@ -702,9 +708,24 @@ class God_Seo_Rest_Api {
 				'god_seo_schema_templates',
 			);
 			$imported = 0;
+			$sanitize_val = null;
+			$sanitize_val = function( $val ) use ( &$sanitize_val ) {
+				if ( is_array( $val ) ) {
+					$out = array();
+					foreach ( $val as $sk => $sv ) {
+						$clean_key         = is_int( $sk ) ? $sk : preg_replace( '/[\x00-\x1F\x7F<>]/', '', (string) $sk );
+						$out[ $clean_key ] = $sanitize_val( $sv );
+					}
+					return $out;
+				}
+				if ( is_bool( $val ) || is_int( $val ) || is_float( $val ) ) {
+					return $val;
+				}
+				return sanitize_textarea_field( (string) $val );
+			};
 			foreach ( $keys as $k ) {
 				if ( isset( $decoded[ $k ] ) && is_array( $decoded[ $k ] ) ) {
-					update_option( $k, $decoded[ $k ] );
+					update_option( $k, $sanitize_val( $decoded[ $k ] ) );
 					$imported++;
 				}
 			}

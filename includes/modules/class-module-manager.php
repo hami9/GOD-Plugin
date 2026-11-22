@@ -266,6 +266,17 @@ class God_Seo_Module_Manager {
 				'brand'       => 'coder',
 				'settings_tab'=> 'growth:snippets',
 			),
+			'god-security'     => array(
+				'id'          => 'god-security',
+				'title'       => 'GOD Security — امنیت جامع، فایروال، ضد بروت‌فورس و پنل کارکنان',
+				'badge'       => 'SECURITY',
+				'badge_type'  => 'new',
+				'icon'        => 'dashicons-shield',
+				'category'    => 'system',
+				'description' => 'ضد بروت‌فورس، فایروال WAF و شناسایی IP مشکوک، هدرهای امنیتی، امنیت سئو، ضد خرابی و یکپارچگی فایل‌ها، ممیزی مسیرهای جدید (REST/AJAX) و لینک‌های اختصاصی پنل کارکنان.',
+				'brand'       => 'security',
+				'settings_tab'=> 'growth:security',
+			),
 			'asset-manager'    => array(
 				'id'          => 'asset-manager',
 				'title'       => 'GOD Rocket — مدیریت فایل‌های JS/CSS',

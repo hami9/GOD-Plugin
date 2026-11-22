@@ -188,6 +188,18 @@ class God_Seo_Analysis {
 			'استفاده از گواهی SSL معتبر یک فاکتور رتبه‌بندی مستقیم در گوگل است.'
 		);
 
+		if ( class_exists( 'God_Seo_Security_Data' ) && class_exists( 'God_Seo_Security_Firewall' ) ) {
+			$sec_cfg = God_Seo_Security_Data::settings();
+			$hdrs    = God_Seo_Security_Firewall::build_security_headers( $is_ssl );
+			$add_check(
+				'security',
+				'فایروال GOD Security، ضد بروت‌فورس و هدرهای امنیتی',
+				( ! empty( $sec_cfg['brute_force_enabled'] ) && ! empty( $sec_cfg['waf_enabled'] ) && ! empty( $hdrs ) ) ? 'pass' : 'warn',
+				sprintf( 'ضد بروت‌فورس: %s | WAF: %s | %d هدر امنیتی فعال.', ! empty( $sec_cfg['brute_force_enabled'] ) ? 'فعال' : 'خاموش', ! empty( $sec_cfg['waf_enabled'] ) ? 'فعال' : 'خاموش', count( $hdrs ) ),
+				'از بخش GOD Security تنظیمات فایروال و هدرها را بررسی کنید.'
+			);
+		}
+
 		$total = count( $checks );
 		$score = $total > 0 ? round( ( ( $passed + ( $warned * 0.5 ) ) / $total ) * 100 ) : 100;
 
