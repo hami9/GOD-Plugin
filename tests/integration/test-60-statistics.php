@@ -440,3 +440,56 @@ god_test( 'F18: 404 log has time-based retention', function () {
 		$wpdb->query( "DELETE FROM {$table} WHERE uri LIKE '/godtest-%'" ); // phpcs:ignore
 	}
 } );
+
+god_test( 'dashboard widget renders 6 balanced KPIs and bidi-isolated top pages', function () {
+	global $wpdb;
+	$today   = current_time( 'Y-m-d' );
+	$t_traf  = $wpdb->prefix . 'god_seo_traffic';
+	$post_id = wp_insert_post(
+		array(
+			'post_title'  => 'کاور Silicone Cover مناسب گوشی Galaxy A52',
+			'post_status' => 'publish',
+			'post_type'   => 'post',
+		)
+	);
+	try {
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$t_traf} WHERE day = %s AND path IN ('/godtest-shop/', '/godtest-mixed/')", $today ) ); // phpcs:ignore
+		$wpdb->insert(
+			$t_traf,
+			array(
+				'day'     => $today,
+				'path'    => '/godtest-shop/',
+				'post_id' => 0,
+				'channel' => 'organic',
+				'views'   => 12,
+				'entries' => 4,
+			)
+		);
+		$wpdb->insert(
+			$t_traf,
+			array(
+				'day'     => $today,
+				'path'    => '/godtest-mixed/',
+				'post_id' => (int) $post_id,
+				'channel' => 'ai',
+				'views'   => 6,
+				'entries' => 2,
+			)
+		);
+		ob_start();
+		God_Seo_Growth_Statistics::dashboard_widget();
+		$html = (string) ob_get_clean();
+
+		god_assert_same( 6, substr_count( $html, 'class="god-dw-kpi"' ), '6 balanced KPI tiles rendered' );
+		god_assert( 1 === preg_match( '/امروز\s+[۰-۹]{4}\/[۰-۹]{2}\/[۰-۹]{2}/u', $html ), 'Jalali date rendered cleanly in Persian digits' );
+		god_assert_contains( '<bdi dir="ltr">AI</bdi>', $html, 'AI label isolated cleanly against RTL digits' );
+		god_assert_contains( '<code class="god-dw-path" dir="ltr">/godtest-shop/</code>', $html, 'raw path isolated LTR' );
+		god_assert_contains( '<bdi dir="auto">کاور Silicone Cover مناسب گوشی Galaxy A52</bdi>', $html, 'mixed post title isolated with bdi' );
+		god_assert_contains( 'page=god-statistics', $html, 'canonical statistics workspace CTA link' );
+	} finally {
+		if ( $post_id && ! is_wp_error( $post_id ) ) {
+			wp_delete_post( (int) $post_id, true );
+		}
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$t_traf} WHERE day = %s AND path IN ('/godtest-shop/', '/godtest-mixed/')", $today ) ); // phpcs:ignore
+	}
+} );
