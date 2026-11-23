@@ -198,8 +198,10 @@ class God_Seo_Pro_Extensions {
 	 */
 	public function register_bulk_seo_actions( $actions ) {
 		$actions['god_seo_bulk_index']   = 'GOD SEO: تنظیم روی Index (نمایه‌سازی)';
-		$actions['god_seo_bulk_noindex'] = 'GOD SEO: تنظیم روی NoIndex';
-		$actions['god_seo_bulk_ai_meta'] = 'GOD SEO: تولید خودکار عنوان و متا با AvalAI';
+		$actions['god_seo_bulk_noindex']        = 'GOD SEO: تنظیم روی NoIndex';
+		$actions['god_seo_bulk_canonical_self'] = 'GOD SEO: پاک‌کردن Canonical سفارشی';
+		$actions['god_seo_bulk_indexnow']       = 'GOD SEO: ارسال فوری به IndexNow';
+		$actions['god_seo_bulk_ai_meta']        = 'GOD SEO: تولید خودکار عنوان و متا با AvalAI';
 		return $actions;
 	}
 
@@ -212,11 +214,12 @@ class God_Seo_Pro_Extensions {
 	 * @return string
 	 */
 	public function handle_bulk_seo_actions( $redirect_to, $doaction, $post_ids ) {
-		if ( ! in_array( $doaction, array( 'god_seo_bulk_index', 'god_seo_bulk_noindex', 'god_seo_bulk_ai_meta' ), true ) ) {
+		if ( ! in_array( $doaction, array( 'god_seo_bulk_index', 'god_seo_bulk_noindex', 'god_seo_bulk_canonical_self', 'god_seo_bulk_indexnow', 'god_seo_bulk_ai_meta' ), true ) ) {
 			return $redirect_to;
 		}
 
-		$cai = new God_Seo_Content_Ai();
+		$cai           = new God_Seo_Content_Ai();
+		$indexnow_urls = array();
 
 		foreach ( $post_ids as $pid ) {
 			$pid = (int) $pid;
@@ -227,6 +230,13 @@ class God_Seo_Pro_Extensions {
 				update_post_meta( $pid, '_god_seo_robots_rules', array( 'index' ) );
 			} elseif ( 'god_seo_bulk_noindex' === $doaction ) {
 				update_post_meta( $pid, '_god_seo_robots_rules', array( 'noindex' ) );
+			} elseif ( 'god_seo_bulk_canonical_self' === $doaction ) {
+				delete_post_meta( $pid, '_god_seo_canonical' );
+			} elseif ( 'god_seo_bulk_indexnow' === $doaction ) {
+				$perm = get_permalink( $pid );
+				if ( $perm ) {
+					$indexnow_urls[] = $perm;
+				}
 			} elseif ( 'god_seo_bulk_ai_meta' === $doaction ) {
 				$p = get_post( $pid );
 				if ( $p ) {
@@ -240,6 +250,10 @@ class God_Seo_Pro_Extensions {
 					}
 				}
 			}
+		}
+
+		if ( ! empty( $indexnow_urls ) && class_exists( 'God_Seo_Instant_Indexing' ) ) {
+			God_Seo_Instant_Indexing::submit_urls( array_slice( $indexnow_urls, 0, 50 ) );
 		}
 
 		return add_query_arg( 'god_seo_bulk_done', count( $post_ids ), $redirect_to );

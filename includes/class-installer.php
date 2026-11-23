@@ -55,6 +55,9 @@ class God_Seo_Installer {
 			God_Seo_Security_Loader::unschedule();
 		}
 		wp_clear_scheduled_hook( 'god_rocket_scheduled_db_cleanup' );
+		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+			God_Seo_Rocket_Optimizer::sync_advanced_cache( array(), true );
+		}
 		flush_rewrite_rules();
 	}
 

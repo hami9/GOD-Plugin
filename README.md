@@ -12,7 +12,7 @@
 
 GOD Plugins brings GOD SEO, GOD Rocket, GOD Coder, GOD Security and GOD Statistics into one WordPress suite. GOD Sync is upcoming. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![Version](https://img.shields.io/badge/version-2.6.2-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.7.0-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
@@ -232,7 +232,26 @@ bash tests/run-tests.sh rocket     # only files whose name contains "rocket"
 KEEP=1 bash tests/run-tests.sh     # keep the stack running (http://localhost:8089)
 ```
 
-Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.4.1` (output in `dist/`).
+Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.0` (output in `dist/`).
+
+#### Latest test results (v2.7.0, 2026-11-23)
+
+| Check | Environment | Result |
+| --- | --- | --- |
+| PHP syntax lint (88 files) | PHP 7.4 and PHP 8.4 (Docker CLI) | No syntax errors |
+| JavaScript syntax (`assets/js/*.js`) | Node 22 | OK |
+| WordPress integration suite (`tests/integration/*`, 150 tests incl. 4 new in `test-98-parity-v270.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **150 passed, 0 failed**; `debug.log` empty |
+| Live admin UI (`tests/browser/test-admin-ui.js`) | Playwright 1.62.0 + Chromium, headless | **7 / 7 scenarios passed** |
+
+The browser run covers: five product workspaces and SEO navigation, focus links / keyboard search / Back button, legacy routes and the Rocket settings form, GEO links and anchors, related-product widgets, Statistics and the tool directory, and every core tool with RTL layout at **375, 768 and 1280 px** without horizontal overflow or JS page errors.
+
+Not covered by automated tests yet: the real Google OAuth2, Cloudflare Turnstile, reCAPTCHA, Cloudflare/Varnish purge and Meta Conversions API calls (they need live credentials); the Turnstile/reCAPTCHA CAPTCHA paths (only the built-in math CAPTCHA is tested); importing from real WPCode / Code Snippets installs.
+
+Run the browser tests yourself (needs Playwright and a disposable administrator):
+
+```bash
+GOD_TEST_URL=http://localhost:8089 GOD_TEST_USER=admin GOD_TEST_PASSWORD=... node tests/browser/test-admin-ui.js
+```
 
 ### Dynamic SEO Variables
 

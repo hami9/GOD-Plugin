@@ -329,11 +329,15 @@ class God_Seo_Schema {
 						if ( ! is_array( $gt ) ) {
 							continue;
 						}
-						$cond  = isset( $gt['condition'] ) ? $gt['condition'] : '';
-						$match = ( 'entire_site' === $cond )
-							|| ( 'all_products' === $cond && 'product' === $post->post_type )
-							|| ( 'all_posts' === $cond && 'post' === $post->post_type )
-							|| ( 'all_pages' === $cond && 'page' === $post->post_type );
+						if ( class_exists( 'God_Seo_Parity_Pro' ) ) {
+							$match = God_Seo_Parity_Pro::matches_schema_template( $gt, $post );
+						} else {
+							$cond  = isset( $gt['condition'] ) ? $gt['condition'] : '';
+							$match = ( 'entire_site' === $cond )
+								|| ( 'all_products' === $cond && 'product' === $post->post_type )
+								|| ( 'all_posts' === $cond && 'post' === $post->post_type )
+								|| ( 'all_pages' === $cond && 'page' === $post->post_type );
+						}
 						if ( $match && ! empty( $gt['schema_type'] ) ) {
 							$tpl_node = $this->build_extra_schema_node(
 								$post,

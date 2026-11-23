@@ -131,6 +131,68 @@ class God_Seo_Rest_Api {
 				'permission_callback' => array( $this, 'can_admin' ),
 			)
 		);
+
+		register_rest_route(
+			$ns,
+			'/rocket-cpcss',
+			array(
+				'methods'             => 'POST',
+				'callback'            => array( $this, 'handle_rocket_cpcss' ),
+				'permission_callback' => array( $this, 'can_edit_posts' ),
+			)
+		);
+
+		register_rest_route(
+			$ns,
+			'/headless',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( $this, 'handle_headless_get' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
+
+	/**
+	 * Public Headless CMS SEO head payload endpoint (`GET /god-seo/v1/headless?url=...&id=...`).
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public function handle_headless_get( $request ) {
+		$url = (string) $request->get_param( 'url' );
+		$id  = (int) $request->get_param( 'id' );
+		return rest_ensure_response( God_Seo_Parity_Pro::build_headless_payload( $url, $id ) );
+	}
+
+	/**
+	 * Permission check for post-level editors (metabox CPCSS extractor).
+	 *
+	 * @return bool
+	 */
+	public function can_edit_posts() {
+		return current_user_can( 'edit_posts' );
+	}
+
+	/**
+	 * Extract real Critical Path CSS for a post/product from the editor metabox.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function handle_rocket_cpcss( $request ) {
+		$pid = (int) $request->get_param( 'post_id' );
+		if ( ! $pid || ! current_user_can( 'edit_post', $pid ) ) {
+			return new WP_Error( 'god_seo_forbidden', 'دسترسی کافی برای ویرایش این نوشته ندارید.', array( 'status' => 403 ) );
+		}
+		$res = God_Seo_Rocket_Optimizer::extract_critical_css_for_post( $pid );
+		return rest_ensure_response(
+			array(
+				'success' => ! empty( $res['ok'] ),
+				'css'     => isset( $res['css'] ) ? $res['css'] : '',
+				'message' => isset( $res['message'] ) ? $res['message'] : '',
+			)
+		);
 	}
 
 	/**
@@ -233,11 +295,11 @@ class God_Seo_Rest_Api {
 		foreach ( $values as $k => $v ) {
 			$clean_k = sanitize_key( $k );
 
-			if ( 'god_seo_ai' === $group && 'api_key' === $clean_k ) {
-				// Empty submitted key = keep the existing one (the key is never printed back).
+			if ( ( 'god_seo_ai' === $group && 'api_key' === $clean_k ) || ( 'god_seo_speed' === $group && 'cloudflare_api_token' === $clean_k ) ) {
+				// Empty submitted secret = keep the existing one (never echoed back in full).
 				$v = trim( sanitize_text_field( is_array( $v ) ? '' : (string) $v ) );
 				if ( '' !== $v ) {
-					$current['api_key'] = $v;
+					$current[ $clean_k ] = $v;
 				}
 				continue;
 			}
@@ -465,12 +527,28 @@ class God_Seo_Rest_Api {
 		if ( 'delete' === $sub_action ) {
 			$id = (int) $request->get_param( 'id' );
 			$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+			$schedules = get_option( 'god_seo_redirect_schedules', array() );
+			if ( is_array( $schedules ) && isset( $schedules[ $id ] ) ) {
+				unset( $schedules[ $id ] );
+				update_option( 'god_seo_redirect_schedules', $schedules );
+			}
 			if ( method_exists( 'God_Seo_Redirections', 'flush_rules_cache' ) ) {
 				God_Seo_Redirections::flush_rules_cache();
 			} elseif ( method_exists( 'God_Seo_Redirections', 'invalidate_cache' ) ) {
 				God_Seo_Redirections::invalidate_cache();
 			}
 			return rest_ensure_response( array( 'success' => true, 'message' => 'ریدایرکت حذف شد.' ) );
+		}
+
+		if ( 'import_csv' === $sub_action ) {
+			$res = God_Seo_Redirections::import_csv( (string) $request->get_param( 'csv_text' ) );
+			return rest_ensure_response(
+				array(
+					'success'  => ! empty( $res['ok'] ),
+					'imported' => isset( $res['imported'] ) ? (int) $res['imported'] : 0,
+					'message'  => isset( $res['message'] ) ? $res['message'] : '',
+				)
+			);
 		}
 
 		$raw_src = (string) $request->get_param( 'source_url' );
@@ -489,7 +567,20 @@ class God_Seo_Rest_Api {
 			return rest_ensure_response( array( 'success' => false, 'message' => 'آدرس مبدا الزامی است.' ) );
 		}
 
-		$id = God_Seo_Redirections::create_redirect( $source, $target, $code, $match );
+		$id         = God_Seo_Redirections::create_redirect( $source, $target, $code, $match );
+		$from_date  = sanitize_text_field( (string) $request->get_param( 'active_from' ) );
+		$until_date = sanitize_text_field( (string) $request->get_param( 'active_until' ) );
+		if ( $id > 0 && ( '' !== $from_date || '' !== $until_date ) ) {
+			$schedules = get_option( 'god_seo_redirect_schedules', array() );
+			if ( ! is_array( $schedules ) ) {
+				$schedules = array();
+			}
+			$schedules[ $id ] = array(
+				'from'  => preg_match( '/^\d{4}-\d{2}-\d{2}$/', $from_date ) ? $from_date : '',
+				'until' => preg_match( '/^\d{4}-\d{2}-\d{2}$/', $until_date ) ? $until_date : '',
+			);
+			update_option( 'god_seo_redirect_schedules', $schedules );
+		}
 		return rest_ensure_response(
 			array(
 				'success' => true,
@@ -638,6 +729,25 @@ class God_Seo_Rest_Api {
 			return rest_ensure_response( God_Seo_Speed_Engine::optimize_database() );
 		}
 
+		if ( 'extract_cpcss' === $tool ) {
+			$pid = (int) $request->get_param( 'post_id' );
+			if ( ! current_user_can( 'edit_post', $pid ) && ! current_user_can( 'manage_options' ) ) {
+				return new WP_Error( 'god_seo_forbidden', 'دسترسی کافی نیست.', array( 'status' => 403 ) );
+			}
+			$res = God_Seo_Rocket_Optimizer::extract_critical_css_for_post( $pid );
+			return rest_ensure_response(
+				array(
+					'success' => ! empty( $res['ok'] ),
+					'css'     => isset( $res['css'] ) ? $res['css'] : '',
+					'message' => isset( $res['message'] ) ? $res['message'] : '',
+				)
+			);
+		}
+
+		if ( 'sync_advanced_cache' === $tool ) {
+			return rest_ensure_response( God_Seo_Rocket_Optimizer::sync_advanced_cache( God_Seo_Speed_Engine::get_settings() ) );
+		}
+
 		if ( 'bulk_ai_meta' === $tool ) {
 			return rest_ensure_response( God_Seo_Pro_Extensions::bulk_generate_missing_meta( 10 ) );
 		}
@@ -684,6 +794,8 @@ class God_Seo_Rest_Api {
 			$tpl_name = sanitize_text_field( (string) $request->get_param( 'name' ) );
 			$tpl_type = sanitize_text_field( (string) $request->get_param( 'schema_type' ) );
 			$tpl_cond = sanitize_text_field( (string) $request->get_param( 'condition' ) );
+			$inc_raw  = $request->get_param( 'include_rules' );
+			$exc_raw  = $request->get_param( 'exclude_rules' );
 			if ( empty( $tpl_name ) ) {
 				return rest_ensure_response( array( 'success' => false, 'message' => 'نام الگوی اسکیما الزامی است.' ) );
 			}
@@ -692,14 +804,71 @@ class God_Seo_Rest_Api {
 				$templates = array();
 			}
 			$templates[] = array(
-				'id'          => uniqid( 'schema_' ),
-				'name'        => $tpl_name,
-				'schema_type' => $tpl_type ? $tpl_type : 'Product',
-				'condition'   => $tpl_cond ? $tpl_cond : 'all_products',
-				'created_at'  => current_time( 'Y-m-d' ),
+				'id'            => uniqid( 'schema_' ),
+				'name'          => $tpl_name,
+				'schema_type'   => $tpl_type ? $tpl_type : 'Product',
+				'condition'     => $tpl_cond ? $tpl_cond : 'all_products',
+				'include_rules' => is_array( $inc_raw ) ? $inc_raw : array(),
+				'exclude_rules' => is_array( $exc_raw ) ? $exc_raw : array(),
+				'created_at'    => current_time( 'Y-m-d' ),
 			);
 			update_option( 'god_seo_schema_templates', $templates );
 			return rest_ensure_response( array( 'success' => true, 'message' => 'الگوی اسکیما با موفقیت ذخیره و فعال شد.' ) );
+		}
+
+		if ( 'import_schema_source' === $tool ) {
+			$src = (string) $request->get_param( 'source' );
+			$res = God_Seo_Parity_Pro::import_schema_from_source( $src );
+			return rest_ensure_response(
+				array(
+					'success' => ! empty( $res['ok'] ),
+					'json'    => isset( $res['json'] ) ? $res['json'] : '',
+					'nodes'   => isset( $res['nodes'] ) ? $res['nodes'] : array(),
+					'message' => isset( $res['message'] ) ? $res['message'] : '',
+				)
+			);
+		}
+
+		if ( 'import_redirections_csv' === $tool ) {
+			$res = God_Seo_Redirections::import_csv( (string) $request->get_param( 'csv_text' ) );
+			return rest_ensure_response(
+				array(
+					'success'  => ! empty( $res['ok'] ),
+					'imported' => isset( $res['imported'] ) ? (int) $res['imported'] : 0,
+					'message'  => isset( $res['message'] ) ? $res['message'] : '',
+				)
+			);
+		}
+
+		if ( 'save_google_oauth' === $tool ) {
+			$cfg = God_Seo_Parity_Pro::save_google_oauth_config(
+				array(
+					'client_id'       => $request->get_param( 'client_id' ),
+					'client_secret'   => $request->get_param( 'client_secret' ),
+					'gsc_site_url'    => $request->get_param( 'gsc_site_url' ),
+					'ga4_property_id' => $request->get_param( 'ga4_property_id' ),
+				)
+			);
+			return rest_ensure_response(
+				array(
+					'success'       => true,
+					'authorize_url' => God_Seo_Parity_Pro::build_google_authorize_url(),
+					'connected'     => ! empty( $cfg['refresh_token'] ) || ! empty( $cfg['access_token'] ),
+					'message'       => 'اطلاعات اتصال Google API ذخیره شد.',
+				)
+			);
+		}
+
+		if ( 'sync_google_data' === $tool ) {
+			$res = God_Seo_Parity_Pro::sync_google_search_console_and_ga4( 28 );
+			return rest_ensure_response(
+				array(
+					'success'         => ! empty( $res['ok'] ),
+					'synced_keywords' => isset( $res['synced_keywords'] ) ? (int) $res['synced_keywords'] : 0,
+					'ga4'             => isset( $res['ga4'] ) ? $res['ga4'] : array(),
+					'message'         => isset( $res['message'] ) ? $res['message'] : '',
+				)
+			);
 		}
 
 		if ( 'delete_schema_template' === $tool ) {

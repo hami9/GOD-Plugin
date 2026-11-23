@@ -709,8 +709,9 @@ class God_Seo_Metabox {
 				</div>
 				<div class="god-seo-adv-row">
 					<div class="god-seo-adv-label">آدرس تصویر شاخص شبکه اجتماعی</div>
-					<div class="god-seo-adv-control">
-						<input type="url" name="god_seo_og_image" value="<?php echo esc_attr( $og_image ); ?>" placeholder="https://example.com/image.jpg" class="god-seo-input-full" dir="ltr" />
+					<div class="god-seo-adv-control" style="display:flex;gap:8px;align-items:center;">
+						<input type="url" id="god-seo-mb-og-image" name="god_seo_og_image" value="<?php echo esc_attr( $og_image ); ?>" placeholder="https://example.com/image.jpg" class="god-seo-input-full" dir="ltr" />
+						<button type="button" class="god-seo-btn-sm god-seo-media-pick" data-target="god-seo-mb-og-image" style="white-space:nowrap;">انتخاب از رسانه</button>
 					</div>
 				</div>
 			</div>
@@ -866,7 +867,10 @@ class God_Seo_Metabox {
 						</div>
 						<div class="god-seo-snip-field-box" style="margin-top:12px;">
 							<label style="display:block;font-weight:700;margin-bottom:6px;">آدرس تصویر شاخص شبکه اجتماعی</label>
-							<input type="url" id="god-seo-modal-og-image" value="<?php echo esc_attr( $og_image ); ?>" placeholder="https://example.com/image.jpg" class="god-seo-input-full" dir="ltr" />
+							<div style="display:flex;gap:8px;align-items:center;">
+								<input type="url" id="god-seo-modal-og-image" value="<?php echo esc_attr( $og_image ); ?>" placeholder="https://example.com/image.jpg" class="god-seo-input-full" dir="ltr" />
+								<button type="button" class="god-seo-btn-sm god-seo-media-pick" data-target="god-seo-modal-og-image" style="white-space:nowrap;">انتخاب از رسانه</button>
+							</div>
 						</div>
 					</div>
 
@@ -909,8 +913,12 @@ class God_Seo_Metabox {
 						<?php endforeach; ?>
 					</div>
 
-					<!-- Custom JSON-LD code box -->
+					<!-- Custom JSON-LD code box + Live Importer -->
 					<div style="margin-top:20px;padding-top:14px;border-top:1px solid #e2e8f0;">
+						<div style="display:flex;gap:8px;margin-bottom:8px;">
+							<input type="text" id="god-seo-mb-schema-import-src" class="god-seo-input-full" dir="ltr" placeholder="درون‌ریزی از آدرس URL یا کد HTML / JSON-LD..." />
+							<button type="button" class="god-seo-btn-sm" id="god-seo-mb-import-schema-btn" style="white-space:nowrap;">استخراج اسکیما</button>
+						</div>
 						<label for="god-seo-custom-schema-textarea" style="display:block;font-weight:700;margin-bottom:6px;">افزودن کد اسکیمای سفارشی (Custom JSON-LD):</label>
 						<textarea name="god_seo_custom_schema" id="god-seo-custom-schema-textarea" rows="3" class="god-seo-input-full" dir="ltr" placeholder='{"@type": "Service", "name": "..."}'><?php echo esc_textarea( $custom_schema ); ?></textarea>
 					</div>

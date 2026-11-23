@@ -1,3 +1,4 @@
 # Release archives are built from source by bin/build-zip.sh / CI, never committed.
 /god-seo.zip
 /dist/
+/tests/browser/screens/

@@ -89,9 +89,19 @@ class God_Seo_Speed_Engine {
 
 		// 7. Optional scheduled database cleanup (OFF by default). The cron event always follows the saved setting.
 		add_action( self::CLEANUP_HOOK, array( __CLASS__, 'optimize_database' ) );
-		add_action( 'update_option_god_seo_speed', array( __CLASS__, 'reconcile_cleanup_schedule' ) );
-		add_action( 'add_option_god_seo_speed', array( __CLASS__, 'reconcile_cleanup_schedule' ) );
+		add_action( 'update_option_god_seo_speed', array( __CLASS__, 'on_settings_updated_sync' ) );
+		add_action( 'add_option_god_seo_speed', array( __CLASS__, 'on_settings_updated_sync' ) );
 		add_action( 'init', array( __CLASS__, 'reconcile_cleanup_schedule' ), 20 );
+	}
+
+	/**
+	 * Sync scheduled DB cleanup and standalone advanced-cache.php config when Rocket settings change.
+	 */
+	public static function on_settings_updated_sync() {
+		self::reconcile_cleanup_schedule();
+		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+			God_Seo_Rocket_Optimizer::sync_advanced_cache( self::get_settings() );
+		}
 	}
 
 	/**
@@ -136,13 +146,21 @@ class God_Seo_Speed_Engine {
 	public static function get_settings() {
 		$defaults = array(
 			'enable_page_cache'           => 1,
+			'enable_advanced_cache'       => 1,
 			'cache_mobile'                => 1,
 			'separate_mobile_cache'       => 1,
 			'cache_logged_in_users'       => 0,
 			'cache_lifespan_hours'        => 10,
 			'minify_html'                 => 1,
 			'minify_inline_css_js'        => 1,
+			'minify_css_files'            => 0,
+			'combine_css_files'           => 0,
+			'exclude_css_files'           => '',
+			'minify_js_files'             => 0,
+			'combine_js_files'            => 0,
+			'exclude_js_files'            => '',
 			'optimize_css_delivery'       => 0,
+			'remove_unused_css'           => 0,
 			'rucss_safelist'              => "dashicons\nadmin-bar\nwoocommerce",
 			'defer_js'                    => 1,
 			'exclude_defer_js'            => "jquery.min.js\njquery.js",
@@ -162,10 +180,12 @@ class God_Seo_Speed_Engine {
 			'add_missing_image_dims'      => 1,
 			'webp_replace'                => 1,
 			'optimize_google_fonts'       => 1,
+			'host_google_fonts_locally'   => 0,
 			'preload_fonts'               => '',
 			'speculation_rules'           => 1,
 			'enable_speculation_rules'    => 1,
 			'speculation_eagerness'       => 'moderate',
+			'preload_links_hover'         => 1,
 			'disable_emojis'              => 1,
 			'disable_embeds'              => 1,
 			'disable_dashicons_guests'    => 1,
@@ -173,13 +193,22 @@ class God_Seo_Speed_Engine {
 			'disable_xmlrpc'              => 1,
 			'heartbeat_Freq'              => 60,
 			'heartbeat_disable_frontend'  => 0,
+			'heartbeat_backend'           => 'reduce',
+			'heartbeat_editor'            => 'default',
+			'heartbeat_frontend'          => 'reduce',
 			'optimize_wc_cart_fragments'  => 1,
 			'enable_cdn'                  => 0,
 			'cdn_cname'                   => '',
+			'cloudflare_zone_id'          => '',
+			'cloudflare_api_token'        => '',
+			'varnish_purge'               => 0,
+			'varnish_purge_url'           => '',
 			'preconnect_domains'          => "https://fonts.googleapis.com\nhttps://fonts.gstatic.com",
 			'exclude_cache_uris'          => "/cart/\n/checkout/\n/my-account/\n/llms.txt\n/sitemap",
 			'exclude_cache_cookies'       => "woocommerce_items_in_cart\nwp_woocommerce_session_",
 			'exclude_user_agents'         => '',
+			'cache_query_strings'         => '',
+			'always_purge_urls'           => '',
 			'schedule_db_cleanup'         => 'none',
 			'force_when_wp_rocket_active' => 0,
 		);
@@ -291,10 +320,13 @@ class God_Seo_Speed_Engine {
 			return false;
 		}
 
-		// Do not cache requests with non-tracking query parameters (e.g. ?p=123, ?add-to-cart=, filters).
+		// Do not cache requests with non-tracking query parameters unless allowlisted in cache_query_strings.
 		if ( ! empty( $_GET ) ) {
-			$allowed_utm = array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'ynsrc' );
-			$other_keys  = array_diff( array_keys( $_GET ), $allowed_utm );
+			$allowed_utm   = array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'ynsrc' );
+			$allowed_extra = ! empty( $this->settings['cache_query_strings'] )
+				? array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['cache_query_strings'] ) ) )
+				: array();
+			$other_keys    = array_diff( array_keys( $_GET ), $allowed_utm, $allowed_extra );
 			if ( ! empty( $other_keys ) ) {
 				return false;
 			}
@@ -491,6 +523,15 @@ class God_Seo_Speed_Engine {
 			'device' => ( ! empty( $this->settings['separate_mobile_cache'] ) && wp_is_mobile() ) ? 'mobile' : 'desktop',
 		);
 
+		if ( ! empty( $_GET ) && ! empty( $this->settings['cache_query_strings'] ) ) {
+			$allowed_extra = array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['cache_query_strings'] ) ) );
+			foreach ( $allowed_extra as $qs_key ) {
+				if ( '' !== $qs_key && isset( $_GET[ $qs_key ] ) && is_scalar( $_GET[ $qs_key ] ) ) {
+					$parts[ 'qs_' . $qs_key ] = sanitize_text_field( wp_unslash( (string) $_GET[ $qs_key ] ) );
+				}
+			}
+		}
+
 		/**
 		 * Vary the page cache (language, currency, consent...). Add scalar parts to the array; requests
 		 * with different extra parts are cached separately. Unsupported contexts should bypass via
@@ -643,22 +684,35 @@ class God_Seo_Speed_Engine {
 			? ( ! empty( $post_opts['minify_css'] ) || ! empty( $post_opts['minify_js'] ) )
 			: ! empty( $this->settings['minify_html'] );
 
-		// 1. Optimize CSS Delivery (Async Non-Critical Stylesheets — WP Rocket Optimize CSS Delivery).
+		// 0. Host Google Fonts Locally (.woff2), or fallback to display=swap.
+		if ( ! empty( $this->settings['host_google_fonts_locally'] ) && class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+			$html = God_Seo_Rocket_Optimizer::localize_google_fonts( $html );
+		}
+
+		// 1. Minify / Combine CSS & JS files on disk, plus optional DOM-guided Unused CSS pruning.
+		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+			$html = God_Seo_Rocket_Optimizer::optimize_css_and_js_files( $html, $this->settings );
+			if ( ! empty( $this->settings['remove_unused_css'] ) ) {
+				$html = God_Seo_Rocket_Optimizer::apply_remove_unused_css( $html, $this->settings );
+			}
+		}
+
+		// 2. Optimize CSS Delivery (Async Non-Critical Stylesheets — WP Rocket Optimize CSS Delivery).
 		if ( $do_async_css ) {
 			$html = $this->apply_async_css_delivery( $html );
 		}
 
-		// 2. Delay JS Execution until user interaction (WP Rocket Delay JS feature).
+		// 3. Delay JS Execution until user interaction (WP Rocket Delay JS feature).
 		if ( $do_delay_js ) {
 			$html = $this->apply_delay_js( $html );
 		}
 
-		// 3. Defer non-critical JavaScript files.
+		// 4. Defer non-critical JavaScript files.
 		if ( $do_defer_js ) {
 			$html = $this->apply_defer_js( $html );
 		}
 
-		// 4. Optimize Google Fonts (add display=swap if missing).
+		// 5. Optimize remaining Google Fonts URLs (add display=swap if missing).
 		if ( ! empty( $this->settings['optimize_google_fonts'] ) ) {
 			$html = preg_replace_callback(
 				'#https://fonts\.googleapis\.com/css2?\?[^"\'>\s]+#i',
@@ -669,12 +723,17 @@ class God_Seo_Speed_Engine {
 			);
 		}
 
-		// 5. Rewrite static assets to CDN CNAME if enabled (ArvanCloud / Cloudflare / RocketCDN).
+		// 6. CSS Background LazyLoad + Hover Link Prefetch fallback.
+		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+			$html = God_Seo_Rocket_Optimizer::apply_bg_lazyload_and_hover_preload( $html, $this->settings );
+		}
+
+		// 7. Rewrite static assets to CDN CNAME if enabled (ArvanCloud / Cloudflare / RocketCDN).
 		if ( ! empty( $this->settings['enable_cdn'] ) && ! empty( $this->settings['cdn_cname'] ) ) {
 			$html = $this->apply_cdn_rewrite( $html );
 		}
 
-		// 6. Minify Inline CSS & JS and HTML whitespace.
+		// 8. Minify Inline CSS & JS and HTML whitespace.
 		if ( $do_minify ) {
 			$html = $this->minify_html_document( $html );
 		}
@@ -974,16 +1033,35 @@ class God_Seo_Speed_Engine {
 				$attrs = rtrim( trim( $m[1] ), '/' );
 				$img_index++;
 
-				// Optional WebP local replacement if .webp file exists alongside .jpg/.png (only for single-source images).
-				if ( $webp_on && ! self::has_attr( $attrs, 'srcset' ) && preg_match( '/(?<![\w-])src=(["\'])(https?:\/\/[^"\']+\.(?:jpe?g|png))\1/i', $attrs, $src_m ) ) {
-					$img_url = $src_m[2];
-					if ( ! empty( $upload_dir['baseurl'] ) && 0 === strpos( $img_url, $upload_dir['baseurl'] ) ) {
+				// Optional WebP local replacement if .webp file exists alongside .jpg/.png (supports src & srcset).
+				if ( $webp_on && ! empty( $upload_dir['baseurl'] ) && preg_match( '/(?<![\w-])src=(["\'])(https?:\/\/[^"\']+\.(?:jpe?g|png))\1/i', $attrs, $src_m ) ) {
+					$replace_if_webp = function ( $img_url ) use ( $upload_dir ) {
+						if ( 0 !== strpos( $img_url, $upload_dir['baseurl'] ) ) {
+							return $img_url;
+						}
 						$rel_file  = substr( $img_url, strlen( $upload_dir['baseurl'] ) );
 						$disk_path = $upload_dir['basedir'] . $rel_file;
-						$webp_path = $disk_path . '.webp';
-						if ( file_exists( $webp_path ) ) {
-							$attrs = str_replace( $img_url, $img_url . '.webp', $attrs );
-						}
+						return file_exists( $disk_path . '.webp' ) ? $img_url . '.webp' : $img_url;
+					};
+					$img_url = $src_m[2];
+					$new_url = $replace_if_webp( $img_url );
+					if ( $new_url !== $img_url ) {
+						$attrs = str_replace( $img_url, $new_url, $attrs );
+					}
+					if ( self::has_attr( $attrs, 'srcset' ) ) {
+						$attrs = preg_replace_callback(
+							'/(?<![\w-])srcset=(["\'])([^"\']+)\1/i',
+							function ( $sm ) use ( $replace_if_webp ) {
+								$parts = array_map( 'trim', explode( ',', $sm[2] ) );
+								foreach ( $parts as &$part ) {
+									if ( preg_match( '/^(https?:\/\/\S+\.(?:jpe?g|png))(\s+.*)?$/i', $part, $pm ) ) {
+										$part = $replace_if_webp( $pm[1] ) . ( isset( $pm[2] ) ? $pm[2] : '' );
+									}
+								}
+								return 'srcset=' . $sm[1] . implode( ', ', $parts ) . $sm[1];
+							},
+							$attrs
+						);
 					}
 				}
 
@@ -1177,6 +1255,26 @@ class God_Seo_Speed_Engine {
 			add_filter( 'script_loader_src', array( $this, 'strip_ver_query_arg' ), 15 );
 			add_filter( 'style_loader_src', array( $this, 'strip_ver_query_arg' ), 15 );
 		}
+
+		// Independent Heartbeat API disabling per area (Backend / Post Editor / Frontend).
+		$hb_front = isset( $this->settings['heartbeat_frontend'] ) ? $this->settings['heartbeat_frontend'] : 'reduce';
+		$hb_back  = isset( $this->settings['heartbeat_backend'] ) ? $this->settings['heartbeat_backend'] : 'reduce';
+		$hb_edit  = isset( $this->settings['heartbeat_editor'] ) ? $this->settings['heartbeat_editor'] : 'default';
+		if ( ! empty( $this->settings['heartbeat_disable_frontend'] ) || 'disable' === $hb_front ) {
+			add_action( 'wp_enqueue_scripts', function () { wp_deregister_script( 'heartbeat' ); }, 1 );
+		}
+		if ( is_admin() ) {
+			add_action(
+				'admin_enqueue_scripts',
+				function ( $hook ) use ( $hb_back, $hb_edit ) {
+					$is_editor = in_array( $hook, array( 'post.php', 'post-new.php' ), true );
+					if ( ( $is_editor && 'disable' === $hb_edit ) || ( ! $is_editor && 'disable' === $hb_back ) ) {
+						wp_deregister_script( 'heartbeat' );
+					}
+				},
+				1
+			);
+		}
 	}
 
 	/**
@@ -1203,8 +1301,17 @@ class God_Seo_Speed_Engine {
 	 * @return array
 	 */
 	public function filter_heartbeat_frequency( $settings ) {
-		$freq                 = ! empty( $this->settings['heartbeat_Freq'] ) ? max( 15, min( 120, (int) $this->settings['heartbeat_Freq'] ) ) : 60;
-		$settings['interval'] = $freq;
+		global $pagenow;
+		$is_editor = is_admin() && in_array( (string) $pagenow, array( 'post.php', 'post-new.php' ), true );
+		$mode      = is_admin()
+			? ( $is_editor ? ( $this->settings['heartbeat_editor'] ?? 'default' ) : ( $this->settings['heartbeat_backend'] ?? 'reduce' ) )
+			: ( $this->settings['heartbeat_frontend'] ?? 'reduce' );
+		$freq      = ! empty( $this->settings['heartbeat_Freq'] ) ? max( 15, min( 120, (int) $this->settings['heartbeat_Freq'] ) ) : 60;
+		if ( 'reduce' === $mode ) {
+			$settings['interval'] = max( 60, $freq );
+		} else {
+			$settings['interval'] = $freq;
+		}
 		return $settings;
 	}
 
@@ -1306,6 +1413,16 @@ class God_Seo_Speed_Engine {
 			}
 		}
 
+		$settings = self::get_settings();
+		if ( ! empty( $settings['always_purge_urls'] ) ) {
+			foreach ( preg_split( '/[\r\n]+/', (string) $settings['always_purge_urls'] ) as $extra_u ) {
+				$extra_u = trim( $extra_u );
+				if ( '' !== $extra_u ) {
+					$urls[] = ( 0 === strpos( $extra_u, '/' ) ) ? home_url( $extra_u ) : $extra_u;
+				}
+			}
+		}
+
 		/**
 		 * URLs whose cached copies are removed when this post changes.
 		 *
@@ -1323,21 +1440,26 @@ class God_Seo_Speed_Engine {
 	 * @return int Files deleted.
 	 */
 	public static function purge_urls( array $urls ) {
-		$dir     = self::cache_base_dir();
-		$deleted = 0;
+		$dir       = self::cache_base_dir();
+		$deleted   = 0;
+		$purged_ls = array();
 		if ( ! is_dir( $dir ) ) {
 			return 0;
 		}
 		foreach ( array_unique( array_filter( $urls ) ) as $url ) {
-			$p = wp_parse_url( (string) $url );
+			$purged_ls[] = $url;
+			$p           = wp_parse_url( (string) $url );
 			if ( empty( $p['host'] ) ) {
 				continue;
 			}
 			// Same key as the writer (get_cache_file_path): host without port.
-			$host = self::normalize_host( $p['host'] );
-			$path = self::normalize_path( isset( $p['path'] ) ? $p['path'] : '/' );
+			$host     = self::normalize_host( $p['host'] );
+			$path     = self::normalize_path( isset( $p['path'] ) ? $p['path'] : '/' );
 			$deleted += self::delete_path_files( $host, $path );
 			$deleted += self::purge_paginated( $host, $path );
+		}
+		if ( ! empty( $purged_ls ) && class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+			God_Seo_Rocket_Optimizer::purge_upstream_caches( self::get_settings(), $purged_ls );
 		}
 		return $deleted;
 	}
@@ -1483,6 +1605,11 @@ class God_Seo_Speed_Engine {
 			if ( is_file( $file ) && @unlink( $file ) ) {
 				$deleted++;
 			}
+		}
+
+		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+			God_Seo_Rocket_Optimizer::purge_min_dir();
+			God_Seo_Rocket_Optimizer::purge_upstream_caches( self::get_settings(), array() );
 		}
 
 		if ( function_exists( 'rocket_clean_domain' ) ) {

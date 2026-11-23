@@ -97,10 +97,24 @@ class God_Seo_Redirections {
 		$rules = self::get_active_rules();
 
 		if ( empty( $rules ) ) {
+			self::maybe_apply_404_fallback();
 			return;
 		}
 
+		$schedules = get_option( 'god_seo_redirect_schedules', array() );
+		$now_ts    = current_time( 'timestamp' );
+
 		foreach ( $rules as $rule ) {
+			$rid = isset( $rule['id'] ) ? (int) $rule['id'] : 0;
+			if ( $rid > 0 && is_array( $schedules ) && ! empty( $schedules[ $rid ] ) ) {
+				$sch = $schedules[ $rid ];
+				if ( ! empty( $sch['from'] ) && strtotime( $sch['from'] ) > $now_ts ) {
+					continue;
+				}
+				if ( ! empty( $sch['until'] ) && strtotime( $sch['until'] . ' 23:59:59' ) < $now_ts ) {
+					continue;
+				}
+			}
 			$source     = trim( (string) $rule['source_url'] );
 			$match_type = $rule['match_type'];
 			$target     = trim( (string) $rule['target_url'] );
@@ -166,6 +180,82 @@ class God_Seo_Redirections {
 				exit;
 			}
 		}
+
+		self::maybe_apply_404_fallback();
+	}
+
+	/**
+	 * Apply Rank Math PRO style 404 fallback redirect (`home` or `custom` URL) if enabled.
+	 */
+	private static function maybe_apply_404_fallback() {
+		if ( ! is_404() || is_admin() || wp_doing_ajax() || wp_doing_cron() ) {
+			return;
+		}
+		$mode = (string) God_Seo_Helper::get_opt( 'god_seo_options', 'redirect_fallback_mode', '404' );
+		if ( 'home' === $mode ) {
+			wp_safe_redirect( home_url( '/' ), 301 );
+			exit;
+		}
+		if ( 'custom' === $mode ) {
+			$custom = esc_url_raw( (string) God_Seo_Helper::get_opt( 'god_seo_options', 'redirect_fallback_url', '' ) );
+			if ( '' !== $custom ) {
+				wp_safe_redirect( $custom, 301 );
+				exit;
+			}
+		}
+	}
+
+	/**
+	 * Bulk-import redirections from CSV text (supports source,target,code,match_type or Rank Math headers).
+	 *
+	 * @param string $csv_text Raw CSV payload.
+	 * @return array{ok:bool,imported:int,skipped:int,message:string}
+	 */
+	public static function import_csv( $csv_text ) {
+		$lines    = preg_split( '/\r\n|\r|\n/', trim( (string) $csv_text ) );
+		$imported = 0;
+		$skipped  = 0;
+		$first    = true;
+
+		foreach ( (array) $lines as $line ) {
+			if ( '' === trim( $line ) ) {
+				continue;
+			}
+			$cols = str_getcsv( $line );
+			if ( $first ) {
+				$first = false;
+				$h0    = strtolower( trim( (string) ( isset( $cols[0] ) ? $cols[0] : '' ) ) );
+				if ( in_array( $h0, array( 'source', 'source_url', 'sources', 'from', 'id' ), true ) ) {
+					continue;
+				}
+			}
+			$src   = isset( $cols[0] ) ? trim( (string) $cols[0] ) : '';
+			$dest  = isset( $cols[1] ) ? trim( (string) $cols[1] ) : '';
+			$code  = isset( $cols[2] ) && is_numeric( $cols[2] ) ? (int) $cols[2] : 301;
+			$match = isset( $cols[3] ) ? sanitize_key( (string) $cols[3] ) : 'exact';
+			if ( '' === $src ) {
+				$skipped++;
+				continue;
+			}
+			if ( ! in_array( $code, array( 301, 302, 307, 308, 410, 451 ), true ) ) {
+				$code = 301;
+			}
+			if ( ! in_array( $match, array( 'exact', 'contains', 'starts_with', 'ends_with', 'regex' ), true ) ) {
+				$match = 'exact';
+			}
+			if ( self::create_redirect( $src, $dest, $code, $match ) > 0 ) {
+				$imported++;
+			} else {
+				$skipped++;
+			}
+		}
+
+		return array(
+			'ok'       => $imported > 0,
+			'imported' => $imported,
+			'skipped'  => $skipped,
+			'message'  => sprintf( 'تعداد %d قانون تغییر مسیر با موفقیت درون‌ریزی شد (%d رد شد).', $imported, $skipped ),
+		);
 	}
 
 	/**

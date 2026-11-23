@@ -360,6 +360,10 @@ class God_Seo_Admin {
 			return;
 		}
 
+		if ( function_exists( 'wp_enqueue_media' ) ) {
+			wp_enqueue_media();
+		}
+
 		wp_enqueue_style(
 			'god-seo-admin-css',
 			GOD_SEO_URL . 'assets/css/admin.css',
@@ -1168,6 +1172,15 @@ class God_Seo_Admin {
 							</select>
 							<button type="button" class="god-seo-btn-primary" id="god-seo-add-redir-btn">+ ثبت ریدایرکت</button>
 						</div>
+						<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;">
+							<input type="date" id="god-seo-redir-from" class="god-seo-input-full" title="شروع زمان‌بندی (اختیاری)" />
+							<input type="date" id="god-seo-redir-until" class="god-seo-input-full" title="پایان زمان‌بندی (اختیاری)" />
+						</div>
+						<details style="margin-top:10px;background:#f8fafc;padding:10px;border-radius:8px;border:1px solid #e2e8f0;">
+							<summary style="cursor:pointer;font-weight:700;">درون‌ریزی دسته‌ای ریدایرکت‌ها (CSV Import)</summary>
+							<textarea id="god-seo-redir-csv-text" rows="3" class="god-seo-input-full" dir="ltr" style="margin-top:8px;" placeholder="/old-url,/new-url,301,exact"></textarea>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-import-redir-csv-btn" style="margin-top:6px;">درون‌ریزی ریدایرکت‌های CSV</button>
+						</details>
 
 						<div tabindex="0" role="region" aria-label="لیست تغییر مسیرها" class="god-seo-table-wrapper" style="margin-top:16px;">
 							<table class="god-seo-table">
@@ -1298,6 +1311,46 @@ class God_Seo_Admin {
 								<span>تزریق خودکار متن جایگزین (Alt) به تصاویر فاقد Alt در کل سایت</span>
 							</label>
 							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="image_auto_title" value="1" <?php checked( ! empty( $options['image_auto_title'] ) ); ?> />
+								<span>تزریق خودکار عنوان (Title) به تصاویر سایت</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="image_auto_caption" value="1" <?php checked( ! empty( $options['image_auto_caption'] ) ); ?> />
+								<span>پرکردن خودکار کپشن (Caption) تصاویر هنگام آپلود در رسانه</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="image_auto_description" value="1" <?php checked( ! empty( $options['image_auto_description'] ) ); ?> />
+								<span>پرکردن خودکار توضیحات (Description) تصاویر هنگام آپلود در رسانه</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="wc_remove_product_base" value="1" <?php checked( ! empty( $options['wc_remove_product_base'] ) ); ?> />
+								<span>حذف پیشوند <code>/product/</code> از لینک یکتای محصولات ووکامرس (+ ریدایرکت ۳۰۱ خودکار)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="wc_remove_category_base" value="1" <?php checked( ! empty( $options['wc_remove_category_base'] ) ); ?> />
+								<span>حذف پیشوند <code>/product-category/</code> از دسته‌بندی محصولات (+ ریدایرکت ۳۰۱)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="wc_remove_parent_slugs" value="1" <?php checked( ! empty( $options['wc_remove_parent_slugs'] ) ); ?> />
+								<span>حذف نام دسته‌های والد از آدرس زیردسته‌های ووکامرس</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="wc_variation_offers" value="1" <?php checked( ! empty( $options['wc_variation_offers'] ) ); ?> />
+								<span>افزودن جزئیات Offer تک‌تک متغیرها در اسکیمای محصولات متغیر</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="remove_category_base" value="1" <?php checked( ! empty( $options['remove_category_base'] ) ); ?> />
+								<span>حذف پیشوند <code>/category/</code> از دسته‌بندی نوشته‌ها</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="redirect_attachments" value="1" <?php checked( ! isset( $options['redirect_attachments'] ) || ! empty( $options['redirect_attachments'] ) ); ?> />
+								<span>ریدایرکت ۳۰۱ صفحات پیوست (Attachment) به نوشته والد یا فایل تصویر</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="strip_replytocom" value="1" <?php checked( ! isset( $options['strip_replytocom'] ) || ! empty( $options['strip_replytocom'] ) ); ?> />
+								<span>حذف پارامتر تکراری <code>?replytocom=</code> با ریدایرکت ۳۰۱ (صرفه‌جویی در Crawl Budget)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="auto_redirect_slug_change" value="1" <?php checked( ! empty( $options['auto_redirect_slug_change'] ) ); ?> />
 								<span>ایجاد ریدایرکت ۳۰۱ خودکار هنگام تغییر آدرس (Slug) نوشته یا محصول</span>
 							</label>
@@ -1305,10 +1358,49 @@ class God_Seo_Admin {
 								<input type="checkbox" name="wp_rocket_auto_purge" value="1" <?php checked( ! empty( $options['wp_rocket_auto_purge'] ) ); ?> />
 								<span>پاکسازی و پیش‌بارگذاری خودکار کش <strong>GOD Rocket / WP Rocket</strong> پس از بروزرسانی سئو</span>
 							</label>
-							<div class="god-seo-field" style="margin-top:12px;">
-								<label><strong>نام برند پیش‌فرض محصولات فروشگاه</strong></label>
-								<input type="text" name="wc_default_brand" value="<?php echo esc_attr( isset( $options['wc_default_brand'] ) ? $options['wc_default_brand'] : '' ); ?>" class="god-seo-input-full" />
+							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
+								<div class="god-seo-field">
+									<label><strong>نام برند پیش‌فرض محصولات فروشگاه</strong></label>
+									<input type="text" name="wc_default_brand" value="<?php echo esc_attr( isset( $options['wc_default_brand'] ) ? $options['wc_default_brand'] : '' ); ?>" class="god-seo-input-full" />
+								</div>
+								<div class="god-seo-field">
+									<label><strong>تبدیل حروف خودکار تصاویر (Case)</strong></label>
+									<?php $img_case = isset( $options['image_case_mode'] ) ? $options['image_case_mode'] : 'none'; ?>
+									<select name="image_case_mode" class="god-seo-input-full">
+										<option value="none" <?php selected( $img_case, 'none' ); ?>>بدون تغییر</option>
+										<option value="title" <?php selected( $img_case, 'title' ); ?>>Title Case</option>
+										<option value="sentence" <?php selected( $img_case, 'sentence' ); ?>>Sentence case</option>
+										<option value="lower" <?php selected( $img_case, 'lower' ); ?>>lowercase</option>
+										<option value="upper" <?php selected( $img_case, 'upper' ); ?>>UPPERCASE</option>
+									</select>
+								</div>
 							</div>
+							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+								<div class="god-seo-field">
+									<label><strong>رفتار بازگشتی در خطای ۴۰۴ (Fallback)</strong></label>
+									<?php $fb_mode = isset( $options['redirect_fallback_mode'] ) ? $options['redirect_fallback_mode'] : '404'; ?>
+									<select name="redirect_fallback_mode" class="god-seo-input-full">
+										<option value="404" <?php selected( $fb_mode, '404' ); ?>>نمایش صفحه ۴۰۴ عادی (پیش‌فرض)</option>
+										<option value="home" <?php selected( $fb_mode, 'home' ); ?>>ریدایرکت خودکار به صفحه اصلی</option>
+										<option value="custom" <?php selected( $fb_mode, 'custom' ); ?>>ریدایرکت به آدرس سفارشی</option>
+									</select>
+								</div>
+								<div class="god-seo-field">
+									<label><strong>آدرس Fallback سفارشی ۴۰۴</strong></label>
+									<input type="url" name="redirect_fallback_url" dir="ltr" value="<?php echo esc_attr( isset( $options['redirect_fallback_url'] ) ? $options['redirect_fallback_url'] : '' ); ?>" class="god-seo-input-full" placeholder="https://..." />
+								</div>
+							</div>
+							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+								<div class="god-seo-field">
+									<label><strong>محتوای قبل از خوراک RSS (%POSTLINK%, %BLOGLINK%)</strong></label>
+									<textarea name="rss_before_content" rows="2" class="god-seo-input-full"><?php echo esc_textarea( isset( $options['rss_before_content'] ) ? $options['rss_before_content'] : '' ); ?></textarea>
+								</div>
+								<div class="god-seo-field">
+									<label><strong>محتوای بعد از خوراک RSS (%AUTHORLINK%, %FEATUREDIMAGE%)</strong></label>
+									<textarea name="rss_after_content" rows="2" class="god-seo-input-full"><?php echo esc_textarea( isset( $options['rss_after_content'] ) ? $options['rss_after_content'] : '' ); ?></textarea>
+								</div>
+							</div>
+							<p class="god-seo-muted" style="margin-top:10px;">شورت‌کدهای آماده: <bdi dir="ltr"><code>[god_seo_breadcrumb]</code></bdi> ، <bdi dir="ltr"><code>[god_seo_html_sitemap]</code></bdi> | اندپوینت Headless API: <bdi dir="ltr"><code>/wp-json/god-seo/v1/headless</code></bdi></p>
 							<div style="margin-top:16px;">
 								<button type="submit" class="god-seo-btn-primary">ذخیره تنظیمات عمومی و فروشگاهی</button>
 							</div>
@@ -1342,6 +1434,16 @@ class God_Seo_Admin {
 							</select>
 							<button type="button" class="god-seo-btn-primary" id="god-seo-add-schema-tpl-btn">+ ذخیره الگو</button>
 						</div>
+						<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;">
+							<input type="text" id="god-seo-st-include-ids" class="god-seo-input-full" dir="ltr" placeholder="شامل شناسه‌ها Include IDs (مثلاً 12,45 — اختیاری)" />
+							<input type="text" id="god-seo-st-exclude-ids" class="god-seo-input-full" dir="ltr" placeholder="استثنای شناسه‌ها Exclude IDs (مثلاً 99 — اختیاری)" />
+						</div>
+						<details style="margin-bottom:14px;background:#f8fafc;padding:10px;border-radius:8px;border:1px solid #e2e8f0;">
+							<summary style="cursor:pointer;font-weight:700;">درون‌ریزی اسکیما از URL صفحه، HTML یا کد JSON-LD (Schema Importer)</summary>
+							<textarea id="god-seo-schema-import-src" rows="2" class="god-seo-input-full" dir="ltr" style="margin-top:8px;" placeholder="https://competitor.com/product  یا کد HTML / JSON-LD"></textarea>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-import-schema-btn" style="margin-top:6px;">استخراج و پیش‌نمایش اسکیما</button>
+							<pre id="god-seo-schema-import-out" dir="ltr" style="display:none;max-height:140px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:6px;margin-top:6px;font-size:11px;"></pre>
+						</details>
 						<div tabindex="0" role="region" aria-label="الگوهای اسکیما" class="god-seo-table-wrapper">
 							<table class="god-seo-table">
 								<thead><tr><th>نام الگوی اسکیما</th><th>نوع Schema</th><th>شرط نمایش</th><th>عملیات</th></tr></thead>
@@ -1488,6 +1590,32 @@ class God_Seo_Admin {
 				<div class="god-seo-grid-2" style="margin-top:20px;">
 					<div class="god-seo-card" id="god-seo-card-analytics">
 						<h3>آنالیتیکس و ردیاب جایگاه کلمات کلیدی (Keyword Rank Tracker PRO)</h3>
+						<?php
+						$g_cfg       = class_exists( 'God_Seo_Parity_Pro' ) ? God_Seo_Parity_Pro::get_google_oauth_config() : array();
+						$g_auth_url  = class_exists( 'God_Seo_Parity_Pro' ) ? God_Seo_Parity_Pro::build_google_authorize_url() : '';
+						$g_connected = ! empty( $g_cfg['refresh_token'] ) || ! empty( $g_cfg['access_token'] );
+						$ga4_sum     = ! empty( $g_cfg['ga4_summary'] ) && is_array( $g_cfg['ga4_summary'] ) ? $g_cfg['ga4_summary'] : array();
+						?>
+						<details style="margin-bottom:14px;background:#f8fafc;padding:12px;border-radius:10px;border:1px solid #e2e8f0;" <?php echo ! $g_connected ? 'open' : ''; ?>>
+							<summary style="cursor:pointer;font-weight:700;">اتصال رسمی Google Search Console و GA4 (OAuth2)</summary>
+							<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+								<input type="text" id="god-seo-g-cid" class="god-seo-input-full" dir="ltr" placeholder="Google OAuth Client ID" value="<?php echo esc_attr( isset( $g_cfg['client_id'] ) ? $g_cfg['client_id'] : '' ); ?>" />
+								<input type="password" id="god-seo-g-csec" class="god-seo-input-full" dir="ltr" placeholder="Google OAuth Client Secret (خالی = حفظ فعلی)" />
+								<input type="url" id="god-seo-g-site" class="god-seo-input-full" dir="ltr" placeholder="Search Console URL (e.g. https://site.ir/)" value="<?php echo esc_attr( isset( $g_cfg['gsc_site_url'] ) ? $g_cfg['gsc_site_url'] : home_url( '/' ) ); ?>" />
+								<input type="text" id="god-seo-g-ga4" class="god-seo-input-full" dir="ltr" placeholder="GA4 Property ID (e.g. 123456789)" value="<?php echo esc_attr( isset( $g_cfg['ga4_property_id'] ) ? $g_cfg['ga4_property_id'] : '' ); ?>" />
+							</div>
+							<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center;">
+								<button type="button" class="god-seo-btn-sm" id="god-seo-g-oauth-save-btn">ذخیره کلیدهای گوگل</button>
+								<?php if ( $g_auth_url ) : ?>
+									<a href="<?php echo esc_url( $g_auth_url ); ?>" class="god-seo-btn-primary">ورود و اعطای دسترسی با Google OAuth2 ↗</a>
+								<?php endif; ?>
+								<button type="button" class="god-seo-btn-ai" id="god-seo-g-sync-btn" <?php echo ! $g_connected ? 'disabled' : ''; ?>>همگام‌سازی آمار ۲۸ روزه GSC + GA4</button>
+								<span class="god-seo-mini-tag"><?php echo $g_connected ? 'متصل' : 'متصل‌نشده'; ?></span>
+							</div>
+							<?php if ( ! empty( $ga4_sum ) ) : ?>
+								<p class="god-seo-muted" style="margin:8px 0 0;">GA4 ۲۸ روزه: کاربران فعال <strong><?php echo esc_html( (string) ( $ga4_sum['active_users'] ?? 0 ) ); ?></strong> | نشست‌ها <strong><?php echo esc_html( (string) ( $ga4_sum['sessions'] ?? 0 ) ); ?></strong> | بازدید صفحات <strong><?php echo esc_html( (string) ( $ga4_sum['page_views'] ?? 0 ) ); ?></strong></p>
+							<?php endif; ?>
+						</details>
 						<div style="display:grid;grid-template-columns:1fr 1fr 90px auto;gap:8px;margin-bottom:14px;">
 							<input type="text" id="god-seo-kt-kw" class="god-seo-input-full" placeholder="کلمه کلیدی..." />
 							<input type="url" id="god-seo-kt-url" class="god-seo-input-full" dir="ltr" placeholder="https://..." />
@@ -1623,6 +1751,7 @@ class God_Seo_Admin {
 						<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
 							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="purge_rocket"><span class="dashicons dashicons-trash"></span> پاکسازی کامل کش صفحه</button>
 							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="preload_cache"><span class="dashicons dashicons-performance"></span> پیش‌بارگذاری کش (Preload Sitemap)</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="sync_advanced_cache"><span class="dashicons dashicons-update"></span> همگام‌سازی فایل advanced-cache.php</button>
 							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="optimize_db"><span class="dashicons dashicons-database"></span> پاکسازی و بهینه‌سازی دیتابیس MySQL</button>
 						</div>
 					</div>
@@ -1637,6 +1766,10 @@ class God_Seo_Admin {
 								<span><strong>فعال‌سازی کش فوق‌سریع تمام‌صفحه (Full-Page HTML Disk Cache)</strong></span>
 							</label>
 							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="enable_advanced_cache" value="1" <?php checked( ! empty( $speed_cfg['enable_advanced_cache'] ) ); ?> />
+								<span><strong>سرو پیش‌لودر <bdi dir="ltr"><code>advanced-cache.php</code></bdi> پیش از بارگذاری هسته وردپرس (Sub-20ms TTFB)</strong></span>
+							</label>
+							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="cache_mobile" value="1" <?php checked( ! empty( $speed_cfg['cache_mobile'] ) ); ?> />
 								<span>تفکیک کش موبایل و دسکتاپ برای قالب‌های واکنش‌گرا (Separate Mobile Cache)</span>
 							</label>
@@ -1649,8 +1782,28 @@ class God_Seo_Admin {
 								<span><strong>فشرده‌سازی HTML و استایل/اسکریپت‌های درون‌خطی (Minify HTML &amp; Inline CSS/JS)</strong></span>
 							</label>
 							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="minify_css_files" value="1" <?php checked( ! empty( $speed_cfg['minify_css_files'] ) ); ?> />
+								<span>فشرده‌سازی فایل‌های محلی CSS (Minify Local CSS Files)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="combine_css_files" value="1" <?php checked( ! empty( $speed_cfg['combine_css_files'] ) ); ?> />
+								<span>ادغام فایل‌های CSS محلی (Combine CSS — صرفه‌جویی در HTTP/1.1)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="remove_unused_css" value="1" <?php checked( ! empty( $speed_cfg['remove_unused_css'] ) ); ?> />
+								<span><strong>حذف خودکار استایل‌های بلااستفاده هر صفحه (Remove Unused CSS / DOM Pruner)</strong></span>
+							</label>
+							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="optimize_css_delivery" value="1" <?php checked( ! empty( $speed_cfg['optimize_css_delivery'] ) ); ?> />
 								<span><strong>بهینه‌سازی تحویل CSS (Load CSS Asynchronously / Preload)</strong> برای حذف مسدودسازی رندر</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="minify_js_files" value="1" <?php checked( ! empty( $speed_cfg['minify_js_files'] ) ); ?> />
+								<span>فشرده‌سازی فایل‌های محلی JS (Minify Local JS Files)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="combine_js_files" value="1" <?php checked( ! empty( $speed_cfg['combine_js_files'] ) ); ?> />
+								<span>ادغام فایل‌های محلی JS در یک باندل ایمن (Combine JS Files)</span>
 							</label>
 							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="defer_js" value="1" <?php checked( ! empty( $speed_cfg['defer_js'] ) ); ?> />
@@ -1664,6 +1817,16 @@ class God_Seo_Admin {
 								<input type="checkbox" name="content_visibility_auto" value="1" <?php checked( ! empty( $speed_cfg['content_visibility_auto'] ) ); ?> />
 								<span><strong>رندر تنبل خودکار بخش‌های پایین صفحه (Automatic Lazy Rendering <code>content-visibility: auto</code>)</strong></span>
 							</label>
+							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+								<div class="god-seo-field">
+									<label><strong>استثناهای Minify/Combine CSS (هر خط یک عبارت)</strong></label>
+									<textarea name="exclude_css_files" rows="2" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['exclude_css_files'] ) ? $speed_cfg['exclude_css_files'] : '' ); ?></textarea>
+								</div>
+								<div class="god-seo-field">
+									<label><strong>استثناهای Minify/Combine JS (هر خط یک عبارت)</strong></label>
+									<textarea name="exclude_js_files" rows="2" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['exclude_js_files'] ) ? $speed_cfg['exclude_js_files'] : '' ); ?></textarea>
+								</div>
+							</div>
 
 							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
 								<div class="god-seo-field">
@@ -1718,8 +1881,16 @@ class God_Seo_Admin {
 								<span>بهینه‌سازی خودکار فونت‌های گوگل (تزریق <code>display=swap</code> برای جلوگیری از مخفی ماندن متن FOIT)</span>
 							</label>
 							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="host_google_fonts_locally" value="1" <?php checked( ! empty( $speed_cfg['host_google_fonts_locally'] ) ); ?> />
+								<span><strong>میزبانی محلی فونت‌های گوگل روی سرور شما (Self-Host Google Fonts <code>.woff2</code> — بدون تحریم/تاخیر)</strong></span>
+							</label>
+							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="speculation_rules" value="1" <?php checked( ! empty( $speed_cfg['speculation_rules'] ) ); ?> />
 								<span><strong>بارگذاری آنی صفحات با Speculation Rules API مرورگر</strong> (با استثنای خودکار <code>/cart/</code> و <code>/checkout/</code>)</span>
+							</label>
+							<label class="god-seo-checkbox-row">
+								<input type="checkbox" name="preload_links_hover" value="1" <?php checked( ! empty( $speed_cfg['preload_links_hover'] ) ); ?> />
+								<span>پیش‌بارگذاری لینک‌ها هنگام هاور موس / لمس موبایل (Hover Link Prefetch)</span>
 							</label>
 
 							<div class="god-seo-field" style="margin-top:10px;">
@@ -1749,6 +1920,26 @@ class God_Seo_Admin {
 								<input type="checkbox" name="optimize_wc_cart_fragments" value="1" <?php checked( ! empty( $speed_cfg['optimize_wc_cart_fragments'] ) ); ?> />
 								<span><strong>بهینه‌سازی ایجکس سبد خرید ووکامرس (Disable <code>wc-cart-fragments</code> when cart is empty)</strong></span>
 							</label>
+							<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px;">
+								<?php
+								$hb_opts = array(
+									'default' => 'عادی',
+									'reduce'  => 'کاهش (۱۲۰ثانیه)',
+									'disable' => 'غیرفعال کامل',
+								);
+								foreach ( array( 'heartbeat_backend' => 'Heartbeat پیشخوان', 'heartbeat_editor' => 'Heartbeat ویرایشگر', 'heartbeat_frontend' => 'Heartbeat سایت' ) as $hb_k => $hb_l ) :
+									$cur_hb = isset( $speed_cfg[ $hb_k ] ) ? $speed_cfg[ $hb_k ] : 'default';
+									?>
+									<div class="god-seo-field">
+										<label style="font-size:12px;"><strong><?php echo esc_html( $hb_l ); ?></strong></label>
+										<select name="<?php echo esc_attr( $hb_k ); ?>" class="god-seo-input-full">
+											<?php foreach ( $hb_opts as $ov => $ol ) : ?>
+												<option value="<?php echo esc_attr( $ov ); ?>" <?php selected( $cur_hb, $ov ); ?>><?php echo esc_html( $ol ); ?></option>
+											<?php endforeach; ?>
+										</select>
+									</div>
+								<?php endforeach; ?>
+							</div>
 						</div>
 					</div>
 
@@ -1773,6 +1964,33 @@ class God_Seo_Admin {
 								<div style="margin-top:10px;">
 									<label style="display:block;font-weight:700;margin-bottom:6px;">کوکی‌های مستثنی از کش (Never Cache Cookies)</label>
 									<textarea name="exclude_cache_cookies" rows="2" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['exclude_cache_cookies'] ) ? $speed_cfg['exclude_cache_cookies'] : "woocommerce_items_in_cart\nwp_woocommerce_session_" ); ?></textarea>
+								</div>
+								<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+									<div>
+										<label style="display:block;font-weight:700;margin-bottom:4px;">پارامترهای Query مجاز در کش</label>
+										<textarea name="cache_query_strings" rows="2" class="god-seo-input-full" dir="ltr" placeholder="currency&#10;lang"><?php echo esc_textarea( isset( $speed_cfg['cache_query_strings'] ) ? $speed_cfg['cache_query_strings'] : '' ); ?></textarea>
+									</div>
+									<div>
+										<label style="display:block;font-weight:700;margin-bottom:4px;">آدرس‌های پاکسازی همیشگی پس از انتشار</label>
+										<textarea name="always_purge_urls" rows="2" class="god-seo-input-full" dir="ltr" placeholder="/shop/"><?php echo esc_textarea( isset( $speed_cfg['always_purge_urls'] ) ? $speed_cfg['always_purge_urls'] : '' ); ?></textarea>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid #e2e8f0;">
+							<div class="god-seo-field">
+								<label><strong>Cloudflare Zone ID</strong></label>
+								<input type="text" name="cloudflare_zone_id" dir="ltr" class="god-seo-input-full" value="<?php echo esc_attr( isset( $speed_cfg['cloudflare_zone_id'] ) ? $speed_cfg['cloudflare_zone_id'] : '' ); ?>" />
+							</div>
+							<div class="god-seo-field">
+								<label><strong>Cloudflare API Token (Purge Everything)</strong></label>
+								<input type="password" name="cloudflare_api_token" dir="ltr" class="god-seo-input-full" placeholder="خالی = حفظ فعلی" />
+							</div>
+							<div class="god-seo-field">
+								<label><strong>پاکسازی Varnish / Nginx Proxy URL</strong></label>
+								<div style="display:flex;gap:6px;align-items:center;">
+									<input type="checkbox" name="varnish_purge" value="1" <?php checked( ! empty( $speed_cfg['varnish_purge'] ) ); ?> />
+									<input type="url" name="varnish_purge_url" dir="ltr" class="god-seo-input-full" placeholder="http://127.0.0.1:6081/" value="<?php echo esc_attr( isset( $speed_cfg['varnish_purge_url'] ) ? $speed_cfg['varnish_purge_url'] : '' ); ?>" />
 								</div>
 							</div>
 						</div>

@@ -269,7 +269,33 @@ class God_Seo_Security_Reports {
 				array( 'name' => 'brute_lockout_mins', 'label' => 'مدت مسدودسازی اولیه (دقیقه)', 'type' => 'number', 'value' => $s['brute_lockout_mins'] ),
 				array( 'name' => 'brute_escalate', 'label' => 'افزایش تصاعدی مدت قفل برای حملات تکراری (تا ۲۴ ساعت)', 'type' => 'checkbox', 'value' => $s['brute_escalate'] ),
 				array( 'name' => 'login_honeypot', 'label' => 'تله نامرئی ربات (Honeypot) روی فرم ورود', 'type' => 'checkbox', 'value' => $s['login_honeypot'] ),
-				array( 'name' => 'login_math_captcha', 'label' => 'کپچای ریاضی فارسی روی فرم ورود', 'type' => 'checkbox', 'value' => $s['login_math_captcha'] ),
+				array( 'name' => 'login_math_captcha', 'label' => 'کپچای ریاضی پیش‌فرض روی فرم ورود (جایگزین یا مکمل)', 'type' => 'checkbox', 'value' => $s['login_math_captcha'] ),
+				array(
+					'name'    => 'captcha_provider',
+					'label'   => 'ارائه‌دهنده کپچای چندسطحی (فرم‌های ورود، ثبت‌نام، دیدگاه و ووکامرس)',
+					'type'    => 'select',
+					'value'   => $s['captcha_provider'],
+					'options' => array(
+						'off'       => 'غیرفعال',
+						'math'      => 'کپچای ریاضی بومی بدون نیاز به کلید خارجی',
+						'turnstile' => 'Cloudflare Turnstile (سریع و بدون آزار کاربر)',
+						'recaptcha' => 'Google reCAPTCHA v2',
+					),
+				),
+				array( 'name' => 'turnstile_site_key', 'label' => 'Cloudflare Turnstile Site Key', 'type' => 'text', 'dir' => 'ltr', 'value' => $s['turnstile_site_key'] ),
+				array( 'name' => 'turnstile_secret_key', 'label' => 'Cloudflare Turnstile Secret Key', 'type' => 'text', 'dir' => 'ltr', 'value' => $s['turnstile_secret_key'] ),
+				array( 'name' => 'recaptcha_site_key', 'label' => 'Google reCAPTCHA Site Key', 'type' => 'text', 'dir' => 'ltr', 'value' => $s['recaptcha_site_key'] ),
+				array( 'name' => 'recaptcha_secret_key', 'label' => 'Google reCAPTCHA Secret Key', 'type' => 'text', 'dir' => 'ltr', 'value' => $s['recaptcha_secret_key'] ),
+				array( 'name' => 'captcha_on_login', 'label' => 'نمایش کپچا در فرم ورود وردپرس', 'type' => 'checkbox', 'value' => $s['captcha_on_login'] ),
+				array( 'name' => 'captcha_on_register', 'label' => 'نمایش کپچا در فرم عضویت وردپرس', 'type' => 'checkbox', 'value' => $s['captcha_on_register'] ),
+				array( 'name' => 'captcha_on_lostpassword', 'label' => 'نمایش کپچا در فرم فراموشی رمز عبور', 'type' => 'checkbox', 'value' => $s['captcha_on_lostpassword'] ),
+				array( 'name' => 'captcha_on_comments', 'label' => 'نمایش کپچا برای دیدگاه‌های مهمان', 'type' => 'checkbox', 'value' => $s['captcha_on_comments'] ),
+				array( 'name' => 'captcha_on_wc_login', 'label' => 'نمایش کپچا در فرم ورود ووکامرس', 'type' => 'checkbox', 'value' => $s['captcha_on_wc_login'] ),
+				array( 'name' => 'captcha_on_wc_register', 'label' => 'نمایش کپچا در فرم عضویت ووکامرس', 'type' => 'checkbox', 'value' => $s['captcha_on_wc_register'] ),
+				array( 'name' => 'captcha_on_wc_checkout', 'label' => 'نمایش کپچا در صفحه تسویه‌حساب ووکامرس', 'type' => 'checkbox', 'value' => $s['captcha_on_wc_checkout'] ),
+				array( 'name' => 'cookie_brute_force_enabled', 'label' => 'فعال‌سازی قفل کوکی ضد بروت‌فورس (دسترسی به ورود فقط پس از بازدید /?کلید=1)', 'type' => 'checkbox', 'value' => $s['cookie_brute_force_enabled'] ),
+				array( 'name' => 'cookie_brute_force_secret', 'label' => 'کلید مخفی صدور کوکی ورود (حداقل ۶ کاراکتر انگلیسی/عدد، مثلاً secret99)', 'type' => 'text', 'dir' => 'ltr', 'placeholder' => 'mylogin2026', 'value' => $s['cookie_brute_force_secret'] ),
+				array( 'name' => 'cookie_brute_force_redirect', 'label' => 'آدرس هدایت مهاجمان بدون کوکی (پیش‌فرض: صفحه اصلی)', 'type' => 'text', 'dir' => 'ltr', 'value' => $s['cookie_brute_force_redirect'] ),
 				array( 'name' => 'block_xmlrpc_auth', 'label' => 'مسدودسازی system.multicall و پینگ‌بک XML-RPC', 'type' => 'checkbox', 'value' => $s['block_xmlrpc_auth'] ),
 				array( 'name' => 'totp_enabled', 'label' => 'پشتیبانی سراسری از احراز هویت دومرحله‌ای (2FA TOTP) در ورود وردپرس و پنل کارکنان', 'type' => 'checkbox', 'value' => $s['totp_enabled'] ),
 				array( 'name' => 'totp_nudge_admins', 'label' => 'نمایش یادآور امنیتی 2FA در پیشخوان برای مدیرانی که هنوز 2FA ندارند', 'type' => 'checkbox', 'value' => $s['totp_nudge_admins'] ),
@@ -596,6 +622,10 @@ class God_Seo_Security_Reports {
 				array( 'name' => 'rate_limit_404_enabled', 'label' => 'محدودیت نرخ 404 Flood (مسدودسازی اسکنرهای مسیرهای ناموجود با حفظ خزنده‌های گوگل و AI)', 'type' => 'checkbox', 'value' => $s['rate_limit_404_enabled'] ),
 				array( 'name' => 'rate_limit_404_max', 'label' => 'سقف خطای ۴۰۴ مجاز در ۵ دقیقه پیش از بن ۳۰ دقیقه‌ای', 'type' => 'number', 'value' => $s['rate_limit_404_max'] ),
 				array( 'name' => 'xmlrpc_disable_all', 'label' => 'غیرفعال‌سازی کامل کل XML-RPC سایت (xmlrpc.php ← 403)', 'type' => 'checkbox', 'value' => $s['xmlrpc_disable_all'] ),
+				array( 'name' => 'waf_6g_php_filter', 'label' => 'فعال‌سازی قوانین فایروال سطح ۶ (6G PHP Firewall — متدهای پرریسک و Query مشکوک)', 'type' => 'checkbox', 'value' => $s['waf_6g_php_filter'] ),
+				array( 'name' => 'comment_spam_shield', 'label' => 'سپر ضد اسپم دیدگاه (Honeypot + محدودیت لینک مهمان)', 'type' => 'checkbox', 'value' => $s['comment_spam_shield'] ),
+				array( 'name' => 'comment_spam_auto_ban', 'label' => 'مسدودسازی خودکار IPهای ارسال‌کننده اسپم دیدگاه مکرر', 'type' => 'checkbox', 'value' => $s['comment_spam_auto_ban'] ),
+				array( 'name' => 'geo_blocked_countries', 'label' => 'مسدودسازی کشوری از طریق هدر کلودفلر CF-IPCountry (کدهای ۲ حرفی با کاما، مثلاً CN,RU)', 'type' => 'text', 'dir' => 'ltr', 'placeholder' => 'KP,SY', 'value' => $s['geo_blocked_countries'] ),
 				array( 'name' => 'mask_logged_ips', 'label' => 'مخفی‌سازی بخش انتهایی IP در گزارش‌ها (حریم خصوصی)', 'type' => 'checkbox', 'value' => $s['mask_logged_ips'] ),
 				array( 'name' => 'trust_proxy_headers', 'label' => 'خواندن IP واقعی کاربر از پشت CDN/پروکسی (فقط وقتی IP پروکسی در کادر زیر تایید شده باشد — ضد جعل هدر)', 'type' => 'checkbox', 'value' => $s['trust_proxy_headers'] ),
 				array( 'name' => 'trusted_proxies', 'label' => 'رنج IP سرورهای پروکسی/CDN مورد اعتماد (هر خط یک IP یا CIDR)', 'type' => 'textarea', 'dir' => 'ltr', 'placeholder' => "127.0.0.1/32\n10.0.0.0/8", 'value' => $s['trusted_proxies'] ),
@@ -651,6 +681,9 @@ class God_Seo_Security_Reports {
 			array(
 				array( 'label' => 'اعمال پروفایل استاندارد ایمن (پیشنهادی)', 'action' => 'sec_headers_preset_safe', 'primary' => true ),
 				array( 'label' => 'پروفایل سخت‌گیرانه + CSP آزمایشی (Report-Only)', 'action' => 'sec_headers_preset_strict' ),
+				array( 'label' => 'اعمال قوانین ایمن .htaccess (بلاک 6G + debug.log)', 'action' => 'sec_apply_root_htaccess' ),
+				array( 'label' => 'بازیابی نسخه قبلی .htaccess', 'action' => 'sec_restore_root_htaccess', 'confirm' => 'نسخه پشتیبان .htaccess بازگردانی شود؟' ),
+				array( 'label' => 'حذف readme.html و license.txt', 'action' => 'sec_delete_wp_readme' ),
 			)
 		);
 
@@ -722,11 +755,32 @@ class God_Seo_Security_Reports {
 				),
 				array( 'name' => 'header_csp_policy', 'label' => 'قانون Content-Security-Policy', 'type' => 'textarea', 'dir' => 'ltr', 'value' => $s['header_csp_policy'] ),
 				array( 'name' => 'disallow_file_edit', 'label' => 'قفل‌کردن ویرایشگر فایل قالب و افزونه در پیشخوان (Anti-Corruption)', 'type' => 'checkbox', 'value' => $s['disallow_file_edit'] ),
-				array( 'name' => 'disable_user_enumeration', 'label' => 'جلوگیری از شناسایی نام کاربری از طریق ?author=N', 'type' => 'checkbox', 'value' => $s['disable_user_enumeration'] ),
+				array( 'name' => 'disable_user_enumeration', 'label' => 'جلوگیری از شناسایی نام کاربری از طریق ?author=N و افشای نویسنده oEmbed', 'type' => 'checkbox', 'value' => $s['disable_user_enumeration'] ),
 				array( 'name' => 'hide_wp_version', 'label' => 'حذف متای نسخه وردپرس و هدر X-Powered-By', 'type' => 'checkbox', 'value' => $s['hide_wp_version'] ),
 				array( 'name' => 'disable_app_passwords', 'label' => 'غیرفعال‌سازی رمزهای اپلیکیشن REST وردپرس (Application Passwords)', 'type' => 'checkbox', 'value' => $s['disable_app_passwords'] ),
+				array( 'name' => 'auto_delete_readme', 'label' => 'حذف خودکار readme.html و license.txt پس از هر آپدیت وردپرس', 'type' => 'checkbox', 'value' => $s['auto_delete_readme'] ),
+				array( 'name' => 'upgrade_unsafe_http', 'label' => 'سخت‌سازی درخواست‌های خروجی HTTP وردپرس (reject_unsafe_urls)', 'type' => 'checkbox', 'value' => $s['upgrade_unsafe_http'] ),
+				array( 'name' => 'htaccess_block_debug_log', 'label' => '[.htaccess] مسدودسازی دسترسی عمومی به فایل debug.log', 'type' => 'checkbox', 'value' => $s['htaccess_block_debug_log'] ),
+				array( 'name' => 'htaccess_disable_indexes', 'label' => '[.htaccess] غیرفعال‌سازی فهرست دایرکتوری‌ها (Options -Indexes)', 'type' => 'checkbox', 'value' => $s['htaccess_disable_indexes'] ),
+				array( 'name' => 'htaccess_protect_sys_files', 'label' => '[.htaccess] قفل دسترسی به wp-config.php، readme.html و .htaccess', 'type' => 'checkbox', 'value' => $s['htaccess_protect_sys_files'] ),
+				array( 'name' => 'htaccess_6g_rules', 'label' => '[.htaccess] فعال‌سازی قوانین فایروال آپاچی 6G Firewall', 'type' => 'checkbox', 'value' => $s['htaccess_6g_rules'] ),
+				array( 'name' => 'htaccess_prevent_hotlinking', 'label' => '[.htaccess] جلوگیری از سرقت پهنای‌باند تصاویر (Image Hotlink Prevention)', 'type' => 'checkbox', 'value' => $s['htaccess_prevent_hotlinking'] ),
+				array( 'name' => 'copy_protection_enabled', 'label' => 'محافظت از محتوا (غیرفعال‌سازی کلیک راست و کپی برای بازدیدکنندگان عادی)', 'type' => 'checkbox', 'value' => $s['copy_protection_enabled'] ),
+				array( 'name' => 'maintenance_mode_enabled', 'label' => 'حالت تعمیر و نگهداری اضطراری (نمایش صفحه 503 برای غیرمدیران)', 'type' => 'checkbox', 'value' => $s['maintenance_mode_enabled'] ),
+				array( 'name' => 'maintenance_message', 'label' => 'پیام اختصاصی صفحه تعمیر و نگهداری', 'type' => 'text', 'placeholder' => 'سایت در حال به‌روزرسانی فنی است...', 'value' => $s['maintenance_message'] ),
 			),
 			'ذخیره هدرهای امنیتی'
+		);
+
+		global $wpdb;
+		$r->form(
+			'تغییر پیشوند جداول دیتابیس (DB Prefix Hardening)',
+			'sec_change_db_prefix',
+			array(
+				array( 'name' => 'new_prefix', 'label' => 'پیشوند جدید جداول (فقط حروف انگلیسی/عدد مثلاً gds8_ — پیشوند فعلی: ' . $wpdb->prefix . ')', 'type' => 'text', 'dir' => 'ltr', 'placeholder' => 'gds_' ),
+			),
+			'تغییر ایمن پیشوند دیتابیس و wp-config.php',
+			'پیش از تغییر پیشوند از دیتابیس بکاپ بگیرید؛ در صورت عدم قابلیت نوشتن wp-config.php تمام تغییرات به‌صورت خودکار بازگردانی می‌شوند.'
 		);
 
 		$preview = '';
@@ -887,6 +941,8 @@ class God_Seo_Security_Reports {
 			array(
 				array( 'label' => 'اجرای اسکن کامل بدافزار و بک‌دور', 'action' => 'sec_malware_scan', 'primary' => true ),
 				array( 'label' => 'دانلود گزارش کامل رویدادها (CSV ایمن)', 'action' => 'sec_export_events_csv' ),
+				array( 'label' => 'خروجی کامل دیتابیس (SQL Backup)', 'action' => 'sec_export_db_sql' ),
+				array( 'label' => 'مشاهده آخرین خطاهای error_log / debug.log', 'action' => 'sec_view_error_log' ),
 				array( 'label' => 'ارسال ایمیل آزمایشی هشدار امنیتی', 'action' => 'sec_send_test_alert' ),
 			)
 		);
@@ -1152,6 +1208,43 @@ class God_Seo_Security_Reports {
 					'ok'      => ! empty( $mail['sent'] ),
 					'message' => ! empty( $mail['sent'] ) ? 'ایمیل آزمایشی هشدار امنیتی با موفقیت ارسال شد.' : 'ارسال ایمیل ناموفق بود (' . $mail['reason'] . ') — تنظیمات SMTP سرور را بررسی کنید.',
 				);
+
+			case 'sec_apply_root_htaccess':
+				return God_Seo_Security_Hardening_Pro::apply_root_htaccess();
+
+			case 'sec_restore_root_htaccess':
+				return God_Seo_Security_Hardening_Pro::restore_root_htaccess();
+
+			case 'sec_delete_wp_readme':
+				$del = God_Seo_Security_Hardening_Pro::delete_wp_meta_files();
+				return array(
+					'ok'      => empty( $del['failed'] ),
+					'refresh' => true,
+					'message' => ! empty( $del['deleted'] ) ? 'فایل‌های افشاگر حذف شدند: ' . implode( ', ', $del['deleted'] ) : 'فایل افشاگری (readme.html/license.txt/wp-config-sample.php) در مسیر اصلی وجود نداشت.',
+				);
+
+			case 'sec_export_db_sql':
+				$sql = God_Seo_Security_Hardening_Pro::export_database_sql();
+				return array(
+					'ok'       => true,
+					'message'  => 'بکاپ کامل SQL دیتابیس با موفقیت تولید شد.',
+					'download' => array(
+						'filename' => 'god-sec-db-backup-' . gmdate( 'Ymd-His' ) . '.sql',
+						'mime'     => 'application/sql; charset=utf-8',
+						'content'  => $sql,
+					),
+				);
+
+			case 'sec_view_error_log':
+				$log = God_Seo_Security_Hardening_Pro::read_error_log( 80 );
+				return array(
+					'ok'      => true,
+					'message' => $log['exists'] ? 'آخرین خطوط فایل لاگ خوانده شد.' : 'فایل لاگ خطایی روی سرور یافت نشد.',
+					'output'  => $log['exists'] ? ( $log['path'] . "\n" . str_repeat( '-', 40 ) . "\n" . implode( "\n", $log['lines'] ) ) : 'فایل debug.log / error_log وجود ندارد.',
+				);
+
+			case 'sec_change_db_prefix':
+				return God_Seo_Security_Hardening_Pro::rename_db_prefix( $s( 'new_prefix', '' ) );
 		}
 
 		return null;
