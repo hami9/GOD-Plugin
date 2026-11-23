@@ -234,6 +234,25 @@ KEEP=1 bash tests/run-tests.sh     # keep the stack running (http://localhost:80
 
 Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.4.1` (output in `dist/`).
 
+#### Latest test results (v2.7.0 development branch, 2026-11-23)
+
+| Check | Environment | Result |
+| --- | --- | --- |
+| PHP syntax lint (88 files) | PHP 7.4 and PHP 8.4 (Docker CLI) | No syntax errors |
+| JavaScript syntax (`assets/js/*.js`) | Node 22 | OK |
+| WordPress integration suite (`tests/integration/*`, 150 tests incl. 4 new in `test-98-parity-v270.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **150 passed, 0 failed**; `debug.log` empty |
+| Live admin UI (`tests/browser/test-admin-ui.js`) | Playwright 1.62.0 + Chromium, headless | **7 / 7 scenarios passed** |
+
+The browser run covers: five product workspaces and SEO navigation, focus links / keyboard search / Back button, legacy routes and the Rocket settings form, GEO links and anchors, related-product widgets, Statistics and the tool directory, and every core tool with RTL layout at **375, 768 and 1280 px** without horizontal overflow or JS page errors.
+
+Not covered by automated tests yet: the real Google OAuth2, Cloudflare Turnstile, reCAPTCHA, Cloudflare/Varnish purge and Meta Conversions API calls (they need live credentials); the Turnstile/reCAPTCHA CAPTCHA paths (only the built-in math CAPTCHA is tested); importing from real WPCode / Code Snippets installs.
+
+Run the browser tests yourself (needs Playwright and a disposable administrator):
+
+```bash
+GOD_TEST_URL=http://localhost:8089 GOD_TEST_USER=admin GOD_TEST_PASSWORD=... node tests/browser/test-admin-ui.js
+```
+
 ### Dynamic SEO Variables
 
 Use standard and Persian dynamic tags in titles and meta descriptions:
