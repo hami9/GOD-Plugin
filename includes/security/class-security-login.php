@@ -28,7 +28,7 @@ class God_Seo_Security_Login {
 		add_action( 'wp_login', array( __CLASS__, 'on_login_success' ), 10, 2 );
 		add_filter( 'login_errors', array( __CLASS__, 'mask_login_error' ) );
 
-		if ( ! empty( $s['login_honeypot'] ) || ! empty( $s['login_math_captcha'] ) ) {
+		if ( ! empty( $s['login_honeypot'] ) || ! empty( $s['login_math_captcha'] ) || ( ! empty( $s['captcha_provider'] ) && 'off' !== $s['captcha_provider'] && ! empty( $s['captcha_on_login'] ) ) ) {
 			add_action( 'login_form', array( __CLASS__, 'render_login_guards' ) );
 		}
 
@@ -113,13 +113,12 @@ class God_Seo_Security_Login {
 				return new WP_Error( 'god_sec_honeypot', 'تلاش خودکار ورود مسدود شد.' );
 			}
 			// phpcs:ignore WordPress.Security.NonceVerification
-			if ( ! empty( $s['login_math_captcha'] ) && empty( $_POST['god_sec_staff_portal_submit'] ) ) {
-				// phpcs:ignore WordPress.Security.NonceVerification
-				$ans   = isset( $_POST['god_sec_math_ans'] ) ? trim( (string) $_POST['god_sec_math_ans'] ) : '';
-				// phpcs:ignore WordPress.Security.NonceVerification
-				$token = isset( $_POST['god_sec_math_token'] ) ? sanitize_text_field( wp_unslash( $_POST['god_sec_math_token'] ) ) : '';
-				if ( ! self::verify_math_challenge( $token, $ans ) ) {
-					return new WP_Error( 'god_sec_math', 'پاسخ سوال امنیتی ریاضی اشتباه یا منقضی شده است.' );
+			if ( empty( $_POST['god_sec_staff_portal_submit'] ) && ( ! empty( $s['login_math_captcha'] ) || ( ! empty( $s['captcha_on_login'] ) && ! empty( $s['captcha_provider'] ) && 'off' !== $s['captcha_provider'] ) ) ) {
+				$cap_res = class_exists( 'God_Seo_Security_Hardening_Pro' )
+					? God_Seo_Security_Hardening_Pro::verify_captcha_submission( 'login' )
+					: true;
+				if ( is_wp_error( $cap_res ) ) {
+					return $cap_res;
 				}
 			}
 		}
@@ -266,6 +265,13 @@ class God_Seo_Security_Login {
 		if ( $rem > 0 ) {
 			return new WP_Error( 'god_sec_locked', 'دسترسی ورود شما به دلیل تلاش‌های مکرر موقتاً مسدود شده است.' );
 		}
+		$s = God_Seo_Security_Data::settings();
+		if ( ! empty( $s['captcha_on_wc_login'] ) && class_exists( 'God_Seo_Security_Hardening_Pro' ) ) {
+			$cap = God_Seo_Security_Hardening_Pro::verify_captcha_submission( 'wc_login' );
+			if ( is_wp_error( $cap ) ) {
+				return $cap;
+			}
+		}
 		return $err;
 	}
 
@@ -288,9 +294,8 @@ class God_Seo_Security_Login {
 		if ( ! empty( $s['login_honeypot'] ) ) {
 			echo '<p style="position:absolute;left:-9999px;top:-9999px;height:0;overflow:hidden;" aria-hidden="true"><label>وب‌سایت<input type="text" name="god_sec_website_hp" value="" tabindex="-1" autocomplete="off" /></label></p>';
 		}
-		if ( ! empty( $s['login_math_captcha'] ) ) {
-			$pair = self::create_math_challenge();
-			echo '<p><label for="god-sec-math-ans">پاسخ امنیتی: <strong>' . esc_html( $pair['question'] ) . '</strong><br /><input type="text" name="god_sec_math_ans" id="god-sec-math-ans" class="input" value="" size="20" dir="ltr" required /></label><input type="hidden" name="god_sec_math_token" value="' . esc_attr( $pair['token'] ) . '" /></p>';
+		if ( ( ! empty( $s['login_math_captcha'] ) || ! empty( $s['captcha_on_login'] ) ) && class_exists( 'God_Seo_Security_Hardening_Pro' ) ) {
+			God_Seo_Security_Hardening_Pro::render_captcha_widget( 'login' );
 		}
 	}
 

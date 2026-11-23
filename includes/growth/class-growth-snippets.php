@@ -59,7 +59,7 @@ class God_Seo_Growth_Snippets {
 	 * @return array
 	 */
 	public static function locations() {
-		return array(
+		$base = array(
 			'php_everywhere' => "PHP — اجرا در همه جا (مثل \u{2066}functions.php\u{2069})",
 			'php_frontend'   => 'PHP — فقط سایت (با شرط‌ها)',
 			'php_admin'      => 'PHP — فقط پیشخوان',
@@ -70,6 +70,10 @@ class God_Seo_Growth_Snippets {
 			'after_content'  => 'بعد از محتوای نوشته',
 			'shortcode'      => 'فقط شورت‌کد [god_coder id="..."]',
 		);
+		if ( class_exists( 'God_Seo_Growth_Coder_Pro' ) ) {
+			return array_merge( $base, God_Seo_Growth_Coder_Pro::extra_locations() );
+		}
+		return $base;
 	}
 
 	/**
@@ -147,7 +151,7 @@ class God_Seo_Growth_Snippets {
 		foreach ( $active as $sn ) {
 			switch ( $sn['location'] ) {
 				case 'php_everywhere':
-					if ( self::user_ok( $sn ) ) {
+					if ( self::user_ok( $sn ) && ( ! empty( $sn['active'] ) || ( ! empty( $sn['test_mode'] ) && current_user_can( 'manage_options' ) ) ) ) {
 						self::run_php( $sn );
 					}
 					break;
@@ -156,7 +160,9 @@ class God_Seo_Growth_Snippets {
 						add_action(
 							'admin_init',
 							function () use ( $sn ) {
-								self::run_php( $sn );
+								if ( ! empty( $sn['active'] ) || ( ! empty( $sn['test_mode'] ) && current_user_can( 'manage_options' ) ) ) {
+									self::run_php( $sn );
+								}
 							},
 							(int) $sn['priority']
 						);
@@ -203,6 +209,11 @@ class God_Seo_Growth_Snippets {
 						(int) $sn['priority']
 					);
 					break;
+				default:
+					if ( class_exists( 'God_Seo_Growth_Coder_Pro' ) ) {
+						God_Seo_Growth_Coder_Pro::attach_extended_location( $sn );
+					}
+					break;
 			}
 		}
 		add_shortcode( 'god_seo_snippet', array( __CLASS__, 'shortcode' ) );
@@ -232,7 +243,10 @@ class God_Seo_Growth_Snippets {
 	 * @param array $sn Snippet.
 	 * @return bool
 	 */
-	private static function conditions_ok( $sn ) {
+	public static function conditions_ok( $sn ) {
+		if ( class_exists( 'God_Seo_Growth_Coder_Pro' ) && ! God_Seo_Growth_Coder_Pro::advanced_conditions_ok( $sn ) ) {
+			return false;
+		}
 		$c = isset( $sn['conditions'] ) ? $sn['conditions'] : array();
 		if ( ! self::user_ok( $sn ) ) {
 			return false;
@@ -254,12 +268,24 @@ class God_Seo_Growth_Snippets {
 	}
 
 	/**
-	 * Render a JS/CSS/HTML snippet.
+	 * Public PHP runner wrapper for WooCommerce/extended snippet locations.
+	 *
+	 * @param array $sn Snippet.
+	 */
+	public static function execute_php_snippet( $sn ) {
+		self::run_php( $sn );
+	}
+
+	/**
+	 * Render a JS/CSS/HTML/Universal/Text snippet.
 	 *
 	 * @param array $sn Snippet.
 	 * @return string
 	 */
 	private static function render( $sn ) {
+		if ( class_exists( 'God_Seo_Growth_Coder_Pro' ) && in_array( $sn['type'], array( 'universal', 'text' ), true ) ) {
+			return God_Seo_Growth_Coder_Pro::render_extended( $sn );
+		}
 		$code = (string) $sn['code'];
 		if ( 'js' === $sn['type'] && false === stripos( $code, '<script' ) ) {
 			return "<script>\n" . $code . "\n</script>\n";
@@ -510,28 +536,39 @@ class God_Seo_Growth_Snippets {
 	public static function deactivate( $id, $error ) {
 		$all = self::all();
 		if ( isset( $all[ $id ] ) ) {
-			$all[ $id ]['active'] = 0;
-			$all[ $id ]['error']  = sanitize_text_field( mb_substr( $error, 0, 300 ) );
+			$all[ $id ]['active']    = 0;
+			$all[ $id ]['test_mode'] = 0;
+			$all[ $id ]['error']     = sanitize_text_field( mb_substr( $error, 0, 300 ) );
 			update_option( 'god_seo_snippets', $all, false );
 			self::compile( $all );
+			$admin_email = get_option( 'admin_email' );
+			if ( is_email( $admin_email ) && function_exists( 'wp_mail' ) ) {
+				@wp_mail( // phpcs:ignore
+					$admin_email,
+					'[GOD Coder] غیرفعال‌سازی خودکار اسنیپت خطادار: ' . ( isset( $all[ $id ]['title'] ) ? $all[ $id ]['title'] : $id ),
+					"اسنیپت «{$all[$id]['title']}» به‌دلیل خطای اجرایی به‌صورت خودکار غیرفعال شد تا سایت از کار نیفتد.\nخطا: {$all[$id]['error']}"
+				);
+			}
 		}
 	}
 
 	/**
-	 * Build the compact runtime option from active snippets.
+	 * Build the compact runtime option from active (or Test Mode) snippets.
 	 *
 	 * @param array $all Snippets.
 	 */
 	private static function compile( $all ) {
 		$runtime = array();
 		foreach ( $all as $sn ) {
-			if ( ! empty( $sn['active'] ) ) {
+			if ( ! empty( $sn['active'] ) || ! empty( $sn['test_mode'] ) ) {
 				$runtime[] = array(
 					'id'         => $sn['id'],
 					'type'       => $sn['type'],
 					'location'   => $sn['location'],
 					'code'       => $sn['code'],
 					'priority'   => (int) $sn['priority'],
+					'active'     => ! empty( $sn['active'] ) ? 1 : 0,
+					'test_mode'  => ! empty( $sn['test_mode'] ) ? 1 : 0,
 					'conditions' => $sn['conditions'],
 				);
 			}
@@ -553,22 +590,23 @@ class God_Seo_Growth_Snippets {
 		if ( ! current_user_can( 'manage_options' ) || ! current_user_can( 'unfiltered_html' ) ) {
 			return 'برای ذخیره کد به دسترسی مدیر کل و unfiltered_html نیاز دارید.';
 		}
-		if ( 'php' === $type && ! self::php_allowed() ) {
+		if ( in_array( $type, array( 'php', 'universal' ), true ) && ! self::php_allowed() ) {
 			return 'کد PHP روی این سایت غیرفعال است (DISALLOW_FILE_EDIT یا GOD_SEO_DISABLE_PHP_SNIPPETS).';
 		}
 		return true;
 	}
 
 	/**
-	 * Lint PHP code.
+	 * Lint PHP (or mixed Universal HTML+PHP) code.
 	 *
 	 * @param string $code Code.
+	 * @param bool   $universal Whether code starts in HTML mode.
 	 * @return string Error or ''.
 	 */
-	public static function lint_php( $code ) {
-		$code = preg_replace( '/^\s*<\?php/i', '', (string) $code );
+	public static function lint_php( $code, $universal = false ) {
+		$src = $universal ? ( '<?php ?>' . (string) $code ) : ( '<?php ' . preg_replace( '/^\s*<\?php/i', '', (string) $code ) );
 		try {
-			token_get_all( '<?php ' . $code, TOKEN_PARSE );
+			token_get_all( $src, TOKEN_PARSE );
 		} catch ( ParseError $e ) {
 			return 'خطای نحوی PHP: ' . $e->getMessage() . ' (خط ' . $e->getLine() . ')';
 		}
@@ -582,7 +620,7 @@ class God_Seo_Growth_Snippets {
 	 * @return array{ok:bool,message:string}
 	 */
 	public static function save( $a ) {
-		$type = isset( $a['type'] ) && in_array( $a['type'], array( 'php', 'js', 'css', 'html' ), true ) ? $a['type'] : 'html';
+		$type = isset( $a['type'] ) && in_array( $a['type'], array( 'php', 'universal', 'text', 'js', 'css', 'html' ), true ) ? $a['type'] : 'html';
 		$can  = self::can_save( $type );
 		if ( true !== $can ) {
 			return array(
@@ -593,7 +631,7 @@ class God_Seo_Growth_Snippets {
 		$locs = self::locations();
 		$loc  = isset( $a['location'] ) && isset( $locs[ $a['location'] ] ) ? $a['location'] : 'footer';
 		$code = isset( $a['code'] ) ? (string) $a['code'] : '';
-		if ( 'php' === $type && 0 !== strpos( $loc, 'php_' ) ) {
+		if ( 'php' === $type && 0 !== strpos( $loc, 'php_' ) && 0 !== strpos( $loc, 'wc_' ) ) {
 			$loc = 'php_frontend';
 		}
 		if ( 'php' !== $type && 0 === strpos( $loc, 'php_' ) ) {
@@ -605,8 +643,8 @@ class God_Seo_Growth_Snippets {
 				'message' => 'کد خالی است.',
 			);
 		}
-		if ( 'php' === $type ) {
-			$err = self::lint_php( $code );
+		if ( in_array( $type, array( 'php', 'universal' ), true ) ) {
+			$err = self::lint_php( $code, 'universal' === $type );
 			if ( $err ) {
 				return array(
 					'ok'      => false,
@@ -616,23 +654,34 @@ class God_Seo_Growth_Snippets {
 		}
 		$all = self::all();
 		$id  = ! empty( $a['id'] ) && isset( $all[ $a['id'] ] ) ? sanitize_key( $a['id'] ) : 'sn' . substr( md5( uniqid( '', true ) ), 0, 8 );
+		if ( isset( $all[ $id ] ) && class_exists( 'God_Seo_Growth_Coder_Pro' ) ) {
+			God_Seo_Growth_Coder_Pro::record_revision( $all[ $id ] );
+		}
 		$pts = array_values( array_intersect( (array) ( isset( $a['post_types'] ) ? $a['post_types'] : array() ), God_Seo_Growth_Data::post_types() ) );
 		$all[ $id ] = array(
-			'id'         => $id,
-			'title'      => sanitize_text_field( ! empty( $a['title'] ) ? $a['title'] : 'اسنیپت بدون عنوان' ),
-			'type'       => $type,
-			'location'   => $loc,
-			'code'       => $code,
-			'priority'   => isset( $a['priority'] ) ? (int) $a['priority'] : 10,
-			'active'     => ! empty( $a['active'] ) ? 1 : 0,
-			'error'      => '',
-			'updated'    => time(),
+			'id'           => $id,
+			'title'        => sanitize_text_field( ! empty( $a['title'] ) ? $a['title'] : 'اسنیپت بدون عنوان' ),
+			'type'         => $type,
+			'location'     => $loc,
+			'code'         => $code,
+			'priority'     => isset( $a['priority'] ) ? (int) $a['priority'] : 10,
+			'active'       => ! empty( $a['active'] ) ? 1 : 0,
+			'test_mode'    => ! empty( $a['test_mode'] ) ? 1 : 0,
+			'error'        => '',
+			'updated'      => time(),
 			'activated_at' => ! empty( $a['active'] ) ? time() : 0,
-			'conditions' => array(
-				'device'     => isset( $a['device'] ) && in_array( $a['device'], array( 'all', 'mobile', 'desktop' ), true ) ? $a['device'] : 'all',
-				'users'      => isset( $a['users'] ) && in_array( $a['users'], array( 'all', 'logged_in', 'logged_out' ), true ) ? $a['users'] : 'all',
-				'post_types' => $pts,
-				'ids'        => array_values( array_filter( array_map( 'intval', preg_split( '/[\s,،]+/', (string) ( isset( $a['ids'] ) ? $a['ids'] : '' ) ) ) ) ),
+			'conditions'   => array(
+				'device'         => isset( $a['device'] ) && in_array( $a['device'], array( 'all', 'mobile', 'desktop' ), true ) ? $a['device'] : 'all',
+				'users'          => isset( $a['users'] ) && in_array( $a['users'], array( 'all', 'logged_in', 'logged_out' ), true ) ? $a['users'] : 'all',
+				'post_types'     => $pts,
+				'ids'            => array_values( array_filter( array_map( 'intval', preg_split( '/[\s,،]+/', (string) ( isset( $a['ids'] ) ? $a['ids'] : '' ) ) ) ) ),
+				'paragraph_num'  => isset( $a['paragraph_num'] ) ? max( 1, (int) $a['paragraph_num'] ) : 2,
+				'css_selector'   => isset( $a['css_selector'] ) ? sanitize_text_field( (string) $a['css_selector'] ) : '',
+				'roles'          => isset( $a['roles'] ) ? sanitize_text_field( (string) $a['roles'] ) : '',
+				'schedule_from'  => isset( $a['schedule_from'] ) ? sanitize_text_field( (string) $a['schedule_from'] ) : '',
+				'schedule_until' => isset( $a['schedule_until'] ) ? sanitize_text_field( (string) $a['schedule_until'] ) : '',
+				'url_pattern'    => isset( $a['url_pattern'] ) ? sanitize_text_field( (string) $a['url_pattern'] ) : '',
+				'wc_min_cart'    => isset( $a['wc_min_cart'] ) ? (float) $a['wc_min_cart'] : 0,
 			),
 		);
 		update_option( 'god_seo_snippets', $all, false );
@@ -844,7 +893,11 @@ class God_Seo_Growth_Snippets {
 		$locs = self::locations();
 		$rows = array();
 		foreach ( $all as $id => $sn ) {
-			$status = ! empty( $sn['error'] ) ? God_Seo_Growth_Report::badge( 'غیرفعال به‌دلیل خطا: ' . $sn['error'], 'bad' ) : ( $sn['active'] ? God_Seo_Growth_Report::badge( 'فعال', 'good' ) : God_Seo_Growth_Report::badge( 'غیرفعال', 'neutral' ) );
+			$status = ! empty( $sn['error'] )
+				? God_Seo_Growth_Report::badge( 'غیرفعال به‌دلیل خطا: ' . $sn['error'], 'bad' )
+				: ( $sn['active']
+					? God_Seo_Growth_Report::badge( 'فعال', 'good' )
+					: ( ! empty( $sn['test_mode'] ) ? God_Seo_Growth_Report::badge( 'حالت تست مدیر (Test Mode)', 'warn' ) : God_Seo_Growth_Report::badge( 'غیرفعال', 'neutral' ) ) );
 			$rows[] = array(
 				'title'    => $sn['title'],
 				'type'     => strtoupper( $sn['type'] ),
@@ -921,10 +974,12 @@ class God_Seo_Growth_Snippets {
 					'type'    => 'select',
 					'value'   => $e ? $e['type'] : 'html',
 					'options' => array(
-						'html' => 'HTML',
-						'js'   => 'JavaScript',
-						'css'  => 'CSS',
-						'php'  => 'PHP',
+						'html'      => 'HTML',
+						'js'        => 'JavaScript',
+						'css'       => 'CSS',
+						'php'       => 'PHP',
+						'universal' => 'Universal (ترکیبی HTML + PHP)',
+						'text'      => 'متن و شورت‌کد (Text)',
 					),
 				),
 				array(
@@ -976,10 +1031,63 @@ class God_Seo_Growth_Snippets {
 					'value' => isset( $cond['ids'] ) ? implode( ',', $cond['ids'] ) : '',
 				),
 				array(
+					'name'  => 'paragraph_num',
+					'label' => 'شماره پاراگراف (فقط برای محل «قبل/بعد از پاراگراف N»)',
+					'type'  => 'number',
+					'value' => isset( $cond['paragraph_num'] ) ? (int) $cond['paragraph_num'] : 2,
+				),
+				array(
+					'name'  => 'css_selector',
+					'label' => 'سلکتور CSS هدف (فقط برای «قبل/بعد از سلکتور CSS»، مثلاً .entry-header)',
+					'type'  => 'text',
+					'dir'   => 'ltr',
+					'value' => isset( $cond['css_selector'] ) ? $cond['css_selector'] : '',
+				),
+				array(
+					'name'  => 'roles',
+					'label' => 'محدودیت نقش کاربری (مثلاً administrator,shop_manager — خالی = همه)',
+					'type'  => 'text',
+					'dir'   => 'ltr',
+					'value' => isset( $cond['roles'] ) ? $cond['roles'] : '',
+				),
+				array(
+					'name'  => 'url_pattern',
+					'label' => 'فقط اگر آدرس URL شامل این عبارت باشد (اختیاری)',
+					'type'  => 'text',
+					'dir'   => 'ltr',
+					'value' => isset( $cond['url_pattern'] ) ? $cond['url_pattern'] : '',
+				),
+				array(
+					'name'  => 'schedule_from',
+					'label' => 'تاریخ شروع زمان‌بندی (YYYY-MM-DD، اختیاری)',
+					'type'  => 'text',
+					'dir'   => 'ltr',
+					'value' => isset( $cond['schedule_from'] ) ? $cond['schedule_from'] : '',
+				),
+				array(
+					'name'  => 'schedule_until',
+					'label' => 'تاریخ پایان زمان‌بندی (YYYY-MM-DD، اختیاری)',
+					'type'  => 'text',
+					'dir'   => 'ltr',
+					'value' => isset( $cond['schedule_until'] ) ? $cond['schedule_until'] : '',
+				),
+				array(
+					'name'  => 'wc_min_cart',
+					'label' => 'حداقل مبلغ سبد خرید ووکامرس برای نمایش (۰ = غیرفعال)',
+					'type'  => 'number',
+					'value' => isset( $cond['wc_min_cart'] ) ? (float) $cond['wc_min_cart'] : 0,
+				),
+				array(
 					'name'  => 'priority',
 					'label' => 'اولویت (عدد کمتر = زودتر)',
 					'type'  => 'number',
 					'value' => $e ? $e['priority'] : 10,
+				),
+				array(
+					'name'  => 'test_mode',
+					'label' => 'حالت تست (Test Mode — در صورت غیرفعال‌بودن، فقط برای مدیران سایت اجرا شود)',
+					'type'  => 'checkbox',
+					'value' => $e && ! empty( $e['test_mode'] ) ? 1 : 0,
 				),
 				array(
 					'name'  => 'active',
@@ -989,8 +1097,69 @@ class God_Seo_Growth_Snippets {
 				),
 			),
 			'ذخیره اسنیپت',
-			'کد PHP قبل از ذخیره از نظر نحوی بررسی می‌شود. در صورت خطای مرگبار، اسنیپت خودکار غیرفعال می‌شود. حالت امن (فقط مدیر واردشده، با توکن): ' . self::safe_mode_url() . ' — پس از فعال‌سازی PHP بررسی سلامت خودکار انجام می‌شود. شرط دستگاه فقط وقتی دقیق است که «کش جداگانه موبایل» فعال باشد.'
+			'کد PHP و Universal قبل از ذخیره از نظر نحوی بررسی می‌شود. در صورت خطای مرگبار، اسنیپت خودکار غیرفعال و ایمیل هشدار ارسال می‌شود. حالت امن: ' . self::safe_mode_url()
 		);
+
+		if ( class_exists( 'God_Seo_Growth_Coder_Pro' ) ) {
+			$revs_all = get_option( God_Seo_Growth_Coder_Pro::REVISIONS_OPT, array() );
+			$rev_rows = array();
+			if ( is_array( $revs_all ) ) {
+				foreach ( $revs_all as $sid => $rlist ) {
+					if ( ! is_array( $rlist ) ) {
+						continue;
+					}
+					foreach ( array_slice( $rlist, 0, 3 ) as $ridx => $rv ) {
+						$rev_rows[] = array(
+							'title'   => $rv['title'],
+							'type'    => strtoupper( $rv['type'] ),
+							'saved'   => $rv['saved_at'],
+							'author'  => $rv['author'],
+							'_args'   => array( 'id' => $sid, 'rev_index' => $ridx ),
+						);
+					}
+				}
+			}
+			$r->table(
+				'تاریخچه نسخه‌های قبلی اسنیپت‌ها (Revisions — بازگردانی یک‌کلیکی)',
+				array( 'title' => 'عنوان', 'type' => 'نوع', 'saved' => 'زمان ذخیره (UTC)', 'author' => 'ویرایشگر' ),
+				$rev_rows,
+				'پس از ویرایش اسنیپت‌ها، ۱۰ نسخه قبلی هر اسنیپت به‌صورت خودکار اینجا نگهداری می‌شود.',
+				'',
+				array( array( 'label' => 'بازگردانی این نسخه', 'action' => 'snippet_restore_rev', 'confirm' => 'نسخه فعلی اسنیپت با این نسخه آرشیو جایگزین شود؟' ) )
+			);
+
+			$vf = God_Seo_Growth_Coder_Pro::get_virtual_files();
+			$r->form(
+				'مدیریت فایل‌های مجازی سایت (ads.txt / app-ads.txt / service-worker.js)',
+				'snippet_save_virtual',
+				array(
+					array( 'name' => 'ads_txt', 'label' => 'محتوای /ads.txt', 'type' => 'code', 'value' => $vf['ads_txt'] ),
+					array( 'name' => 'app_ads_txt', 'label' => 'محتوای /app-ads.txt', 'type' => 'code', 'value' => $vf['app_ads_txt'] ),
+					array( 'name' => 'service_worker_js', 'label' => 'محتوای /service-worker.js', 'type' => 'code', 'value' => $vf['service_worker_js'] ),
+				),
+				'ذخیره فایل‌های مجازی'
+			);
+
+			$px = God_Seo_Growth_Coder_Pro::get_pixels();
+			$r->form(
+				'پیکسل‌های تبدیل و ردیابی پیشرفته (Meta Pixel + Conversions API، GA4 و TikTok)',
+				'snippet_save_pixels',
+				array(
+					array( 'name' => 'meta_pixel_id', 'label' => 'Meta (Facebook) Pixel ID', 'type' => 'text', 'dir' => 'ltr', 'value' => $px['meta_pixel_id'] ),
+					array( 'name' => 'meta_capi_token', 'label' => 'Meta Conversions API (CAPI) Access Token (ارسال سمت سرور خرید)', 'type' => 'text', 'dir' => 'ltr', 'value' => '' ),
+					array( 'name' => 'ga4_pixel_id', 'label' => 'Google Analytics 4 Measurement ID (G-XXXXXXXXXX)', 'type' => 'text', 'dir' => 'ltr', 'value' => $px['ga4_pixel_id'] ),
+					array( 'name' => 'tiktok_pixel_id', 'label' => 'TikTok Pixel ID', 'type' => 'text', 'dir' => 'ltr', 'value' => $px['tiktok_pixel_id'] ),
+					array( 'name' => 'track_wc_events', 'label' => 'ارسال خودکار رویدادهای خرید ووکامرس (Purchase) به پیکسل‌ها و CAPI', 'type' => 'checkbox', 'value' => $px['track_wc_events'] ),
+				),
+				'ذخیره پیکسل‌های تبدیل'
+			);
+
+			$r->actions(
+				array(
+					array( 'label' => 'انتقال خودکار اسنیپت‌ها از WPCode و Code Snippets', 'action' => 'snippet_import_third_party' ),
+				)
+			);
+		}
 
 		$lib_rows = array();
 		foreach ( self::library() as $key => $item ) {

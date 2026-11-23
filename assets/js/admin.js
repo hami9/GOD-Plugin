@@ -816,21 +816,24 @@
 		const cpcssWrap = document.getElementById('god-rocket-cpcss-editor-wrap');
 
 		if (genCpcssBtn && cpcssInput) {
-			genCpcssBtn.addEventListener('click', () => {
+			genCpcssBtn.addEventListener('click', async () => {
 				genCpcssBtn.disabled = true;
 				genCpcssBtn.textContent = 'در حال استخراج مسیر قطعی CSS...';
-				setTimeout(() => {
-					try {
-						const generatedCss = '/* GOD Rocket Post-Specific Critical Path CSS */\n:root{--god-cpcss:1}body,header,.site-header,.product_title,.entry-title,.woocommerce-product-gallery{visibility:visible;content-visibility:visible}';
-						cpcssInput.value = generatedCss;
+				try {
+					const postId = parseInt(genCpcssBtn.getAttribute('data-post-id') || '0', 10);
+					const res = await apiPost('rocket-cpcss', { post_id: postId });
+					if (res && res.success && res.css) {
+						cpcssInput.value = res.css;
 						if (cpcssWrap) cpcssWrap.style.display = 'block';
 						if (revertCpcssBtn) revertCpcssBtn.disabled = false;
-						showToast('مسیر قطعی CSS (CPCSS) اختصاصی این صفحه با موفقیت تولید شد!');
-					} finally {
-						genCpcssBtn.disabled = false;
-						genCpcssBtn.textContent = 'بازسازی مسیر قطعی CSS';
+						showToast(res.message || 'مسیر قطعی CSS واقعی این صفحه استخراج شد!');
+					} else {
+						showToast((res && res.message) || 'خطا در استخراج CPCSS صفحه.', true);
 					}
-				}, 450);
+				} finally {
+					genCpcssBtn.disabled = false;
+					genCpcssBtn.textContent = 'بازسازی مسیر قطعی CSS';
+				}
 			});
 		}
 
@@ -1540,10 +1543,36 @@
 				const match = document.getElementById('god-seo-redir-match').value;
 				const target = document.getElementById('god-seo-redir-target').value;
 				const code = document.getElementById('god-seo-redir-code').value;
-				const res = await apiPost('redirections', { source_url: src, match_type: match, target_url: target, header_code: code });
+				const fromEl = document.getElementById('god-seo-redir-from');
+				const untilEl = document.getElementById('god-seo-redir-until');
+				const res = await apiPost('redirections', {
+					source_url: src,
+					match_type: match,
+					target_url: target,
+					header_code: code,
+					active_from: fromEl ? fromEl.value : '',
+					active_until: untilEl ? untilEl.value : ''
+				});
 				if (res && res.success) {
 					showToast(res.message);
 					window.location.reload();
+				}
+			});
+		}
+
+		// Import Redirections CSV
+		const importRedirBtn = document.getElementById('god-seo-import-redir-csv-btn');
+		if (importRedirBtn) {
+			importRedirBtn.addEventListener('click', async () => {
+				const csvEl = document.getElementById('god-seo-redir-csv-text');
+				if (!csvEl || !csvEl.value.trim()) {
+					showToast('متن CSV ریدایرکت‌ها را وارد کنید.', true);
+					return;
+				}
+				const res = await apiPost('redirections', { sub_action: 'import_csv', csv_text: csvEl.value });
+				if (res && res.message) {
+					showToast(res.message, !res.success);
+					if (res.success) window.location.reload();
 				}
 			});
 		}
@@ -1710,26 +1739,86 @@
 			});
 		});
 
-		// Schema Templates Builder (Add / Delete Template)
+		// Schema Templates Builder (Add / Delete Template + Display Conditions + Live Importer)
 		const addSchemaTplBtn = document.getElementById('god-seo-add-schema-tpl-btn');
 		if (addSchemaTplBtn) {
 			addSchemaTplBtn.addEventListener('click', async () => {
 				const nameEl = document.getElementById('god-seo-st-name');
 				const typeEl = document.getElementById('god-seo-st-type');
 				const condEl = document.getElementById('god-seo-st-cond');
+				const incEl = document.getElementById('god-seo-st-include-ids');
+				const excEl = document.getElementById('god-seo-st-exclude-ids');
 				if (!nameEl || !nameEl.value.trim()) {
 					showToast('نام الگوی اسکیما را وارد کنید.', true);
 					return;
+				}
+				const includeRules = [];
+				const excludeRules = [];
+				if (incEl && incEl.value.trim()) {
+					includeRules.push({ type: 'post_id', value: incEl.value.trim() });
+				}
+				if (excEl && excEl.value.trim()) {
+					excludeRules.push({ type: 'post_id', value: excEl.value.trim() });
 				}
 				const res = await apiPost('tools-action', {
 					tool: 'add_schema_template',
 					name: nameEl.value,
 					schema_type: typeEl ? typeEl.value : 'Product',
-					condition: condEl ? condEl.value : 'all_products'
+					condition: condEl ? condEl.value : 'all_products',
+					include_rules: includeRules,
+					exclude_rules: excludeRules
 				});
 				if (res && res.success) {
 					showToast(res.message);
 					window.location.reload();
+				}
+			});
+		}
+
+		const importSchemaBtn = document.getElementById('god-seo-import-schema-btn');
+		if (importSchemaBtn) {
+			importSchemaBtn.addEventListener('click', async () => {
+				const srcEl = document.getElementById('god-seo-schema-import-src');
+				const outEl = document.getElementById('god-seo-schema-import-out');
+				if (!srcEl || !srcEl.value.trim()) {
+					showToast('آدرس URL یا کد JSON-LD را وارد کنید.', true);
+					return;
+				}
+				const res = await apiPost('tools-action', { tool: 'import_schema_source', source: srcEl.value });
+				if (res && outEl) {
+					outEl.style.display = 'block';
+					outEl.textContent = res.json || res.message || '';
+				}
+				if (res && res.message) showToast(res.message, !res.success);
+			});
+		}
+
+		// Google OAuth2 Save + Sync
+		const gSaveBtn = document.getElementById('god-seo-g-oauth-save-btn');
+		if (gSaveBtn) {
+			gSaveBtn.addEventListener('click', async () => {
+				const res = await apiPost('tools-action', {
+					tool: 'save_google_oauth',
+					client_id: (document.getElementById('god-seo-g-cid') || {}).value || '',
+					client_secret: (document.getElementById('god-seo-g-csec') || {}).value || '',
+					gsc_site_url: (document.getElementById('god-seo-g-site') || {}).value || '',
+					ga4_property_id: (document.getElementById('god-seo-g-ga4') || {}).value || ''
+				});
+				if (res && res.message) {
+					showToast(res.message, !res.success);
+					if (res.success) window.location.reload();
+				}
+			});
+		}
+
+		const gSyncBtn = document.getElementById('god-seo-g-sync-btn');
+		if (gSyncBtn) {
+			gSyncBtn.addEventListener('click', async () => {
+				showToast('در حال دریافت داده‌های واقعی Search Console و GA4...');
+				const res = await apiPost('tools-action', { tool: 'sync_google_data' });
+				if (res && res.message) {
+					showToast(res.message, !res.success);
+					if (res.success) window.location.reload();
 				}
 			});
 		}
@@ -1884,8 +1973,52 @@
 		});
 	}
 
+	function bindMediaPickersAndMbSchemaImport() {
+		document.addEventListener('click', (e) => {
+			const pickBtn = e.target && e.target.closest ? e.target.closest('.god-seo-media-pick') : null;
+			if (pickBtn) {
+				const targetId = pickBtn.getAttribute('data-target');
+				const inputEl = targetId ? document.getElementById(targetId) : null;
+				if (!inputEl) return;
+				if (window.wp && window.wp.media) {
+					const frame = window.wp.media({ title: 'انتخاب تصویر از رسانه', button: { text: 'انتخاب تصویر' }, multiple: false });
+					frame.on('select', () => {
+						const att = frame.state().get('selection').first().toJSON();
+						if (att && att.url) {
+							inputEl.value = att.url;
+							inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+						}
+					});
+					frame.open();
+				} else {
+					showToast('کتابخانه رسانه در این صفحه بارگذاری نشده است.', true);
+				}
+			}
+		});
+
+		const mbImportBtn = document.getElementById('god-seo-mb-import-schema-btn');
+		if (mbImportBtn) {
+			mbImportBtn.addEventListener('click', async () => {
+				const srcEl = document.getElementById('god-seo-mb-schema-import-src');
+				const outEl = document.getElementById('god-seo-custom-schema-textarea');
+				if (!srcEl || !srcEl.value.trim()) {
+					showToast('آدرس URL یا کد JSON-LD را وارد کنید.', true);
+					return;
+				}
+				const res = await apiPost('tools-action', { tool: 'import_schema_source', source: srcEl.value });
+				if (res && res.success && res.json && outEl) {
+					outEl.value = res.json;
+					showToast(res.message);
+				} else if (res && res.message) {
+					showToast(res.message, true);
+				}
+			});
+		}
+	}
+
 	document.addEventListener('DOMContentLoaded', () => {
 		stripBrokenWpEmojiImages();
+		bindMediaPickersAndMbSchemaImport();
 		initDialogs();
 		initMetabox();
 		initAdminDashboard();

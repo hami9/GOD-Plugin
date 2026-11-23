@@ -15,7 +15,14 @@ class God_Seo_Woocommerce {
 	public function __construct() {
 		add_action( 'wp_head', array( $this, 'output_torob_and_woocommerce_meta' ), 6 );
 		add_action( 'template_redirect', array( $this, 'maybe_render_torob_json_feed' ), 2 );
+		add_action( 'template_redirect', array( $this, 'maybe_redirect_old_wc_urls' ), 3 );
 		add_action( 'init', array( $this, 'remove_wc_generator_and_clean_urls' ) );
+
+		// Native WooCommerce Inventory / General Product Data SEO fields (GTIN, MPN, Brand, Guarantee).
+		if ( is_admin() ) {
+			add_action( 'woocommerce_product_options_sku', array( $this, 'render_wc_product_seo_fields' ) );
+			add_action( 'woocommerce_admin_process_product_object', array( $this, 'save_wc_product_seo_fields' ) );
+		}
 	}
 
 	/**
@@ -28,6 +35,221 @@ class God_Seo_Woocommerce {
 		// Only when GOD SEO actually prints the JSON-LD graph; otherwise keep WooCommerce's own Product schema.
 		if ( god_seo()->modules->is_active( 'schema' ) && ( ! class_exists( 'God_Seo_Ownership' ) || God_Seo_Ownership::owns( 'schema' ) ) ) {
 			add_filter( 'woocommerce_structured_data_product', '__return_empty_array', 99 );
+		}
+
+		if ( God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_product_base', 0 ) ) {
+			add_filter( 'post_type_link', array( $this, 'strip_product_base_link' ), 10, 2 );
+			add_filter( 'request', array( $this, 'resolve_stripped_product_request' ), 1 );
+		}
+		if ( God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_category_base', 0 ) ) {
+			add_filter( 'term_link', array( $this, 'strip_product_cat_base_link' ), 10, 3 );
+			add_filter( 'product_cat_rewrite_rules', array( $this, 'product_cat_without_base_rewrite_rules' ) );
+			add_action( 'created_product_cat', 'flush_rewrite_rules' );
+			add_action( 'edited_product_cat', 'flush_rewrite_rules' );
+			add_action( 'delete_product_cat', 'flush_rewrite_rules' );
+		}
+	}
+
+	/**
+	 * Strip WooCommerce `/product/` base from single product permalinks when enabled.
+	 *
+	 * @param string  $post_link Post permalink.
+	 * @param WP_Post $post      Post object.
+	 * @return string
+	 */
+	public function strip_product_base_link( $post_link, $post ) {
+		if ( ! ( $post instanceof WP_Post ) || 'product' !== $post->post_type || 'publish' !== $post->post_status ) {
+			return $post_link;
+		}
+		$permalinks = function_exists( 'wc_get_permalink_structure' ) ? wc_get_permalink_structure() : array();
+		$prod_base  = ! empty( $permalinks['product_base'] ) ? trim( (string) $permalinks['product_base'], '/' ) : 'product';
+		$first_seg  = explode( '/', $prod_base )[0];
+		if ( '' !== $first_seg && false !== strpos( $first_seg, '%' ) ) {
+			return $post_link;
+		}
+		return '' !== $first_seg ? str_replace( '/' . $first_seg . '/', '/', $post_link ) : $post_link;
+	}
+
+	/**
+	 * Resolve top-level `/%slug%/` request to WooCommerce `product` when product base is stripped.
+	 *
+	 * @param array $query_vars WP query vars.
+	 * @return array
+	 */
+	public function resolve_stripped_product_request( $query_vars ) {
+		if ( is_admin() || empty( $query_vars['name'] ) || ! empty( $query_vars['post_type'] ) ) {
+			return $query_vars;
+		}
+		$slug  = sanitize_title( (string) $query_vars['name'] );
+		$posts = get_posts(
+			array(
+				'name'           => $slug,
+				'post_type'      => array( 'post', 'page', 'product' ),
+				'post_status'    => 'publish',
+				'posts_per_page' => 2,
+				'no_found_rows'  => true,
+			)
+		);
+		if ( 1 === count( $posts ) && 'product' === $posts[0]->post_type ) {
+			$query_vars['product']   = $slug;
+			$query_vars['post_type'] = 'product';
+		}
+		return $query_vars;
+	}
+
+	/**
+	 * Strip `/product-category/` (and optional parent category slugs) from product_cat links.
+	 *
+	 * @param string  $termlink Term URL.
+	 * @param WP_Term $term     Term object.
+	 * @param string  $taxonomy Taxonomy slug.
+	 * @return string
+	 */
+	public function strip_product_cat_base_link( $termlink, $term, $taxonomy ) {
+		if ( 'product_cat' !== $taxonomy ) {
+			return $termlink;
+		}
+		$permalinks = function_exists( 'wc_get_permalink_structure' ) ? wc_get_permalink_structure() : array();
+		$cat_base   = ! empty( $permalinks['category_base'] ) ? trim( (string) $permalinks['category_base'], '/' ) : 'product-category';
+		$termlink   = str_replace( '/' . $cat_base . '/', '/', (string) $termlink );
+
+		if ( God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_parent_slugs', 0 ) && $term instanceof WP_Term && $term->parent > 0 ) {
+			$termlink = home_url( '/' . user_trailingslashit( $term->slug, 'category' ) );
+		}
+		return $termlink;
+	}
+
+	/**
+	 * Register top-level rewrite rules for `product_cat` when base is removed.
+	 *
+	 * @param array $rules Existing rewrite rules.
+	 * @return array
+	 */
+	public function product_cat_without_base_rewrite_rules( $rules ) {
+		$terms = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false ) );
+		if ( empty( $terms ) || is_wp_error( $terms ) ) {
+			return $rules;
+		}
+		$flat_parents = (bool) God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_parent_slugs', 0 );
+		$out          = array();
+		foreach ( $terms as $term ) {
+			$path = $term->slug;
+			if ( ! $flat_parents && $term->parent > 0 ) {
+				$ancestors = array_reverse( get_ancestors( $term->term_id, 'product_cat' ) );
+				$segs      = array();
+				foreach ( $ancestors as $aid ) {
+					$at = get_term( $aid, 'product_cat' );
+					if ( $at && ! is_wp_error( $at ) ) {
+						$segs[] = $at->slug;
+					}
+				}
+				if ( ! empty( $segs ) ) {
+					$path = implode( '/', $segs ) . '/' . $path;
+				}
+			}
+			$rx                                      = preg_quote( trim( $path, '/' ), '#' );
+			$out[ "({$rx})/page/?([0-9]{1,})/?$" ] = 'index.php?product_cat=$matches[1]&paged=$matches[2]';
+			$out[ "({$rx})/?$" ]                     = 'index.php?product_cat=$matches[1]';
+		}
+		return $out + $rules;
+	}
+
+	/**
+	 * 301-redirect legacy `/product/` or `/product-category/` URLs to clean canonical URLs when base stripping is on.
+	 */
+	public function maybe_redirect_old_wc_urls() {
+		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() ) {
+			return;
+		}
+		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+		$path = ltrim( (string) wp_parse_url( $uri, PHP_URL_PATH ), '/' );
+
+		if ( is_singular( 'product' ) && God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_product_base', 0 ) ) {
+			$permalinks = function_exists( 'wc_get_permalink_structure' ) ? wc_get_permalink_structure() : array();
+			$prod_base  = ! empty( $permalinks['product_base'] ) ? trim( (string) $permalinks['product_base'], '/' ) : 'product';
+			$first_seg  = explode( '/', $prod_base )[0];
+			if ( '' !== $first_seg && 0 === strpos( $path, $first_seg . '/' ) ) {
+				$clean = get_permalink( get_queried_object_id() );
+				if ( $clean && untrailingslashit( $clean ) !== untrailingslashit( home_url( '/' . $path ) ) ) {
+					wp_safe_redirect( $clean, 301 );
+					exit;
+				}
+			}
+		}
+
+		if ( is_tax( 'product_cat' ) && God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_category_base', 0 ) ) {
+			$permalinks = function_exists( 'wc_get_permalink_structure' ) ? wc_get_permalink_structure() : array();
+			$cat_base   = ! empty( $permalinks['category_base'] ) ? trim( (string) $permalinks['category_base'], '/' ) : 'product-category';
+			if ( 0 === strpos( $path, $cat_base . '/' ) ) {
+				$clean = get_term_link( get_queried_object() );
+				if ( ! is_wp_error( $clean ) && untrailingslashit( $clean ) !== untrailingslashit( home_url( '/' . $path ) ) ) {
+					wp_safe_redirect( $clean, 301 );
+					exit;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Render GTIN, MPN, Brand & Guarantee inputs inside WooCommerce Inventory tab.
+	 */
+	public function render_wc_product_seo_fields() {
+		global $post;
+		if ( ! ( $post instanceof WP_Post ) ) {
+			return;
+		}
+		echo '<div class="options_group god-seo-wc-fields">';
+		if ( function_exists( 'woocommerce_wp_text_input' ) ) {
+			woocommerce_wp_text_input(
+				array(
+					'id'          => '_god_seo_product_gtin',
+					'label'       => 'GTIN / بارکد محصول (GOD SEO)',
+					'description' => 'بارکد GS1 8/12/13/14 رقمی برای اسکیمای گوگل و ترب.',
+					'desc_tip'    => true,
+					'value'       => (string) get_post_meta( $post->ID, '_god_seo_product_gtin', true ),
+				)
+			);
+			woocommerce_wp_text_input(
+				array(
+					'id'    => '_god_seo_product_mpn',
+					'label' => 'کد مدل سازنده MPN (GOD SEO)',
+					'value' => (string) get_post_meta( $post->ID, '_god_seo_product_mpn', true ),
+				)
+			);
+			woocommerce_wp_text_input(
+				array(
+					'id'    => '_god_seo_product_brand',
+					'label' => 'نام برند (GOD SEO)',
+					'value' => (string) get_post_meta( $post->ID, '_god_seo_product_brand', true ),
+				)
+			);
+			woocommerce_wp_text_input(
+				array(
+					'id'    => '_god_seo_product_guarantee',
+					'label' => 'گارانتی / ضمانت (ترب/ایمالز)',
+					'value' => (string) get_post_meta( $post->ID, '_god_seo_product_guarantee', true ),
+				)
+			);
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * Save GOD SEO GTIN, MPN, Brand & Guarantee fields on WooCommerce product save.
+	 *
+	 * @param WC_Product $product Product object.
+	 */
+	public function save_wc_product_seo_fields( $product ) {
+		if ( ! $product || ! method_exists( $product, 'get_id' ) ) {
+			return;
+		}
+		$pid = (int) $product->get_id();
+		foreach ( array( '_god_seo_product_gtin', '_god_seo_product_mpn', '_god_seo_product_brand', '_god_seo_product_guarantee' ) as $mk ) {
+			// phpcs:ignore WordPress.Security.NonceVerification
+			if ( isset( $_POST[ $mk ] ) ) {
+				// phpcs:ignore WordPress.Security.NonceVerification
+				update_post_meta( $pid, $mk, sanitize_text_field( wp_unslash( $_POST[ $mk ] ) ) );
+			}
 		}
 	}
 
@@ -274,6 +496,28 @@ class God_Seo_Woocommerce {
 						'availability'  => $availability,
 						'seller'        => $seller,
 					);
+					if ( God_Seo_Helper::get_opt( 'god_seo_options', 'wc_variation_offers', 0 ) && method_exists( $product, 'get_children' ) ) {
+						$var_offers = array();
+						foreach ( array_slice( (array) $product->get_children(), 0, 20 ) as $vid ) {
+							$var = function_exists( 'wc_get_product' ) ? wc_get_product( $vid ) : null;
+							if ( $var && '' !== (string) $var->get_price() ) {
+								$vc = self::schema_price_and_currency( $var->get_price(), $currency, $fix_irr );
+								if ( '' !== $vc['price'] ) {
+									$var_offers[] = array(
+										'@type'         => 'Offer',
+										'sku'           => (string) $var->get_sku(),
+										'url'           => get_permalink( $vid ) ?: $permalink,
+										'priceCurrency' => $vc['currency'],
+										'price'         => $vc['price'],
+										'availability'  => self::availability_url( (string) $var->get_stock_status() ),
+									);
+								}
+							}
+						}
+						if ( ! empty( $var_offers ) ) {
+							$offer['offers'] = $var_offers;
+						}
+					}
 				}
 			}
 		} else {

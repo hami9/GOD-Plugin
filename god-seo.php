@@ -3,7 +3,7 @@
  * Plugin Name:       GOD Plugins – SEO, Rocket, Coder, Security & Statistics
  * Plugin URI:        https://hami9.ir/
  * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO، شتاب‌دهنده سرعت GOD Rocket، آمارگیر GOD Statistics، قطعه کد GOD Coder و سپر امنیتی GOD Security — توسعه توسط hami (hami9.ir).
- * Version:           2.6.2
+ * Version:           2.7.0
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.6.2' );
+define( 'GOD_SEO_VERSION', '2.7.0' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -95,9 +95,11 @@ final class God_Seo_Main {
 		require_once GOD_SEO_PATH . 'includes/modules/class-seo-analysis.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-analytics.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-role-manager.php';
+		require_once GOD_SEO_PATH . 'includes/modules/class-rocket-optimizer.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-speed-engine.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-pro-extensions.php';
 		require_once GOD_SEO_PATH . 'includes/modules/class-integrations.php';
+		require_once GOD_SEO_PATH . 'includes/modules/class-seo-parity-pro.php';
 		require_once GOD_SEO_PATH . 'includes/class-frontend.php';
 		require_once GOD_SEO_PATH . 'includes/class-metabox.php';
 		require_once GOD_SEO_PATH . 'includes/class-rest-api.php';
@@ -145,6 +147,7 @@ final class God_Seo_Main {
 		$this->modules->boot_active_modules();
 
 		new God_Seo_Frontend();
+		new God_Seo_Parity_Pro();
 		new God_Seo_Rest_Api();
 		new God_Seo_Admin();
 		add_action( 'admin_enqueue_scripts', array( 'God_Seo_Admin_Navigation', 'assets' ), 30 );

@@ -517,6 +517,22 @@ class God_Seo_Security_Monitor {
 			'detail' => $readme_exists ? 'فایل readme.html موجود است (نسخه دقیق وردپرس را افشا می‌کند).' : 'فایل readme.html موجود نیست.',
 		);
 
+		$default_admin = get_user_by( 'login', 'admin' );
+		$checks[]      = array(
+			'status' => $default_admin ? 'warn' : 'pass',
+			'title'  => 'حساب کاربری با نام کاربری پیش‌فرض admin',
+			'detail' => $default_admin ? 'کاربر با نام کاربری admin در سایت وجود دارد (توصیه می‌شود نام کاربری اختصاصی بسازید).' : 'نام کاربری پیش‌فرض admin یافت نشد.',
+		);
+
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$matched_nick = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users} WHERE LOWER(user_login) = LOWER(display_name) AND user_login <> ''" );
+		$checks[]     = array(
+			'status' => $matched_nick > 0 ? 'info' : 'pass',
+			'title'  => 'یکسانی نام کاربری (user_login) و نام نمایشی عمومی',
+			'detail' => $matched_nick > 0 ? sprintf( '%d حساب کاربری نام نمایشی یکسان با نام کاربری ورود دارد (توصیه: تنظیم Nickname متفاوت در پروفایل).', $matched_nick ) : 'نام نمایشی کاربران با نام کاربری ورود متفاوت است.',
+		);
+
 		$danger_reg = (bool) get_option( 'users_can_register', 0 ) && 'administrator' === (string) get_option( 'default_role', 'subscriber' );
 		$checks[]   = array(
 			'status' => $danger_reg ? 'fail' : 'pass',

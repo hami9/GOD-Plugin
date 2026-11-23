@@ -29,8 +29,9 @@ class God_Seo_Security_Loader {
 		'God_Seo_Security_Integrity' => 'class-security-integrity.php',
 		'God_Seo_Security_Seo'       => 'class-security-seo.php',
 		'God_Seo_Security_Totp'      => 'class-security-totp.php',
-		'God_Seo_Security_Monitor'   => 'class-security-monitor.php',
-		'God_Seo_Security_Reports'   => 'class-security-reports.php',
+		'God_Seo_Security_Monitor'       => 'class-security-monitor.php',
+		'God_Seo_Security_Hardening_Pro' => 'class-security-captcha-hardening.php',
+		'God_Seo_Security_Reports'       => 'class-security-reports.php',
 	);
 
 	/**
@@ -80,6 +81,7 @@ class God_Seo_Security_Loader {
 		God_Seo_Security_Integrity::boot();
 		God_Seo_Security_Totp::boot();
 		God_Seo_Security_Monitor::boot();
+		God_Seo_Security_Hardening_Pro::boot();
 	}
 
 	/**

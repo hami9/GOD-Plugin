@@ -303,6 +303,49 @@ class God_Seo_Security_Firewall {
 			}
 		}
 
+		// AIOS 6G PHP-level bad HTTP method / long-query / referer spam filter (nginx & Apache friendly).
+		if ( ! empty( $s['waf_6g_php_filter'] ) ) {
+			$req_method = isset( $ctx['method'] ) ? strtoupper( (string) $ctx['method'] ) : 'GET';
+			if ( in_array( $req_method, array( 'TRACE', 'TRACK', 'DEBUG' ), true ) ) {
+				return array(
+					'allow'        => false,
+					'status'       => 405,
+					'code'         => 'waf_6g_method',
+					'severity'     => 'medium',
+					'score_weight' => 2,
+					'reason'       => 'متد HTTP پرریسک 6G مسدود شد: ' . $req_method,
+				);
+			}
+			if ( '' !== $query && preg_match( '/(?:globals\[|_request\[|mosconfig|localhost\/|127\.0\.0\.1\/|eval\s*\(|base64_decode\s*\()/i', $query ) ) {
+				return array(
+					'allow'        => false,
+					'status'       => 403,
+					'code'         => 'waf_6g_query',
+					'severity'     => 'high',
+					'score_weight' => 3,
+					'reason'       => 'پارامتر مخرب 6G در Query String مسدود شد.',
+				);
+			}
+		}
+
+		// Geo-IP blocklist via verified CDN CF-IPCountry header (when empty no traffic blocked).
+		if ( ! empty( $s['geo_blocked_countries'] ) && empty( $ctx['is_user_admin'] ) ) {
+			$cf_country = isset( $ctx['country'] ) ? strtoupper( trim( (string) $ctx['country'] ) ) : ( isset( $_SERVER['HTTP_CF_IPCOUNTRY'] ) ? strtoupper( trim( sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_IPCOUNTRY'] ) ) ) ) : '' );
+			if ( preg_match( '/^[A-Z]{2}$/', $cf_country ) ) {
+				$blocked_cc = array_filter( array_map( 'trim', explode( ',', strtoupper( (string) $s['geo_blocked_countries'] ) ) ) );
+				if ( in_array( $cf_country, $blocked_cc, true ) ) {
+					return array(
+						'allow'        => false,
+						'status'       => 403,
+						'code'         => 'waf_geo_block',
+						'severity'     => 'medium',
+						'score_weight' => 0,
+						'reason'       => 'دسترسی از کشور ' . $cf_country . ' توسط فایروال جغرافیایی مسدود شده است.',
+					);
+				}
+			}
+		}
+
 		return array( 'allow' => true, 'code' => 'ok' );
 	}
 

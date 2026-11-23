@@ -33,6 +33,7 @@ class God_Seo_Growth_Loader {
 		'God_Seo_Growth_Speed_Doctor' => 'class-growth-speed-doctor.php',
 		'God_Seo_Growth_Assets'       => 'class-growth-assets.php',
 		'God_Seo_Growth_Snippets'     => 'class-growth-snippets.php',
+		'God_Seo_Growth_Coder_Pro'    => 'class-growth-coder-pro.php',
 		'God_Seo_Growth_Strategy'     => 'class-growth-strategy.php',
 		'God_Seo_Growth_Rest'         => 'class-growth-rest.php',
 		'God_Seo_Growth_Admin'        => 'class-growth-admin.php',
@@ -70,6 +71,7 @@ class God_Seo_Growth_Loader {
 		}
 		if ( self::module_on( 'code-snippets' ) ) {
 			God_Seo_Growth_Snippets::boot_runtime();
+			God_Seo_Growth_Coder_Pro::boot_runtime();
 		}
 		if ( self::module_on( 'asset-manager' ) ) {
 			God_Seo_Growth_Assets::boot_runtime();

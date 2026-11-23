@@ -297,6 +297,14 @@ class God_Seo_Growth_Rest {
 				return God_Seo_Growth_Snippets::mutate( 'edit', sanitize_key( $s( 'id' ) ) );
 			case 'snippet_library':
 				return God_Seo_Growth_Snippets::import_library( sanitize_key( $s( 'key' ) ) );
+			case 'snippet_restore_rev':
+				return God_Seo_Growth_Coder_Pro::restore_revision( sanitize_key( $s( 'id' ) ), (int) $s( 'rev_index', 0 ) );
+			case 'snippet_save_virtual':
+				return God_Seo_Growth_Coder_Pro::save_virtual_files( $a );
+			case 'snippet_save_pixels':
+				return God_Seo_Growth_Coder_Pro::save_pixels( $a );
+			case 'snippet_import_third_party':
+				return God_Seo_Growth_Coder_Pro::import_third_party_snippets();
 
 			case 'primary_auto':
 				return God_Seo_Growth_Taxonomy::auto_primary();

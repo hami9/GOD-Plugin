@@ -97,6 +97,37 @@ class God_Seo_Security_Data {
 			'alerts_enabled'            => 0,
 			'alerts_email'              => '',
 			'alerts_cooldown_mins'      => 15,
+
+			// AIOS+ Flagship Parity Hardening, Multi-Provider CAPTCHA & .htaccess.
+			'captcha_provider'            => 'off', // off | math | turnstile | recaptcha
+			'captcha_on_login'            => 0,
+			'captcha_on_register'         => 0,
+			'captcha_on_lostpassword'     => 0,
+			'captcha_on_comments'         => 0,
+			'captcha_on_wc_login'         => 0,
+			'captcha_on_wc_register'      => 0,
+			'captcha_on_wc_checkout'      => 0,
+			'turnstile_site_key'          => '',
+			'turnstile_secret_key'        => '',
+			'recaptcha_site_key'          => '',
+			'recaptcha_secret_key'        => '',
+			'comment_spam_shield'         => 1,
+			'comment_spam_auto_ban'       => 1,
+			'cookie_brute_force_enabled'  => 0,
+			'cookie_brute_force_secret'   => '',
+			'cookie_brute_force_redirect' => '',
+			'copy_protection_enabled'     => 0,
+			'maintenance_mode_enabled'    => 0,
+			'maintenance_message'         => '',
+			'auto_delete_readme'          => 0,
+			'upgrade_unsafe_http'         => 1,
+			'htaccess_6g_rules'           => 0,
+			'htaccess_block_debug_log'    => 1,
+			'htaccess_disable_indexes'    => 1,
+			'htaccess_protect_sys_files'  => 1,
+			'htaccess_prevent_hotlinking' => 0,
+			'waf_6g_php_filter'           => 1,
+			'geo_blocked_countries'       => '',
 		);
 	}
 
@@ -156,6 +187,26 @@ class God_Seo_Security_Data {
 			'disable_app_passwords',
 			'activity_audit_enabled',
 			'alerts_enabled',
+			'captcha_on_login',
+			'captcha_on_register',
+			'captcha_on_lostpassword',
+			'captcha_on_comments',
+			'captcha_on_wc_login',
+			'captcha_on_wc_register',
+			'captcha_on_wc_checkout',
+			'comment_spam_shield',
+			'comment_spam_auto_ban',
+			'cookie_brute_force_enabled',
+			'copy_protection_enabled',
+			'maintenance_mode_enabled',
+			'auto_delete_readme',
+			'upgrade_unsafe_http',
+			'htaccess_6g_rules',
+			'htaccess_block_debug_log',
+			'htaccess_disable_indexes',
+			'htaccess_protect_sys_files',
+			'htaccess_prevent_hotlinking',
+			'waf_6g_php_filter',
 		);
 		foreach ( $bools as $bk ) {
 			if ( array_key_exists( $bk, $v ) ) {
@@ -213,6 +264,32 @@ class God_Seo_Security_Data {
 		}
 		if ( isset( $v['header_csp_mode'] ) && in_array( $v['header_csp_mode'], array( 'off', 'report_only', 'enforce' ), true ) ) {
 			$cur['header_csp_mode'] = $v['header_csp_mode'];
+		}
+		if ( isset( $v['captcha_provider'] ) && in_array( $v['captcha_provider'], array( 'off', 'math', 'turnstile', 'recaptcha' ), true ) ) {
+			$cur['captcha_provider'] = $v['captcha_provider'];
+		}
+		foreach ( array( 'turnstile_site_key', 'turnstile_secret_key', 'recaptcha_site_key', 'recaptcha_secret_key', 'maintenance_message' ) as $plain_k ) {
+			if ( isset( $v[ $plain_k ] ) ) {
+				$cur[ $plain_k ] = sanitize_text_field( (string) $v[ $plain_k ] );
+			}
+		}
+		if ( isset( $v['cookie_brute_force_secret'] ) ) {
+			$cur['cookie_brute_force_secret'] = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $v['cookie_brute_force_secret'] );
+		}
+		if ( isset( $v['cookie_brute_force_redirect'] ) ) {
+			$cur['cookie_brute_force_redirect'] = esc_url_raw( trim( (string) $v['cookie_brute_force_redirect'] ) );
+		}
+		if ( isset( $v['geo_blocked_countries'] ) ) {
+			$codes = array_filter(
+				array_map(
+					function ( $c ) {
+						$c = strtoupper( trim( (string) $c ) );
+						return preg_match( '/^[A-Z]{2}$/', $c ) ? $c : '';
+					},
+					preg_split( '/[\s,]+/', (string) $v['geo_blocked_countries'] )
+				)
+			);
+			$cur['geo_blocked_countries'] = implode( ',', array_unique( $codes ) );
 		}
 
 		// Free-text headers (always strip CR/LF to prevent HTTP header injection).

@@ -285,6 +285,12 @@ class God_Seo_Sitemap {
 		if ( god_seo()->modules->is_active( 'video-sitemap' ) ) {
 			$items[] = array( home_url( '/video-sitemap.xml' ), '' );
 		}
+		if ( god_seo()->modules->is_active( 'local-seo' ) ) {
+			$local = get_option( 'god_seo_local', array() );
+			if ( is_array( $local ) && ( ! empty( $local['street_address'] ) || ! empty( $local['extra_locations'] ) ) ) {
+				$items[] = array( home_url( '/locations.kml' ), '' );
+			}
+		}
 
 		$xml  = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 		$xml .= '<?xml-stylesheet type="text/xsl" href="' . esc_url( $xsl ) . '"?>' . "\n";

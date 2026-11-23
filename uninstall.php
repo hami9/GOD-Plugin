@@ -7,6 +7,11 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
+$adv_dropin = WP_CONTENT_DIR . '/advanced-cache.php';
+if ( is_file( $adv_dropin ) && false !== strpos( (string) @file_get_contents( $adv_dropin ), 'GOD-SEO-ROCKET-ADVANCED-CACHE' ) ) { // phpcs:ignore
+	@unlink( $adv_dropin ); // phpcs:ignore
+}
+
 $general = get_option( 'god_seo_options', array() );
 
 if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
