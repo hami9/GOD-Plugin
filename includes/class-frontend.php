@@ -47,7 +47,24 @@ class God_Seo_Frontend {
 			return $title;
 		}
 
-		if ( is_front_page() || is_home() ) {
+		if ( is_front_page() ) {
+			$tpl = God_Seo_Helper::get_opt( 'god_seo_titles', 'home_title', '%sitename% %sep% %sitedesc%' );
+			return God_Seo_Helper::replace_vars( $tpl );
+		}
+
+		if ( is_home() ) {
+			$posts_page = (int) get_option( 'page_for_posts' );
+			if ( $posts_page > 0 ) {
+				$post = get_post( $posts_page );
+				if ( $post instanceof WP_Post ) {
+					$custom = get_post_meta( $post->ID, '_god_seo_title', true );
+					if ( ! empty( $custom ) ) {
+						return God_Seo_Helper::replace_vars( $custom, $post );
+					}
+					$tpl = God_Seo_Helper::get_opt( 'god_seo_titles', 'page_title', '%title% %sep% %sitename%' );
+					return God_Seo_Helper::replace_vars( $tpl, $post );
+				}
+			}
 			$tpl = God_Seo_Helper::get_opt( 'god_seo_titles', 'home_title', '%sitename% %sep% %sitedesc%' );
 			return God_Seo_Helper::replace_vars( $tpl );
 		}
@@ -96,7 +113,7 @@ class God_Seo_Frontend {
 			return;
 		}
 
-		$title       = $this->filter_document_title( wp_get_document_title() );
+		$title       = wp_get_document_title();
 		$description = '';
 		$canonical   = '';
 		$robots_str  = 'index, follow, max-snippet:-1, max-video-preview:-1, max-image-preview:large';
@@ -107,6 +124,23 @@ class God_Seo_Frontend {
 
 		if ( is_front_page() || is_home() ) {
 			$description = God_Seo_Helper::replace_vars( God_Seo_Helper::get_opt( 'god_seo_titles', 'home_description', get_bloginfo( 'description' ) ) );
+			if ( is_home() && ! is_front_page() ) {
+				$posts_page_id = (int) get_option( 'page_for_posts' );
+				$posts_post    = $posts_page_id ? get_post( $posts_page_id ) : null;
+				if ( $posts_post instanceof WP_Post ) {
+					$custom_desc = get_post_meta( $posts_post->ID, '_god_seo_description', true );
+					if ( ! empty( $custom_desc ) ) {
+						$description = God_Seo_Helper::replace_vars( $custom_desc, $posts_post );
+					} else {
+						$excerpt_desc = God_Seo_Helper::replace_vars( God_Seo_Helper::get_opt( 'god_seo_titles', 'page_description', '%excerpt%' ), $posts_post );
+						if ( '' !== trim( $excerpt_desc ) ) {
+							$description = $excerpt_desc;
+						}
+					}
+					$state      = God_Seo_Ownership::post_index_state( $posts_post, 1 );
+					$robots_str = $this->build_singular_robots_string( $posts_post, $state );
+				}
+			}
 			$og_desc     = $description;
 			$paged       = max( 1, (int) get_query_var( 'paged' ) );
 
@@ -196,6 +230,9 @@ class God_Seo_Frontend {
 			}
 		} elseif ( is_search() ) {
 			// Internal search results are never indexable.
+			$robots_str = 'noindex, follow';
+		} elseif ( is_404() ) {
+			// 404 error pages must never advertise indexable meta robots.
 			$robots_str = 'noindex, follow';
 		} else {
 			$paged = max( 1, (int) get_query_var( 'paged' ) );

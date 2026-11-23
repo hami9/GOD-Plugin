@@ -29,6 +29,7 @@ class God_Seo_Security_Totp {
 
 		add_action( 'init', array( __CLASS__, 'enforce_session_idle_timeout' ), 15 );
 		add_action( 'wp_login', array( __CLASS__, 'enforce_concurrent_sessions' ), 20, 2 );
+		add_action( 'admin_notices', array( __CLASS__, 'render_profile_2fa_notice' ) );
 	}
 
 	/* ==================================================================
@@ -484,7 +485,6 @@ class God_Seo_Security_Totp {
 			echo '<tr><th>راه‌اندازی Authenticator</th><td>';
 			echo '<p>کلید مخفی زیر را در برنامه Google Authenticator یا Authy وارد کنید و سپس کد ۶ رقمی تولیدشده را ثبت نمایید:</p>';
 			echo '<p><code dir="ltr" style="font-size:15px;padding:4px 8px;">' . esc_html( $pending ) . '</code></p>';
-			echo '<input type="hidden" name="god_sec_2fa_secret" value="' . esc_attr( $pending ) . '" />';
 			echo '<input type="text" name="god_sec_2fa_verify" value="" class="regular-text" dir="ltr" placeholder="کد ۶ رقمی تایید را برای فعال‌سازی وارد کنید" />';
 			echo '</td></tr>';
 		} else {
@@ -492,6 +492,29 @@ class God_Seo_Security_Totp {
 		}
 		wp_nonce_field( 'god_sec_profile_2fa_' . $uid, 'god_sec_profile_2fa_nonce' );
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * Display backup codes or 2FA activation errors once after profile update redirect.
+	 */
+	public static function render_profile_2fa_notice() {
+		$uid = get_current_user_id();
+		if ( $uid <= 0 ) {
+			return;
+		}
+		$flash = get_transient( 'god_sec_2fa_flash_' . $uid );
+		if ( ! is_array( $flash ) ) {
+			return;
+		}
+		delete_transient( 'god_sec_2fa_flash_' . $uid );
+		if ( ! empty( $flash['error'] ) ) {
+			echo '<div class="notice notice-error is-dismissible"><p><strong>GOD Security 2FA:</strong> ' . esc_html( (string) $flash['error'] ) . '</p></div>';
+			return;
+		}
+		if ( ! empty( $flash['backup_codes'] ) && is_array( $flash['backup_codes'] ) ) {
+			echo '<div class="notice notice-success is-dismissible"><p><strong>GOD Security 2FA فعال شد.</strong> کدهای پشتیبان یکبارمصرف زیر را در جای امن نگهداری کنید (تنها همین یک‌بار نمایش داده می‌شوند):</p>';
+			echo '<p dir="ltr" style="font-family:monospace;">' . implode( ' &nbsp;|&nbsp; ', array_map( 'esc_html', $flash['backup_codes'] ) ) . '</p></div>';
+		}
 	}
 
 	/**
@@ -516,9 +539,13 @@ class God_Seo_Security_Totp {
 		// phpcs:ignore WordPress.Security.NonceVerification
 		$code = isset( $_POST['god_sec_2fa_verify'] ) ? sanitize_text_field( wp_unslash( $_POST['god_sec_2fa_verify'] ) ) : '';
 		if ( '' !== $code && (int) $user_id === get_current_user_id() ) {
-			// phpcs:ignore WordPress.Security.NonceVerification
-			$secret = isset( $_POST['god_sec_2fa_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['god_sec_2fa_secret'] ) ) : (string) get_transient( 'god_sec_totp_pending_' . (int) $user_id );
-			self::enable_for_user( $user_id, $secret, $code );
+			$secret = (string) get_transient( 'god_sec_totp_pending_' . (int) $user_id );
+			$res    = self::enable_for_user( $user_id, $secret, $code );
+			if ( ! empty( $res['ok'] ) ) {
+				set_transient( 'god_sec_2fa_flash_' . (int) $user_id, array( 'backup_codes' => $res['backup_codes'] ), 5 * MINUTE_IN_SECONDS );
+			} else {
+				set_transient( 'god_sec_2fa_flash_' . (int) $user_id, array( 'error' => isset( $res['message'] ) ? (string) $res['message'] : 'کد 2FA نامعتبر است.' ), MINUTE_IN_SECONDS );
+			}
 		}
 	}
 
@@ -583,7 +610,10 @@ class God_Seo_Security_Totp {
 		if ( 'all' === $scope ) {
 			return true;
 		}
-		$roles      = isset( $user->roles ) ? (array) $user->roles : array();
+		$roles = isset( $user->roles ) ? (array) $user->roles : array();
+		if ( isset( $user->role ) && is_string( $user->role ) && '' !== $user->role ) {
+			$roles[] = $user->role;
+		}
 		$privileged = array( 'administrator', 'editor', 'shop_manager' );
 		if ( array_intersect( $roles, $privileged ) ) {
 			return true;
@@ -609,8 +639,10 @@ class God_Seo_Security_Totp {
 		if ( empty( $s['password_policy_enabled'] ) ) {
 			return;
 		}
-		$target = ( $update && ! empty( $user->ID ) ) ? get_user_by( 'id', (int) $user->ID ) : $user;
-		if ( $target && self::is_user_in_password_scope( $target, (string) $s['password_policy_scope'] ) ) {
+		$target   = ( $update && ! empty( $user->ID ) ) ? get_user_by( 'id', (int) $user->ID ) : $user;
+		$in_scope = ( $target && self::is_user_in_password_scope( $target, (string) $s['password_policy_scope'] ) )
+			|| self::is_user_in_password_scope( $user, (string) $s['password_policy_scope'] );
+		if ( $in_scope ) {
 			$res = self::check_password_policy( $user->user_pass, isset( $user->user_login ) ? $user->user_login : '', (int) $s['password_min_length'] );
 			if ( is_wp_error( $res ) ) {
 				$errors->add( 'god_sec_weak_password', $res->get_error_message() );
@@ -682,17 +714,22 @@ class God_Seo_Security_Totp {
 		$now  = time();
 
 		if ( isset( $map[ $hash ] ) && self::is_session_idle_expired( (int) $map[ $hash ], $idle_mins, $now ) ) {
+			$expired_user = wp_get_current_user()->user_login;
 			unset( $map[ $hash ] );
 			update_user_meta( $uid, '_god_sec_session_seen', array_slice( $map, -10, 10, true ) );
 			WP_Session_Tokens::get_instance( $uid )->destroy( $token );
 			wp_clear_auth_cookie();
+			wp_set_current_user( 0 );
 			God_Seo_Security_Data::log_event(
 				'session_idle_expired',
 				'low',
 				'نشست کاربری پس از بی‌فعالی طولانی‌مدت به صورت امن بسته شد.',
-				array( 'username' => wp_get_current_user()->user_login )
+				array( 'username' => $expired_user )
 			);
-			if ( ! headers_sent() && is_admin() && ! wp_doing_ajax() ) {
+			if ( wp_doing_ajax() ) {
+				wp_send_json_error( array( 'message' => 'نشست کاربری منقضی شده است؛ لطفاً دوباره وارد شوید.' ), 401 );
+			}
+			if ( ! headers_sent() && is_admin() ) {
 				wp_safe_redirect( wp_login_url() );
 				exit;
 			}

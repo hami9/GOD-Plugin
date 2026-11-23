@@ -78,6 +78,13 @@ class God_Seo_Link_Genius {
 
 		$wpdb->delete( $table, array( 'post_id' => $post_id ), array( '%d' ) );
 
+		$post_status = isset( $post->post_status ) ? (string) $post->post_status : (string) get_post_status( $post_id );
+		if ( 'publish' !== $post_status ) {
+			update_post_meta( $post_id, '_god_seo_internal_links', 0 );
+			update_post_meta( $post_id, '_god_seo_external_links', 0 );
+			return;
+		}
+
 		$content = (string) $post->post_content;
 		// Include ACF text fields if ACF module is active.
 		if ( class_exists( 'God_Seo_Integrations' ) ) {
@@ -96,7 +103,7 @@ class God_Seo_Link_Genius {
 			$url     = trim( $m[2] );
 			$anchor  = wp_strip_all_tags( $m[3] );
 
-			if ( '' === $url || 0 === strpos( $url, '#' ) || 0 === strpos( $url, 'javascript:' ) || 0 === strpos( $url, 'mailto:' ) || 0 === strpos( $url, 'tel:' ) ) {
+			if ( '' === $url || 0 === strpos( $url, '#' ) || preg_match( '/^(?:javascript|mailto|tel|data):/i', $url ) ) {
 				continue;
 			}
 
@@ -174,53 +181,68 @@ class God_Seo_Link_Genius {
 
 		if ( ! empty( $rules ) ) {
 			$current_url = get_permalink();
-			// Split HTML tags from text nodes so we never corrupt existing <a>, <h1-h6>, <script>, or attributes.
-			$parts       = preg_split( '/(<(?:a|h[1-6]|script|style|code|pre|button)\b[^>]*>.*?<\/(?:a|h[1-6]|script|style|code|pre|button)>|<[^>]+>)/isu', $content, -1, PREG_SPLIT_DELIM_CAPTURE );
+			$split_rx    = '/(<(?:a|h[1-6]|script|style|code|pre|button)\b[^>]*>.*?<\/(?:a|h[1-6]|script|style|code|pre|button)>|<[^>]+>)/isu';
+			$parts       = preg_split( $split_rx, $content, -1, PREG_SPLIT_DELIM_CAPTURE );
 
-			foreach ( $rules as $rule ) {
-				if ( trailingslashit( $rule['target_url'] ) === trailingslashit( (string) $current_url ) ) {
-					continue;
-				}
-
-				$terms = array( trim( $rule['keyword'] ) );
-				if ( ! empty( $rule['variations'] ) ) {
-					$vars  = array_filter( array_map( 'trim', explode( ',', $rule['variations'] ) ) );
-					$terms = array_merge( $terms, $vars );
-				}
-
-				$max_replacements = max( 1, (int) $rule['max_links'] );
-				$replaced_so_far  = 0;
-
-				foreach ( $terms as $term ) {
-					if ( '' === $term || $replaced_so_far >= $max_replacements ) {
+			if ( is_array( $parts ) ) {
+				foreach ( $rules as $rule ) {
+					if ( trailingslashit( $rule['target_url'] ) === trailingslashit( (string) $current_url ) ) {
 						continue;
 					}
 
-					$pattern = '/(?<![\p{L}\p{N}_])(' . preg_quote( $term, '/' ) . ')(?![\p{L}\p{N}_])/iu';
-					$attrs   = 'href="' . esc_url( $rule['target_url'] ) . '" class="god-seo-autolink"';
-					if ( ! empty( $rule['new_tab'] ) ) {
-						$attrs .= ' target="_blank"';
-					}
-					if ( ! empty( $rule['nofollow'] ) ) {
-						$attrs .= ' rel="nofollow noopener"';
+					$terms = array( trim( $rule['keyword'] ) );
+					if ( ! empty( $rule['variations'] ) ) {
+						$vars  = array_filter( array_map( 'trim', explode( ',', $rule['variations'] ) ) );
+						$terms = array_merge( $terms, $vars );
 					}
 
-					foreach ( $parts as $idx => $chunk ) {
-						if ( $replaced_so_far >= $max_replacements ) {
-							break;
+					$max_replacements = max( 1, (int) $rule['max_links'] );
+					$replaced_so_far  = 0;
+					$rule_changed     = false;
+
+					foreach ( $terms as $term ) {
+						if ( '' === $term || $replaced_so_far >= $max_replacements ) {
+							continue;
 						}
-						// Odd indices are captured HTML tags/protected blocks; only replace inside plain text nodes (even indices).
-						if ( 0 === $idx % 2 && '' !== trim( $chunk ) ) {
-							$count          = 0;
-							$limit          = $max_replacements - $replaced_so_far;
-							$parts[ $idx ]  = preg_replace( $pattern, '<a ' . $attrs . '>$1</a>', $chunk, $limit, $count );
-							$replaced_so_far += $count;
+
+						$pattern = '/(?<![\p{L}\p{N}_])(' . preg_quote( $term, '/' ) . ')(?![\p{L}\p{N}_])/iu';
+						$attrs   = 'href="' . esc_url( $rule['target_url'] ) . '" class="god-seo-autolink"';
+						if ( ! empty( $rule['new_tab'] ) ) {
+							$attrs .= ' target="_blank"';
+						}
+						if ( ! empty( $rule['nofollow'] ) ) {
+							$attrs .= ' rel="nofollow noopener"';
+						}
+
+						foreach ( $parts as $idx => $chunk ) {
+							if ( $replaced_so_far >= $max_replacements ) {
+								break;
+							}
+							// Odd indices are captured HTML tags/protected blocks; only replace inside plain text nodes (even indices).
+							if ( 0 === $idx % 2 && '' !== trim( $chunk ) ) {
+								$count = 0;
+								$limit = $max_replacements - $replaced_so_far;
+								$rep   = preg_replace( $pattern, '<a ' . $attrs . '>$1</a>', $chunk, $limit, $count );
+								if ( is_string( $rep ) && $count > 0 ) {
+									$parts[ $idx ]    = $rep;
+									$replaced_so_far += $count;
+									$rule_changed     = true;
+								}
+							}
+						}
+					}
+
+					if ( $rule_changed ) {
+						// Re-split after replacements so newly inserted <a> tags become protected odd tokens for subsequent rules.
+						$next_parts = preg_split( $split_rx, implode( '', $parts ), -1, PREG_SPLIT_DELIM_CAPTURE );
+						if ( is_array( $next_parts ) ) {
+							$parts = $next_parts;
 						}
 					}
 				}
-			}
 
-			$content = implode( '', $parts );
+				$content = implode( '', $parts );
+			}
 		}
 
 		// External link new-tab & nofollow automation.
@@ -283,10 +305,24 @@ class God_Seo_Link_Genius {
 				echo '<div style="font-size:11px;color:#475569;margin-top:3px;line-height:1.3;">' . esc_html( explode( ',', $kw )[0] ) . '</div>';
 			}
 
+			static $inc_map = null;
 			$int   = (int) get_post_meta( $post_id, '_god_seo_internal_links', true );
 			$ext   = (int) get_post_meta( $post_id, '_god_seo_external_links', true );
-			$table = $wpdb->prefix . 'god_seo_links';
-			$inc   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE target_post_id = %d", $post_id ) );
+			if ( null === $inc_map ) {
+				global $wp_query;
+				$inc_map = array();
+				$ids     = ( $wp_query && ! empty( $wp_query->posts ) ) ? array_filter( array_map( 'intval', wp_list_pluck( $wp_query->posts, 'ID' ) ) ) : array( (int) $post_id );
+				if ( ! empty( $ids ) ) {
+					$table = $wpdb->prefix . 'god_seo_links';
+					$in    = implode( ',', $ids );
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$rows  = $wpdb->get_results( "SELECT target_post_id, COUNT(*) AS cnt FROM {$table} WHERE target_post_id IN ({$in}) GROUP BY target_post_id", ARRAY_A );
+					foreach ( (array) $rows as $ir ) {
+						$inc_map[ (int) $ir['target_post_id'] ] = (int) $ir['cnt'];
+					}
+				}
+			}
+			$inc = isset( $inc_map[ (int) $post_id ] ) ? $inc_map[ (int) $post_id ] : 0;
 
 			echo '<div class="god-seo-col-links">';
 			echo '<span title="پیوندهای داخلی خروجی" style="color:#3b82f6;font-weight:600;"><i class="dashicons dashicons-admin-links"></i>' . esc_html( (string) $int ) . '</span>';
@@ -325,7 +361,7 @@ class God_Seo_Link_Genius {
 				wp_update_post(
 					array(
 						'ID'           => $p->ID,
-						'post_content' => $new_content,
+						'post_content' => wp_slash( $new_content ),
 					)
 				);
 				$updated++;
@@ -380,7 +416,7 @@ class God_Seo_Link_Genius {
 		$limit  = 300;
 		$posts  = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT ID, post_type, post_content FROM {$wpdb->posts}
+				"SELECT ID, post_type, post_status, post_content FROM {$wpdb->posts}
 				 WHERE post_status = 'publish'
 				   AND post_type IN ('post', 'page', 'product')
 				   AND ( %d = 0 OR ID < %d )
@@ -481,8 +517,9 @@ class God_Seo_Link_Genius {
 							array( 'allow_self' => true )
 						);
 						if ( ! is_wp_error( $resp ) ) {
-							$res_code = (int) wp_remote_retrieve_response_code( $resp );
-							$x_robots = (string) wp_remote_retrieve_header( $resp, 'x-robots-tag' );
+							$res_code  = (int) wp_remote_retrieve_response_code( $resp );
+							$x_hdr     = wp_remote_retrieve_header( $resp, 'x-robots-tag' );
+							$x_robots  = is_array( $x_hdr ) ? implode( ', ', array_map( 'strval', $x_hdr ) ) : (string) $x_hdr;
 							if ( false !== stripos( $x_robots, 'noindex' ) || false !== stripos( $x_robots, 'none' ) ) {
 								$robots_blocked = 1;
 							}
@@ -610,7 +647,7 @@ class God_Seo_Link_Genius {
 					wp_update_post(
 						array(
 							'ID'           => $post->ID,
-							'post_content' => $updated,
+							'post_content' => wp_slash( $updated ),
 						)
 					);
 				}
@@ -620,28 +657,40 @@ class God_Seo_Link_Genius {
 		}
 
 		if ( 'edit_link' === $action && ! empty( $new_url ) ) {
+			$clean_new_url = esc_url_raw( trim( (string) $new_url ), array( 'http', 'https' ) );
+			if ( '' === $clean_new_url ) {
+				return array( 'success' => false, 'message' => 'آدرس مقصد نامعتبر است (فقط http/https مجاز است).' );
+			}
 			$post = get_post( (int) $row['post_id'] );
 			if ( $post && ! empty( $row['url'] ) ) {
-				$updated = str_replace( $row['url'], $new_url, $post->post_content );
-				if ( $updated !== $post->post_content ) {
+				$quoted  = preg_quote( $row['url'], '/' );
+				$updated = preg_replace_callback(
+					'/(<a\b[^>]*\bhref=)(["\'])' . $quoted . '\2([^>]*>)/iu',
+					function ( $m ) use ( $clean_new_url ) {
+						return $m[1] . $m[2] . esc_url_raw( $clean_new_url ) . $m[2] . $m[3];
+					},
+					(string) $post->post_content
+				);
+				if ( is_string( $updated ) && $updated !== $post->post_content ) {
 					wp_update_post(
 						array(
 							'ID'           => $post->ID,
-							'post_content' => $updated,
+							'post_content' => wp_slash( $updated ),
 						)
 					);
 				}
 			}
+			// scan_post_links() runs on save_post and rebuilds rows; update matching target row(s) cleanly.
 			$wpdb->update(
 				$table,
 				array(
-					'url'         => esc_url_raw( $new_url ),
+					'url'         => $clean_new_url,
 					'status_code' => 200,
 					'checked_at'  => current_time( 'mysql' ),
 				),
-				array( 'id' => $link_id ),
+				array( 'post_id' => (int) $row['post_id'], 'url' => $clean_new_url ),
 				array( '%s', '%d', '%s' ),
-				array( '%d' )
+				array( '%d', '%s' )
 			);
 			return array( 'success' => true, 'message' => 'آدرس لینک در نوشته با موفقیت ویرایش شد.' );
 		}

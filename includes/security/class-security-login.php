@@ -17,13 +17,6 @@ class God_Seo_Security_Login {
 	private static $serving_custom_login = false;
 
 	/**
-	 * Cached active session scope if user signed in via a scoped Staff Link.
-	 *
-	 * @var array|null
-	 */
-	private static $active_session_scope = null;
-
-	/**
 	 * Boot hooks for brute-force, login routes, XML-RPC, staff links and session enforcement.
 	 */
 	public static function boot() {
@@ -53,6 +46,7 @@ class God_Seo_Security_Login {
 
 		// 3. Scope Enforcement for Staff Portal Sessions & Quick Menu Isolation.
 		add_action( 'admin_init', array( __CLASS__, 'enforce_active_session_scope' ), 1 );
+		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'enforce_rest_session_scope' ), 10, 3 );
 
 		// 4. GOD Rocket integration: never cache or speculatively prerender custom login / staff routes.
 		add_filter( 'god_seo_rocket_speculation_exclusions', array( __CLASS__, 'exclude_from_speculation' ) );
@@ -416,8 +410,10 @@ class God_Seo_Security_Login {
 			$is_adm = ( is_admin() || preg_match( '#^wp-admin(?:/|$)#i', $path ) ) && ! in_array( $script, array( 'admin-ajax.php', 'admin-post.php' ), true );
 			if ( ( $is_wpl || $is_adm ) && ! is_user_logged_in() ) {
 				// phpcs:ignore WordPress.Security.NonceVerification
-				$action = isset( $_REQUEST['action'] ) ? sanitize_key( (string) wp_unslash( $_REQUEST['action'] ) ) : '';
-				if ( ! in_array( $action, array( 'logout', 'postpass' ), true ) ) {
+				$action      = ( isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+				// phpcs:ignore WordPress.Security.NonceVerification
+				$is_loggedout = $is_wpl && isset( $_GET['loggedout'] ) && 'true' === (string) $_GET['loggedout'];
+				if ( ! $is_loggedout && ! in_array( $action, array( 'logout', 'postpass' ), true ) ) {
 					God_Seo_Security_Data::log_event( 'hidden_login_hit', 'medium', 'تلاش مستقیم برای باز کردن مسیر مخفی‌شده ورود (' . ( $is_adm ? 'wp-admin' : 'wp-login' ) . ') مسدود شد.' );
 					God_Seo_Security_Firewall::terminate_blocked_request( 404, '۴۰۴ — مسیر یافت نشد', 'این مسیر ورود غیرفعال یا منتقل شده است.' );
 				}
@@ -480,7 +476,7 @@ class God_Seo_Security_Login {
 	public static function active_sessions_summary( $limit = 40 ) {
 		$users = get_users(
 			array(
-				'fields'  => array( 'ID', 'user_login', 'display_name' ),
+				'fields'  => 'all_with_meta',
 				'number'  => $limit,
 				'orderby' => 'ID',
 				'order'   => 'ASC',
@@ -493,8 +489,7 @@ class God_Seo_Security_Login {
 			if ( empty( $tokens ) ) {
 				continue;
 			}
-			$user_obj = get_user_by( 'id', $u->ID );
-			$roles    = $user_obj ? implode( ', ', (array) $user_obj->roles ) : '';
+			$roles  = implode( ', ', (array) $u->roles );
 			$latest   = 0;
 			$ip       = '';
 			foreach ( $tokens as $meta ) {
@@ -914,6 +909,7 @@ class God_Seo_Security_Login {
 			wp_set_current_user( $user->ID );
 			wp_set_auth_cookie( $user->ID, false );
 			remove_action( 'set_logged_in_cookie', $logged_hook, 10 );
+			do_action( 'wp_login', $user->user_login, $user );
 		} else {
 			$session_token = wp_generate_password( 24, false, false );
 		}
@@ -982,8 +978,8 @@ class God_Seo_Security_Login {
 			return true;
 		}
 		$pagenow = (string) $pagenow;
-		// Always allow core dashboard home, ajax, async-upload, and own profile.
-		if ( in_array( $pagenow, array( 'index.php', 'admin-ajax.php', 'async-upload.php', 'profile.php' ), true ) ) {
+		// Always allow core dashboard home, ajax (validated separately), and async-upload.
+		if ( in_array( $pagenow, array( 'index.php', 'admin-ajax.php', 'async-upload.php' ), true ) ) {
 			return true;
 		}
 		$pt = isset( $get['post_type'] ) ? sanitize_key( (string) $get['post_type'] ) : '';
@@ -1002,7 +998,7 @@ class God_Seo_Security_Login {
 			if ( 'products' === $scope && in_array( $pagenow, array( 'edit.php', 'post.php', 'post-new.php', 'edit-tags.php', 'term.php' ), true ) && 'product' === $pt ) {
 				return true;
 			}
-			if ( 'orders' === $scope && ( ( 'edit.php' === $pagenow && 'shop_order' === $pt ) || ( 'admin.php' === $pagenow && 0 === strpos( $page, 'wc-' ) ) ) ) {
+			if ( 'orders' === $scope && ( ( in_array( $pagenow, array( 'edit.php', 'post.php' ), true ) && 'shop_order' === $pt ) || ( 'admin.php' === $pagenow && 0 === strpos( $page, 'wc-' ) ) ) ) {
 				return true;
 			}
 			if ( 'seo' === $scope && 'admin.php' === $pagenow && 0 === strpos( $page, 'god-seo' ) ) {
@@ -1022,36 +1018,60 @@ class God_Seo_Security_Login {
 	}
 
 	/**
-	 * Enforce active session scope on wp-admin requests signed in via a scoped staff link.
+	 * Resolve current user's active session allowed scopes (empty array if unrestricted).
+	 *
+	 * @return string[]
 	 */
-	public static function enforce_active_session_scope() {
-		if ( ! is_user_logged_in() || wp_doing_ajax() || God_Seo_Security_Loader::is_safe_mode() ) {
-			return;
+	private static function get_current_session_scopes() {
+		if ( ! is_user_logged_in() || God_Seo_Security_Loader::is_safe_mode() ) {
+			return array();
 		}
 		$s = God_Seo_Security_Data::settings();
 		if ( empty( $s['staff_enforce_page_scope'] ) ) {
-			return;
+			return array();
 		}
 		$token = wp_get_session_token();
 		if ( '' === (string) $token ) {
-			return;
+			return array();
 		}
-		$uid    = get_current_user_id();
-		$scopes = get_user_meta( $uid, '_god_sec_session_scopes', true );
+		$scopes = get_user_meta( get_current_user_id(), '_god_sec_session_scopes', true );
 		if ( ! is_array( $scopes ) ) {
-			return;
+			return array();
 		}
 		$hash = hash( 'sha256', $token );
-		if ( empty( $scopes[ $hash ] ) || empty( $scopes[ $hash ]['pages'] ) ) {
-			return;
+		if ( empty( $scopes[ $hash ]['pages'] ) || ! is_array( $scopes[ $hash ]['pages'] ) ) {
+			return array();
 		}
 		if ( ! empty( $scopes[ $hash ]['expires'] ) && (int) $scopes[ $hash ]['expires'] < time() ) {
+			return array();
+		}
+		return $scopes[ $hash ]['pages'];
+	}
+
+	/**
+	 * Enforce active session scope on wp-admin (and admin-ajax) requests signed in via a scoped staff link.
+	 */
+	public static function enforce_active_session_scope() {
+		$pages = self::get_current_session_scopes();
+		if ( empty( $pages ) ) {
+			return;
+		}
+		if ( wp_doing_ajax() ) {
+			// phpcs:ignore WordPress.Security.NonceVerification
+			$action      = ( isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+			$safe_common = array( 'heartbeat', 'closed-postboxes', 'hidden-columns', 'meta-box-order', 'wp-remove-post-lock', 'god_seo_collect' );
+			$allowed     = in_array( $action, $safe_common, true )
+				|| ( 0 === strpos( $action, 'god_seo_' ) && in_array( 'seo', $pages, true ) )
+				|| ( in_array( $action, array( 'query-attachments', 'upload-attachment', 'image-editor' ), true ) && ( in_array( 'media', $pages, true ) || in_array( 'posts', $pages, true ) || in_array( 'products', $pages, true ) ) );
+			if ( ! $allowed ) {
+				wp_send_json_error( array( 'message' => 'دسترسی محدودشده پرسنل اجازه اجرای این اکشن AJAX را ندارد.' ), 403 );
+			}
 			return;
 		}
 
 		global $pagenow;
 		// phpcs:ignore WordPress.Security.NonceVerification
-		if ( ! self::is_admin_request_in_scope( $scopes[ $hash ]['pages'], $pagenow, $_GET ) ) {
+		if ( ! self::is_admin_request_in_scope( $pages, $pagenow, $_GET ) ) {
 			God_Seo_Security_Data::log_event(
 				'staff_scope_block',
 				'medium',
@@ -1060,6 +1080,51 @@ class God_Seo_Security_Login {
 			);
 			wp_die( 'این نشست با لینک اختصاصی پنل کارکنان محدود شده است و اجازه دسترسی به این بخش از پیشخوان را ندارد.', 'دسترسی محدودشده', array( 'response' => 403 ) );
 		}
+	}
+
+	/**
+	 * Enforce active staff session scope on REST API routes so restricted staff tokens
+	 * cannot bypass allowed_pages rules via /wp-json/.
+	 *
+	 * @param mixed           $result  Pre-dispatch result.
+	 * @param WP_REST_Server  $server  REST server.
+	 * @param WP_REST_Request $request REST request.
+	 * @return mixed
+	 */
+	public static function enforce_rest_session_scope( $result, $server, $request ) {
+		if ( null !== $result ) {
+			return $result;
+		}
+		$pages = self::get_current_session_scopes();
+		if ( empty( $pages ) || ! ( $request instanceof WP_REST_Request ) ) {
+			return $result;
+		}
+		$route = (string) $request->get_route();
+		if ( '/' === $route || '' === $route || 0 === strpos( $route, '/god-seo/v1/growth/collect' ) ) {
+			return $result;
+		}
+		if ( 0 === strpos( $route, '/god-seo/' ) ) {
+			if ( in_array( 'seo', $pages, true ) ) {
+				return $result;
+			}
+			return new WP_Error( 'god_sec_scope_denied', 'نشست محدودشده اجازه دسترسی به مسیرهای REST این بخش را ندارد.', array( 'status' => 403 ) );
+		}
+		if ( preg_match( '#^/wp/v2/(?:settings|plugins|themes)(?:/|$)#', $route ) || preg_match( '#^/wp/v2/users(?!/me(?:$|\?))#', $route ) ) {
+			return new WP_Error( 'god_sec_scope_denied', 'نشست محدودشده اجازه دسترسی به تنظیمات یا کاربران وردپرس را ندارد.', array( 'status' => 403 ) );
+		}
+		if ( 0 === strpos( $route, '/wp/v2/media' ) && ! ( in_array( 'media', $pages, true ) || in_array( 'posts', $pages, true ) || in_array( 'products', $pages, true ) ) ) {
+			return new WP_Error( 'god_sec_scope_denied', 'دسترسی REST به رسانه در این نشست محدود شده است.', array( 'status' => 403 ) );
+		}
+		if ( 0 === strpos( $route, '/wp/v2/comments' ) && ! in_array( 'comments', $pages, true ) ) {
+			return new WP_Error( 'god_sec_scope_denied', 'دسترسی REST به دیدگاه‌ها در این نشست محدود شده است.', array( 'status' => 403 ) );
+		}
+		if ( preg_match( '#^/wc/(?:v[1-3]|store)/products#', $route ) && ! in_array( 'products', $pages, true ) ) {
+			return new WP_Error( 'god_sec_scope_denied', 'دسترسی REST به محصولات در این نشست محدود شده است.', array( 'status' => 403 ) );
+		}
+		if ( preg_match( '#^/wc/(?:v[1-3])/orders#', $route ) && ! in_array( 'orders', $pages, true ) ) {
+			return new WP_Error( 'god_sec_scope_denied', 'دسترسی REST به سفارش‌ها در این نشست محدود شده است.', array( 'status' => 403 ) );
+		}
+		return $result;
 	}
 
 	/**

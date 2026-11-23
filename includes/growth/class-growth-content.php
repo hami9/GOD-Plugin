@@ -64,7 +64,8 @@ class God_Seo_Growth_Content {
 					$e[] = 'offers یا review یا aggregateRating';
 				}
 				if ( $has( 'offers' ) ) {
-					$offer = isset( $n['offers'][0] ) ? $n['offers'][0] : $n['offers'];
+					$offer = ( is_array( $n['offers'] ) && isset( $n['offers'][0] ) ) ? $n['offers'][0] : $n['offers'];
+					$offer = is_array( $offer ) ? $offer : array();
 					$price = isset( $offer['price'] ) ? (float) $offer['price'] : ( isset( $offer['lowPrice'] ) ? (float) $offer['lowPrice'] : 0 );
 					if ( $price <= 0 ) {
 						$e[] = 'offers.price (صفر یا خالی)';
@@ -88,7 +89,7 @@ class God_Seo_Growth_Content {
 				if ( ! $has( 'gtin13' ) && ! $has( 'gtin' ) && ! $has( 'gtin8' ) && ! $has( 'gtin12' ) && ! $has( 'gtin14' ) && ! $has( 'mpn' ) ) {
 					$w[] = 'gtin/mpn';
 				}
-				if ( $has( 'aggregateRating' ) && empty( $n['aggregateRating']['reviewCount'] ) && empty( $n['aggregateRating']['ratingCount'] ) ) {
+				if ( $has( 'aggregateRating' ) && is_array( $n['aggregateRating'] ) && empty( $n['aggregateRating']['reviewCount'] ) && empty( $n['aggregateRating']['ratingCount'] ) ) {
 					$e[] = 'aggregateRating.reviewCount';
 				}
 				break;
@@ -114,7 +115,7 @@ class God_Seo_Growth_Content {
 					$e[] = 'mainEntity';
 				} else {
 					foreach ( (array) $n['mainEntity'] as $q ) {
-						if ( empty( $q['name'] ) || empty( $q['acceptedAnswer']['text'] ) ) {
+						if ( ! is_array( $q ) || empty( $q['name'] ) || ! isset( $q['acceptedAnswer'] ) || ! is_array( $q['acceptedAnswer'] ) || empty( $q['acceptedAnswer']['text'] ) ) {
 							$e[] = 'Question.name / acceptedAnswer.text';
 							break;
 						}
@@ -126,7 +127,7 @@ class God_Seo_Growth_Content {
 					$e[] = 'itemListElement';
 				} else {
 					foreach ( (array) $n['itemListElement'] as $it ) {
-						if ( ! isset( $it['position'] ) || empty( $it['name'] ) ) {
+						if ( ! is_array( $it ) || ! isset( $it['position'] ) || empty( $it['name'] ) ) {
 							$e[] = 'ListItem.position / name';
 							break;
 						}
@@ -154,7 +155,7 @@ class God_Seo_Growth_Content {
 				if ( ! $has( 'name' ) ) {
 					$e[] = 'name';
 				}
-				if ( ! $has( 'address' ) || empty( $n['address']['streetAddress'] ) ) {
+				if ( ! $has( 'address' ) || ! is_array( $n['address'] ) || empty( $n['address']['streetAddress'] ) ) {
 					$e[] = 'address.streetAddress';
 				}
 				if ( ! $has( 'telephone' ) ) {
@@ -242,6 +243,9 @@ class God_Seo_Growth_Content {
 		$types = God_Seo_Growth_Data::post_types_sql();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$posts = $wpdb->get_results( "SELECT ID, post_title, post_content, post_type FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($types) ORDER BY post_modified DESC LIMIT 250", ARRAY_A );
+		if ( ! empty( $posts ) ) {
+			update_meta_cache( 'post', array_map( 'intval', wp_list_pluck( $posts, 'ID' ) ) );
+		}
 		$opps  = array();
 		foreach ( (array) $posts as $p ) {
 			$c        = $p['post_content'];
@@ -396,7 +400,7 @@ class God_Seo_Growth_Content {
 	 */
 	public static function report_eeat() {
 		global $wpdb;
-		$r = new God_Seo_Growth_Report( 'E-E-A-T (تجربه، تخصص، اعتبار و اعتماد)', 'سیگنال‌هایی که گوگل و موتورهای هوش مصنوعی برای اعتماد به سایت و نویسندگان شما بررسی می‌کنند.' );
+		$r = new God_Seo_Growth_Report( "\u{2066}E-E-A-T\u{2069} (تجربه، تخصص، اعتبار و اعتماد)", 'سیگنال‌هایی که گوگل و موتورهای هوش مصنوعی برای اعتماد به سایت و نویسندگان شما بررسی می‌کنند.' );
 		$c = array();
 		$P = function ( $p ) {
 			return array( 'priority' => $p );
@@ -514,6 +518,9 @@ class God_Seo_Growth_Content {
 		$legacy   = 0;
 		$no_webp  = 0;
 		$rows     = array();
+		if ( ! empty( $images ) ) {
+			update_meta_cache( 'post', array_map( 'intval', wp_list_pluck( $images, 'ID' ) ) );
+		}
 		foreach ( (array) $images as $img ) {
 			$issues = array();
 			$file   = get_attached_file( $img['ID'] );
@@ -591,6 +598,9 @@ class God_Seo_Growth_Content {
 		$types   = God_Seo_Growth_Data::post_types_sql();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$posts   = $wpdb->get_results( "SELECT ID, post_title, post_content, post_type FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($types) ORDER BY post_modified DESC LIMIT 200", ARRAY_A );
+		if ( ! empty( $posts ) ) {
+			update_meta_cache( 'post', array_map( 'intval', wp_list_pluck( $posts, 'ID' ) ) );
+		}
 		$balance = array();
 		foreach ( (array) $posts as $p ) {
 			$words = God_Seo_Helper::word_count( $p['post_content'] );
@@ -882,14 +892,16 @@ class God_Seo_Growth_Content {
 	public static function ai_brief( $args ) {
 		$ctx = God_Seo_Growth_Data::settings();
 		if ( ! empty( $args['term_id'] ) ) {
-			$term = get_term( (int) $args['term_id'], sanitize_key( $args['tax'] ) );
+			$tax  = isset( $args['tax'] ) ? sanitize_key( (string) $args['tax'] ) : '';
+			$term = $tax ? get_term( (int) $args['term_id'], $tax ) : null;
 			if ( ! $term || is_wp_error( $term ) ) {
 				return array( 'ok' => false, 'message' => 'دسته پیدا نشد.', 'output' => '' );
 			}
 			$prompt = "برای صفحه دسته‌بندی «{$term->name}» ({$term->count} آیتم) در یک سایت ایرانی یک بریف محتوای سئو بنویس:\n" .
 				"۱) عنوان سئو و متای پیشنهادی ۲) متن کوتاه بالای محصولات (۵۰ کلمه) ۳) ساختار H2/H3 متن پایین صفحه (۳۰۰-۵۰۰ کلمه) شامل راهنمای خرید ۴) ۶ سوال متداول با پاسخ کوتاه ۵) کلمات کلیدی مرتبط و long-tail ۶) پیشنهاد لینک داخلی.";
 		} else {
-			$post = get_post( (int) $args['post_id'] );
+			$post_id = isset( $args['post_id'] ) ? (int) $args['post_id'] : 0;
+			$post    = $post_id ? get_post( $post_id ) : null;
 			if ( ! $post ) {
 				return array( 'ok' => false, 'message' => 'محتوا پیدا نشد.', 'output' => '' );
 			}
@@ -926,7 +938,8 @@ class God_Seo_Growth_Content {
 	public static function rule_brief( $args ) {
 		$lines = array();
 		if ( ! empty( $args['term_id'] ) ) {
-			$term = get_term( (int) $args['term_id'], sanitize_key( $args['tax'] ) );
+			$tax  = isset( $args['tax'] ) ? sanitize_key( (string) $args['tax'] ) : '';
+			$term = $tax ? get_term( (int) $args['term_id'], $tax ) : null;
 			if ( ! $term || is_wp_error( $term ) ) {
 				return array( 'ok' => false, 'message' => 'دسته پیدا نشد.', 'output' => '' );
 			}
@@ -955,7 +968,8 @@ class God_Seo_Growth_Content {
 			}
 			$lines[] = '■ لینک به مقاله ستون: «راهنمای جامع خرید ' . $n . '» (اگر ندارید، بسازید).';
 		} else {
-			$post = get_post( (int) $args['post_id'] );
+			$post_id = isset( $args['post_id'] ) ? (int) $args['post_id'] : 0;
+			$post    = $post_id ? get_post( $post_id ) : null;
 			if ( ! $post ) {
 				return array( 'ok' => false, 'message' => 'محتوا پیدا نشد.', 'output' => '' );
 			}
@@ -1285,8 +1299,9 @@ class God_Seo_Growth_Content {
 			$bars    = array();
 			foreach ( (array) $by_src as $row ) {
 				$ai_tot += (int) $row['e'];
+				$src     = trim( (string) $row['source'] );
 				$bars[]  = array(
-					'label' => $row['source'],
+					'label' => '' !== $src ? $src : 'سایر موتورهای هوش مصنوعی',
 					'value' => (int) $row['e'],
 					'tone'  => 'brand',
 				);
@@ -1428,6 +1443,9 @@ class God_Seo_Growth_Content {
 		$types = God_Seo_Growth_Data::post_types_sql();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$posts = $wpdb->get_results( "SELECT ID, post_title, post_content, post_modified_gmt FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($types) ORDER BY post_modified DESC LIMIT 120", ARRAY_A );
+		if ( ! empty( $posts ) ) {
+			update_meta_cache( 'post', array_map( 'intval', wp_list_pluck( $posts, 'ID' ) ) );
+		}
 		$sum   = 0;
 		$weak  = array();
 		foreach ( (array) $posts as $p ) {

@@ -24,7 +24,7 @@ class God_Seo_Security_Integrity {
 			return;
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification
-		$action = isset( $_REQUEST['action'] ) ? sanitize_key( (string) wp_unslash( $_REQUEST['action'] ) ) : '';
+		$action = ( isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
 		if ( '' === $action ) {
 			return;
 		}
@@ -305,16 +305,19 @@ class God_Seo_Security_Integrity {
 				if ( ! is_array( $handler ) ) {
 					continue;
 				}
+				$handler_methods = array();
 				if ( ! empty( $handler['methods'] ) ) {
 					foreach ( (array) $handler['methods'] as $m => $on ) {
 						if ( $on ) {
-							$methods[] = strtoupper( (string) $m );
+							$upper             = strtoupper( (string) $m );
+							$methods[]         = $upper;
+							$handler_methods[] = $upper;
 						}
 					}
 				}
 				$cb = isset( $handler['permission_callback'] ) ? $handler['permission_callback'] : null;
 				if ( null === $cb || '__return_true' === $cb ) {
-					$has_mutation = (bool) array_intersect( $methods, array( 'POST', 'PUT', 'PATCH', 'DELETE' ) );
+					$has_mutation = (bool) array_intersect( $handler_methods, array( 'POST', 'PUT', 'PATCH', 'DELETE' ) );
 					if ( in_array( $route, $known_public_safe, true ) && ! $has_mutation ) {
 						$perm_state = 'public_read';
 						$note       = 'مسیر خواندنی عمومی استاندارد';
@@ -354,7 +357,6 @@ class God_Seo_Security_Integrity {
 					'note'       => $note,
 				);
 			}
-			$current_routes[] = $route;
 		}
 
 		// Audit unauthenticated wp_ajax_nopriv_* hooks.
@@ -452,8 +454,9 @@ class God_Seo_Security_Integrity {
 			return array( 'ok' => true, 'message' => $msg );
 		}
 
-		// Protect GOD SEO's own admin routes from accidental quarantine!
-		if ( 0 === strpos( $target, '/god-seo/' ) ) {
+		// Protect GOD SEO's own admin routes (and root REST index) from accidental quarantine!
+		$norm = '/' . ltrim( $target, '/' );
+		if ( 0 === stripos( $norm, '/god-seo/' ) || '/' === $norm ) {
 			return array( 'ok' => false, 'message' => 'مسیرهای داخلی GOD Plugins قابل قرنطینه نیستند.' );
 		}
 		$cur = array_filter( array_map( 'trim', preg_split( '/[\r\n]+/', (string) $s['quarantined_rest_prefixes'] ) ) );

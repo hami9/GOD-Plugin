@@ -81,7 +81,7 @@ class God_Seo_Admin {
 	/** Highlight the primary destination for bookmarked legacy routes. */
 	public function active_admin_menu( $submenu_file ) {
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
-		if ( 'god-seo' !== $page && 0 !== strpos( $page, 'god-seo-' ) && 'god-statistics' !== $page ) {
+		if ( 'god-seo' !== $page && 0 !== strpos( $page, 'god-seo-' ) && 'god-statistics' !== $page && 'god-security' !== $page ) {
 			return $submenu_file;
 		}
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
@@ -767,18 +767,18 @@ class God_Seo_Admin {
 			<section class="god-seo-view" id="god-seo-view-llms-txt">
 				<div class="god-seo-grid-2">
 					<div class="god-seo-card" id="god-seo-card-llms-settings">
-						<h2>تنظیمات فایل استاندارد LLMs.txt و LLMs-Full.txt</h2>
-						<p class="god-seo-muted">مدل‌های زبانی بزرگ (ChatGPT, Claude, Gemini, Perplexity) از فایل <code>/llms.txt</code> در ریشه سایت برای درک سریع ساختار، مقالات و محصولات کلیدی شما استفاده می‌کنند.</p>
+						<h2>تنظیمات فایل استاندارد <bdi dir="ltr">LLMs.txt</bdi> و <bdi dir="ltr">LLMs-Full.txt</bdi></h2>
+						<p class="god-seo-muted">مدل‌های زبانی بزرگ (ChatGPT, Claude, Gemini, Perplexity) از فایل <code dir="ltr">/llms.txt</code> در ریشه سایت برای درک سریع ساختار، مقالات و محصولات کلیدی شما استفاده می‌کنند.</p>
 
 						<form class="god-seo-settings-form" data-option-group="god_seo_llms">
 							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="enable_llms_txt" value="1" <?php checked( ! empty( $llms_cfg['enable_llms_txt'] ) ); ?> />
-								<span>فعال‌سازی فایل خلاصه استاندارد <a href="<?php echo esc_url( home_url( '/llms.txt' ) ); ?>" target="_blank" dir="ltr">/llms.txt</a></span>
+								<span>فعال‌سازی فایل خلاصه استاندارد <a href="<?php echo esc_url( home_url( '/llms.txt' ) ); ?>" target="_blank" dir="ltr"><bdi dir="ltr">/llms.txt</bdi></a></span>
 							</label>
 
 							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="enable_llms_full_txt" value="1" <?php checked( ! empty( $llms_cfg['enable_llms_full_txt'] ) ); ?> />
-								<span>فعال‌سازی فایل جامع محتوا <a href="<?php echo esc_url( home_url( '/llms-full.txt' ) ); ?>" target="_blank" dir="ltr">/llms-full.txt</a></span>
+								<span>فعال‌سازی فایل جامع محتوا <a href="<?php echo esc_url( home_url( '/llms-full.txt' ) ); ?>" target="_blank" dir="ltr"><bdi dir="ltr">/llms-full.txt</bdi></a></span>
 							</label>
 
 							<label class="god-seo-checkbox-row">
@@ -808,7 +808,7 @@ class God_Seo_Admin {
 					</div>
 
 					<div class="god-seo-card" id="god-seo-card-llms-preview">
-						<h3>پیش‌نمایش زنده خروجی <code>/llms.txt</code> سایت شما</h3>
+						<h3>پیش‌نمایش زنده خروجی <code dir="ltr">/llms.txt</code> سایت شما</h3>
 						<pre class="god-seo-code-preview"><?php
 						$llms_instance = new God_Seo_Llms_Txt();
 						echo esc_html( $llms_instance->build_llms_markdown( false ) );
@@ -866,7 +866,7 @@ class God_Seo_Admin {
 						</div>
 
 						<!-- 6 Status KPI Cards matching Screenshot 3 -->
-						<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px;margin-bottom:20px;">
+						<div class="god-seo-lg-kpis" style="margin-bottom:20px;">
 							<div style="padding:16px;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;">
 								<div style="font-size:12px;color:#065f46;display:flex;justify-content:space-between;"><span>Working Links</span><span>2xx</span></div>
 								<div style="font-size:26px;font-weight:800;color:#0f172a;margin-top:6px;"><?php echo esc_html( number_format_i18n( $lg_dash['working'] ) ); ?></div>
@@ -1228,7 +1228,7 @@ class God_Seo_Admin {
 				<div class="god-seo-grid-2">
 					<!-- Titles & Meta Templates -->
 					<div class="god-seo-card" id="god-seo-card-titles-meta">
-						<h2>عنوان‌ها و متا (با متغیر سال شمسی <code>%jyear%</code>)</h2>
+						<h2>عنوان‌ها و متا (با متغیر سال شمسی <code dir="ltr">%jyear%</code>)</h2>
 						<form class="god-seo-settings-form" data-option-group="god_seo_titles">
 							<div class="god-seo-field">
 								<label><strong>عنوان صفحه اصلی (Homepage Title)</strong></label>
@@ -1466,15 +1466,18 @@ class God_Seo_Admin {
 					</div>
 
 					<div id="god-seo-audit-results-wrap" style="margin-top:16px;">
-						<?php foreach ( $audit_report['checks'] as $chk ) :
-							$icon = 'pass' === $chk['status'] ? '' : ( 'warn' === $chk['status'] ? '!' : '' );
+						<?php
+						$checks = ( ! empty( $audit_report['checks'] ) && is_array( $audit_report['checks'] ) ) ? $audit_report['checks'] : array();
+						foreach ( $checks as $chk ) :
+							$status = isset( $chk['status'] ) ? (string) $chk['status'] : 'info';
+							$icon   = 'pass' === $status ? '✓' : ( 'warn' === $status ? '!' : '✕' );
 							?>
-							<div class="god-seo-audit-row status-<?php echo esc_attr( $chk['status'] ); ?>">
+							<div class="god-seo-audit-row status-<?php echo esc_attr( $status ); ?>">
 								<div class="god-seo-audit-icon"><?php echo esc_html( $icon ); ?></div>
 								<div style="flex:1;">
 									<strong><?php echo esc_html( $chk['title'] ); ?></strong>
 									<div style="font-size:13px;color:#334155;margin-top:2px;"><?php echo esc_html( $chk['message'] ); ?></div>
-									<?php if ( 'pass' !== $chk['status'] && ! empty( $chk['fix'] ) ) : ?>
+									<?php if ( 'pass' !== $status && ! empty( $chk['fix'] ) ) : ?>
 										<div style="font-size:12px;color:#6366f1;margin-top:4px;">راهنمای اصلاح: <?php echo esc_html( $chk['fix'] ); ?></div>
 									<?php endif; ?>
 								</div>
@@ -1595,8 +1598,8 @@ class God_Seo_Admin {
 			     SECTION 7.5: پکیج سرعت، کش و بهینه‌ساز بومی (GOD Rocket PRO Engine)
 			     ========================================================= -->
 			<section class="god-seo-view" id="god-seo-view-speed">
-				<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#0f172a;border-radius:14px;padding:14px 18px;margin-bottom:16px;">
-					<img src="<?php echo esc_url( God_Seo_Helper::brand( 'rocket', 'logo' ) ); ?>" alt="GOD Rocket" style="height:40px;width:auto;" />
+				<div class="god-seo-speed-subbar">
+					<span class="god-seo-muted" style="font-weight:600;">پایش عمیق سرعت، TTFB، تصاویر سنگین و Core Web Vitals صفحات:</span>
 					<a class="god-seo-btn-sm" style="background:#f97316;color:#fff;border:0;" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-speed-doctor' ) ); ?>">GOD Rocket Doctor — آنالیز CX/UX/UI ←</a>
 				</div>
 				<div class="god-seo-kpi-grid">

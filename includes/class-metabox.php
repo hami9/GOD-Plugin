@@ -800,10 +800,10 @@ class God_Seo_Metabox {
 									<span id="god-seo-title-counter" class="god-seo-snip-counter-text">0 / 60 (0px / 580px)</span>
 								</div>
 							</div>
-							<div style="position:relative;">
+							<div class="god-seo-snip-input-row" style="position:relative;">
 								<input type="text" name="god_seo_title" id="god-seo-title-input" value="<?php echo esc_attr( $seo_title ? $seo_title : '%title% %sep% %sitename%' ); ?>" placeholder="%title% %sep% %sitename%" class="god-seo-input-full" style="padding-left:34px;" autofocus />
 								<button type="button" class="god-seo-var-dropdown-toggle" data-var-menu="title-vars" title="افزودن متغیر پویا">⌄</button>
-								<div class="god-seo-var-dropdown-menu" id="god-seo-var-menu-title-vars" style="display:none;">
+								<div class="god-seo-var-dropdown-menu" id="god-seo-var-menu-title-vars">
 									<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%title%">عنوان نوشته (%title%)</button>
 									<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%sep%">جداکننده (%sep%)</button>
 									<button type="button" class="god-seo-var-chip" data-target="god-seo-title-input" data-var="%sitename%">نام سایت (%sitename%)</button>
@@ -840,10 +840,10 @@ class God_Seo_Metabox {
 									<span id="god-seo-desc-counter" class="god-seo-snip-counter-text">0 / 160 (0px / 920px)</span>
 								</div>
 							</div>
-							<div style="position:relative;">
+							<div class="god-seo-snip-input-row" style="position:relative;">
 								<textarea name="god_seo_description" id="god-seo-desc-input" rows="3" placeholder="<?php echo esc_attr( $preview_desc ); ?>" class="god-seo-input-full" style="padding-left:34px;"><?php echo esc_textarea( $seo_desc ); ?></textarea>
 								<button type="button" class="god-seo-var-dropdown-toggle" data-var-menu="desc-vars" title="افزودن متغیر پویا" style="top:10px;transform:none;">⌄</button>
-								<div class="god-seo-var-dropdown-menu" id="god-seo-var-menu-desc-vars" style="display:none;">
+								<div class="god-seo-var-dropdown-menu" id="god-seo-var-menu-desc-vars">
 									<button type="button" class="god-seo-var-chip" data-target="god-seo-desc-input" data-var="%excerpt%">چکیده (%excerpt%)</button>
 									<button type="button" class="god-seo-var-chip" data-target="god-seo-desc-input" data-var="%title%">عنوان (%title%)</button>
 									<button type="button" class="god-seo-var-chip" data-target="god-seo-desc-input" data-var="%jyear%">سال شمسی (%jyear%)</button>
@@ -932,6 +932,9 @@ class God_Seo_Metabox {
 			return;
 		}
 		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+			return;
+		}
+		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) ) {
 			return;
 		}
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {

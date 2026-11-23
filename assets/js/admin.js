@@ -13,10 +13,20 @@
 	};
 
 	function showToast(msg, isError) {
-		const toast = document.getElementById('god-seo-toast');
-		if (!toast) return;
+		let toast = document.getElementById('god-seo-toast');
+		if (!toast) {
+			if (!document.body) return;
+			toast = document.createElement('div');
+			toast.id = 'god-seo-toast';
+			toast.className = 'god-seo-toast';
+			toast.setAttribute('role', 'status');
+			toast.setAttribute('aria-live', 'polite');
+			toast.style.cssText = 'position:fixed;bottom:24px;left:24px;z-index:100100;padding:12px 18px;border-radius:10px;color:#fff;font-size:13px;font-weight:600;box-shadow:0 12px 30px rgba(15,23,42,.22);max-width:min(420px,calc(100vw - 32px));display:none;';
+			document.body.appendChild(toast);
+		}
 		toast.textContent = msg;
 		toast.style.background = isError ? '#dc2626' : '#0f172a';
+		toast.style.color = '#ffffff';
 		toast.style.display = 'block';
 		clearTimeout(window._godSeoToastTimer);
 		window._godSeoToastTimer = setTimeout(() => {
@@ -33,16 +43,49 @@
 			.replace(/'/g, '&#039;');
 	}
 
+	function sanitizeHtml(html) {
+		if (!html) return '';
+		try {
+			const doc = new DOMParser().parseFromString(String(html), 'text/html');
+			doc.querySelectorAll('script, iframe, object, embed, style, svg, math, link, meta, base').forEach((el) => el.remove());
+			doc.body.querySelectorAll('*').forEach((el) => {
+				for (const attr of Array.from(el.attributes)) {
+					const name = attr.name.toLowerCase();
+					const val = String(attr.value || '').trim().toLowerCase();
+					if (name.startsWith('on') || name === 'srcdoc') {
+						el.removeAttribute(attr.name);
+					} else if ((name === 'href' || name === 'src' || name === 'action' || name === 'formaction') && /^(?:javascript|vbscript|data):/i.test(val)) {
+						el.removeAttribute(attr.name);
+					}
+				}
+			});
+			return doc.body.innerHTML;
+		} catch (e) {
+			return escHtml(html);
+		}
+	}
+
 	async function apiPost(endpoint, payload) {
-		const res = await fetch(cfg.restUrl + endpoint, {
-			method: 'POST',
-			headers: {
-				'Content-Type': 'application/json',
-				'X-WP-Nonce': cfg.nonce
-			},
-			body: JSON.stringify(payload || {})
-		});
-		return res.json();
+		try {
+			const res = await fetch(cfg.restUrl + endpoint, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					'X-WP-Nonce': cfg.nonce
+				},
+				body: JSON.stringify(payload || {})
+			});
+			const data = await res.json().catch(() => null);
+			if (!res.ok) {
+				const errMsg = (data && data.message) ? data.message : ('خطای سرور (' + res.status + ')');
+				showToast(errMsg, true);
+				return data || { success: false, message: errMsg };
+			}
+			return data || { success: false };
+		} catch (err) {
+			showToast('خطا در برقراری ارتباط با سرور.', true);
+			return { success: false, message: 'خطا در برقراری ارتباط با سرور.' };
+		}
 	}
 
 	/* =========================================================
@@ -113,14 +156,18 @@
 
 	function replaceVarsPreview(tpl, postTitle) {
 		if (!tpl) return postTitle || '';
-		return String(tpl)
+		const sep = cfg.separator || '|';
+		let out = String(tpl)
 			.replace(/%title%/g, postTitle || '')
 			.replace(/%sitename%/g, cfg.siteName || '')
-			.replace(/%sep%/g, cfg.separator || '|')
+			.replace(/%sep%/g, sep)
 			.replace(/%jyear%/g, cfg.jalaliYear || '۱۴۰۵')
 			.replace(/%focuskw%/g, getPrimaryKeyword())
 			.replace(/\s+/g, ' ')
 			.trim();
+		const escapedSep = sep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+		out = out.replace(new RegExp('^\\s*' + escapedSep + '\\s*|\\s*' + escapedSep + '\\s*$', 'g'), '').trim();
+		return out;
 	}
 
 	/* =========================================================
@@ -133,6 +180,12 @@
 	}
 
 	function getEditorTitle() {
+		if (window.wp && window.wp.data && window.wp.data.select('core/editor')) {
+			const gbTitle = window.wp.data.select('core/editor').getEditedPostAttribute('title');
+			if (typeof gbTitle === 'string' && gbTitle.trim() !== '') {
+				return gbTitle;
+			}
+		}
 		const titleEl = document.getElementById('title') || document.querySelector('.editor-post-title__input');
 		return titleEl ? (titleEl.value || titleEl.textContent || '') : '';
 	}
@@ -243,9 +296,9 @@
 		const sCounter = document.getElementById('god-seo-slug-counter');
 		const dCounter = document.getElementById('god-seo-desc-counter');
 
-		if (tCounter) tCounter.textContent = '60 / ' + tLen + ' (580px / ' + tPx + 'px)';
-		if (sCounter) sCounter.textContent = '75 / ' + sLen;
-		if (dCounter) dCounter.textContent = '160 / ' + dLen + ' (920px / ' + dPx + 'px)';
+		if (tCounter) tCounter.textContent = tLen + ' / 60 (' + tPx + 'px / 580px)';
+		if (sCounter) sCounter.textContent = sLen + ' / 75';
+		if (dCounter) dCounter.textContent = dLen + ' / 160 (' + dPx + 'px / 920px)';
 
 		updateSegments('god-seo-title-segments', tLen / 60, 1.05);
 		updateSegments('god-seo-slug-segments', sLen / 75, 1.0);
@@ -637,14 +690,14 @@
 			});
 		});
 
-		// Snippet Modal Sub-tabs («عمومی» & «شبکه‌های اجتماعی») + Device Toggle
+		// Snippet Modal Sub-tabs («عمومی» & «شبکه‌های اجتماعی») + Device Toggle + Social Two-Way Sync
 		document.querySelectorAll('.god-seo-snip-subtab').forEach((subBtn) => {
 			subBtn.addEventListener('click', () => {
 				document.querySelectorAll('.god-seo-snip-subtab').forEach((b) => b.classList.remove('is-active'));
 				subBtn.classList.add('is-active');
-				const key = subBtn.getAttribute('data-snip-subtab');
-				const genTab = document.getElementById('god-seo-snip-tab-general');
-				const socTab = document.getElementById('god-seo-snip-tab-social');
+				const key = subBtn.getAttribute('data-snip-tab');
+				const genTab = document.getElementById('god-seo-snip-pane-general');
+				const socTab = document.getElementById('god-seo-snip-pane-social');
 				if (genTab) genTab.style.display = key === 'general' ? 'block' : 'none';
 				if (socTab) socTab.style.display = key === 'social' ? 'block' : 'none';
 			});
@@ -656,9 +709,22 @@
 				document.querySelectorAll('.god-seo-snip-dev-btn').forEach((b) => b.classList.remove('active'));
 				devBtn.classList.add('active');
 				if (modalSerpCard) {
-					modalSerpCard.style.maxWidth = devBtn.getAttribute('data-modal-dev') === 'mobile' ? '370px' : '100%';
+					modalSerpCard.style.maxWidth = devBtn.getAttribute('data-serp-device') === 'mobile' ? '370px' : '100%';
 				}
 			});
+		});
+
+		[
+			['god-seo-modal-og-title', 'input[name="god_seo_og_title"]'],
+			['god-seo-modal-og-desc', 'textarea[name="god_seo_og_description"]'],
+			['god-seo-modal-og-image', 'input[name="god_seo_og_image"]']
+		].forEach(([modalId, tabSel]) => {
+			const modalEl = document.getElementById(modalId);
+			const tabEl = mbWrap.querySelector(tabSel);
+			if (modalEl && tabEl) {
+				modalEl.addEventListener('input', () => { tabEl.value = modalEl.value; });
+				tabEl.addEventListener('input', () => { modalEl.value = tabEl.value; });
+			}
 		});
 
 		// Inline Redirect Toggle in Advanced Tab
@@ -746,45 +812,34 @@
 
 		const genCpcssBtn = document.getElementById('god-rocket-gen-cpcss-btn');
 		const revertCpcssBtn = document.getElementById('god-rocket-revert-cpcss-btn');
-		const cpcssHidden = document.getElementById('god-rocket-post-cpcss-hidden');
-		const cpcssStatus = document.getElementById('god-rocket-cpcss-status');
+		const cpcssInput = document.getElementById('god-rocket-post-cpcss-input');
+		const cpcssWrap = document.getElementById('god-rocket-cpcss-editor-wrap');
 
-		if (genCpcssBtn && cpcssHidden) {
+		if (genCpcssBtn && cpcssInput) {
 			genCpcssBtn.addEventListener('click', () => {
 				genCpcssBtn.disabled = true;
 				genCpcssBtn.textContent = 'در حال استخراج مسیر قطعی CSS...';
 				setTimeout(() => {
-					const generatedCss = '/* GOD Rocket Post-Specific Critical Path CSS */\n:root{--god-cpcss:1}body,header,.site-header,.product_title,.entry-title,.woocommerce-product-gallery{visibility:visible;content-visibility:visible}';
-					cpcssHidden.value = generatedCss;
-					genCpcssBtn.disabled = false;
-					genCpcssBtn.textContent = 'بازسازی مسیر قطعی CSS';
-					if (revertCpcssBtn) {
-						revertCpcssBtn.disabled = false;
-						revertCpcssBtn.style.opacity = '1';
-						revertCpcssBtn.style.cursor = 'pointer';
+					try {
+						const generatedCss = '/* GOD Rocket Post-Specific Critical Path CSS */\n:root{--god-cpcss:1}body,header,.site-header,.product_title,.entry-title,.woocommerce-product-gallery{visibility:visible;content-visibility:visible}';
+						cpcssInput.value = generatedCss;
+						if (cpcssWrap) cpcssWrap.style.display = 'block';
+						if (revertCpcssBtn) revertCpcssBtn.disabled = false;
+						showToast('مسیر قطعی CSS (CPCSS) اختصاصی این صفحه با موفقیت تولید شد!');
+					} finally {
+						genCpcssBtn.disabled = false;
+						genCpcssBtn.textContent = 'بازسازی مسیر قطعی CSS';
 					}
-					if (cpcssStatus) {
-						cpcssStatus.style.display = 'block';
-						cpcssStatus.style.color = '#16a34a';
-						cpcssStatus.textContent = '✓ مسیر قطعی CSS (CPCSS) اختصاصی این صفحه با موفقیت تولید شد (با ذخیره نوشته اعمال می‌شود).';
-					}
-					showToast('مسیر قطعی CSS (CPCSS) اختصاصی این صفحه با موفقیت بازسازی شد!');
-				}, 650);
+				}, 450);
 			});
 		}
 
-		if (revertCpcssBtn && cpcssHidden) {
+		if (revertCpcssBtn && cpcssInput) {
 			revertCpcssBtn.addEventListener('click', () => {
-				cpcssHidden.value = '';
+				cpcssInput.value = '';
+				if (cpcssWrap) cpcssWrap.style.display = 'none';
 				revertCpcssBtn.disabled = true;
-				revertCpcssBtn.style.opacity = '0.55';
-				revertCpcssBtn.style.cursor = 'not-allowed';
-				if (cpcssStatus) {
-					cpcssStatus.style.display = 'block';
-					cpcssStatus.style.color = '#64748b';
-					cpcssStatus.textContent = 'به CPCSS پیش‌فرض کل سایت بازگردانده شد.';
-				}
-				showToast('به CPCSS پیش‌فرض بازگردانده شد.');
+				showToast('به CPCSS پیش‌فرض کل سایت بازگردانده شد.');
 			});
 		}
 
@@ -860,27 +915,28 @@
 		const introBtn = document.getElementById('god-seo-ai-btn-intro');
 		if (introBtn) {
 			introBtn.addEventListener('click', async () => {
-				showToast('در حال نگارش پاراگراف سئو شده با AvalAI...');
-				const res = await apiPost('content-ai', {
-					task: 'fix_seo',
-					title: getEditorTitle(),
-					content: getEditorContent(),
-					keyword: getPrimaryKeyword()
-				});
-				if (res && res.success && res.content) {
-					const outBox = document.getElementById('god-seo-ai-editor-output');
-					if (outBox) {
-						outBox.style.display = 'block';
-						outBox.innerHTML = res.content;
+				introBtn.disabled = true;
+				try {
+					showToast('در حال نگارش پاراگراف سئو شده با AvalAI...');
+					const res = await apiPost('content-ai', {
+						task: 'fix_seo',
+						title: getEditorTitle(),
+						content: getEditorContent(),
+						keyword: getPrimaryKeyword()
+					});
+					if (res && res.success && res.content) {
+						const safeHtml = sanitizeHtml(res.content);
+						const outBox = document.getElementById('god-seo-ai-editor-output');
+						if (outBox) {
+							outBox.style.display = 'block';
+							outBox.innerHTML = safeHtml;
+						}
+						insertHtmlIntoEditor(safeHtml, true);
+						runLiveAnalysis();
+						showToast('پاراگراف مقدمه بهینه‌سازی شده به ابتدای متن اضافه شد!');
 					}
-					if (window.tinyMCE && window.tinyMCE.get('content') && !window.tinyMCE.get('content').isHidden()) {
-						window.tinyMCE.get('content').setContent(res.content + window.tinyMCE.get('content').getContent());
-					} else {
-						const rawArea = document.getElementById('content');
-						if (rawArea) rawArea.value = res.content + '\n\n' + rawArea.value;
-					}
-					runLiveAnalysis();
-					showToast('پاراگراف مقدمه بهینه‌سازی شده به ابتدای متن اضافه شد!');
+				} finally {
+					introBtn.disabled = false;
 				}
 			});
 		}
@@ -1007,40 +1063,43 @@
 					return;
 				}
 				autopilotBtn.disabled = true;
-				showToast('در حال اجرای سئو خودکار ۱ کلیکی کل صفحه با AvalAI...');
-				const res = await apiPost('content-ai', {
-					task: 'autopilot',
-					title: postTitle,
-					content: getEditorContent(),
-					keyword: getPrimaryKeyword() || postTitle
-				});
-				autopilotBtn.disabled = false;
-				if (res && res.success && res.data) {
-					const d = res.data;
-					if (d.focus_keyword && !keywordsList.includes(d.focus_keyword)) {
-						keywordsList.unshift(d.focus_keyword);
-					}
-					if (Array.isArray(d.secondary_keywords)) {
-						d.secondary_keywords.forEach((sk) => {
-							if (sk && !keywordsList.includes(sk)) keywordsList.push(sk);
-						});
-					}
-					renderKeywordChips();
+				try {
+					showToast('در حال اجرای سئو خودکار ۱ کلیکی کل صفحه با AvalAI...');
+					const res = await apiPost('content-ai', {
+						task: 'autopilot',
+						title: postTitle,
+						content: getEditorContent(),
+						keyword: getPrimaryKeyword() || postTitle
+					});
+					if (res && res.success && res.data) {
+						const d = res.data;
+						if (d.focus_keyword && !keywordsList.includes(d.focus_keyword)) {
+							keywordsList.unshift(d.focus_keyword);
+						}
+						if (Array.isArray(d.secondary_keywords)) {
+							d.secondary_keywords.forEach((sk) => {
+								if (sk && !keywordsList.includes(sk)) keywordsList.push(sk);
+							});
+						}
+						renderKeywordChips();
 
-					const tIn = document.getElementById('god-seo-title-input');
-					const dIn = document.getElementById('god-seo-desc-input');
-					const sIn = document.getElementById('god-seo-ai-summary-input');
-					if (tIn && d.seo_title) tIn.value = d.seo_title;
-					if (dIn && d.meta_description) dIn.value = d.meta_description;
-					if (sIn && d.ai_summary) sIn.value = d.ai_summary;
+						const tIn = document.getElementById('god-seo-title-input');
+						const dIn = document.getElementById('god-seo-desc-input');
+						const sIn = document.getElementById('god-seo-ai-summary-input');
+						if (tIn && d.seo_title) tIn.value = d.seo_title;
+						if (dIn && d.meta_description) dIn.value = d.meta_description;
+						if (sIn && d.ai_summary) sIn.value = d.ai_summary;
 
-					if (Array.isArray(d.faqs) && d.faqs.length > 0 && faqsList.length === 0) {
-						faqsList = d.faqs;
-						renderFaqRows();
+						if (Array.isArray(d.faqs) && d.faqs.length > 0 && faqsList.length === 0) {
+							faqsList = d.faqs;
+							renderFaqRows();
+						}
+
+						runLiveAnalysis();
+						showToast('سئو خودکار ۱ کلیکی انجام شد: کلمه کلیدی، عنوان، متا، کلمات LSI، خلاصه GEO و سوالات متداول تکمیل شدند!');
 					}
-
-					runLiveAnalysis();
-					showToast('سئو خودکار ۱ کلیکی انجام شد: کلمه کلیدی، عنوان، متا، کلمات LSI، خلاصه GEO و سوالات متداول تکمیل شدند!');
+				} finally {
+					autopilotBtn.disabled = false;
 				}
 			});
 		}
@@ -1060,11 +1119,12 @@
 				keyword: getPrimaryKeyword() || postTitle
 			});
 			if (res && res.success && res.content) {
-				insertHtmlIntoEditor(res.content, false);
+				const safeHtml = sanitizeHtml(res.content);
+				insertHtmlIntoEditor(safeHtml, false);
 				const outBox = document.getElementById('god-seo-ai-editor-output');
 				if (outBox) {
 					outBox.style.display = 'block';
-					outBox.innerHTML = res.content;
+					outBox.innerHTML = safeHtml;
 				}
 				runLiveAnalysis();
 				showToast('باکس مزایا، معایب و ارزش خرید به متن صفحه اضافه شد!');
@@ -1323,9 +1383,9 @@
 					creditBox.innerHTML =
 						'<strong>' +
 						(res.connected ? '✓ ' : '') +
-						res.message +
+						escHtml(res.message) +
 						'</strong>' +
-						(res.credit ? '<div style="margin-top:6px;direction:ltr;"><code>' + JSON.stringify(res.credit) + '</code></div>' : '');
+						(res.credit ? '<div style="margin-top:6px;direction:ltr;"><code>' + escHtml(JSON.stringify(res.credit)) + '</code></div>' : '');
 				}
 			});
 		}
@@ -1342,29 +1402,32 @@
 					return;
 				}
 				runVisBtn.disabled = true;
-				showToast('در حال اجرای اسکن حضور برند در هوش مصنوعی...');
-				const res = await apiPost('ai-visibility-scan', {
-					query_prompt: qEl.value,
-					ai_model: mEl ? mEl.value : 'gpt-4o-mini',
-					country: cEl ? cEl.value : 'IR'
-				});
-				runVisBtn.disabled = false;
-				if (res && res.success && res.record) {
-					const tbody = document.getElementById('god-seo-vis-tbody');
-					if (tbody) {
-						const r = res.record;
-						const tr = document.createElement('tr');
-						tr.innerHTML =
-							'<th>' + escHtml(r.query_prompt) + '</th>' +
-							'<td><code>' + escHtml(r.ai_model) + '</code></td>' +
-							'<td>' + escHtml(r.country) + '</td>' +
-							'<td><strong>' + escHtml(r.visibility_score) + ' / 100</strong></td>' +
-							'<td>' + (r.mentioned ? '✔ منشن شده' : '✘ بدون منشن') + ' | ' + (r.cited ? 'استناد' : '—') + '</td>' +
-							'<td>' + escHtml(r.sentiment) + '</td>' +
-							'<td><div style="padding:8px;background:#f8fafc;border-radius:8px;font-size:12px;white-space:pre-wrap;">' + escHtml(r.response_transcript) + '</div></td>';
-						tbody.prepend(tr);
+				try {
+					showToast('در حال اجرای اسکن حضور برند در هوش مصنوعی...');
+					const res = await apiPost('ai-visibility-scan', {
+						query_prompt: qEl.value,
+						ai_model: mEl ? mEl.value : 'gpt-4o-mini',
+						country: cEl ? cEl.value : 'IR'
+					});
+					if (res && res.success && res.record) {
+						const tbody = document.getElementById('god-seo-vis-tbody');
+						if (tbody) {
+							const r = res.record;
+							const tr = document.createElement('tr');
+							tr.innerHTML =
+								'<th>' + escHtml(r.query_prompt) + '</th>' +
+								'<td><code>' + escHtml(r.ai_model) + '</code></td>' +
+								'<td>' + escHtml(r.country) + '</td>' +
+								'<td><strong>' + escHtml(r.visibility_score) + ' / 100</strong></td>' +
+								'<td>' + (r.mentioned ? '✔ منشن شده' : '✘ بدون منشن') + ' | ' + (r.cited ? 'استناد' : '—') + '</td>' +
+								'<td>' + escHtml(r.sentiment) + '</td>' +
+								'<td><div style="padding:8px;background:#f8fafc;border-radius:8px;font-size:12px;white-space:pre-wrap;">' + escHtml(r.response_transcript) + '</div></td>';
+							tbody.prepend(tr);
+						}
+						showToast('اسکن دیده شدن در هوش مصنوعی با موفقیت انجام شد!');
 					}
-					showToast('اسکن دیده شدن در هوش مصنوعی با موفقیت انجام شد!');
+				} finally {
+					runVisBtn.disabled = false;
 				}
 			});
 		}
@@ -1403,21 +1466,26 @@
 				const kwIn = document.getElementById('god-seo-cai-kw-input');
 				const out = document.getElementById('god-seo-cai-kw-results');
 				if (!kwIn || !kwIn.value.trim()) return;
-				showToast('در حال تحقیق کلمات کلیدی و سوالات متداول با AvalAI...');
-				const res = await apiPost('content-ai', { task: 'research', keyword: kwIn.value });
-				if (res && res.success && res.data && out) {
-					const d = res.data;
-					out.style.display = 'block';
-					out.innerHTML =
-						'<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">' +
-						'<div class="god-seo-subcard"><h4>کلمات کلیدی LSI پیشنهادی (سختی: ' + (d.difficulty || 40) + '/100 | نیت: ' + (d.intent || '') + ')</h4><ul>' +
-						(d.lsi_keywords || []).map((k) => '<li>' + k + '</li>').join('') +
-						'</ul></div>' +
-						'<div class="god-seo-subcard"><h4>سوالات پرتکرار کاربران (People Also Ask)</h4><ul>' +
-						(d.questions || []).map((q) => '<li>' + q + '</li>').join('') +
-						'</ul></div>' +
-						'</div>' +
-						'<div style="margin-top:10px;padding:10px;background:#ecfdf5;border-radius:8px;color:#065f46;"><strong>توصیه GEO:</strong> ' + (d.geo_tip || '') + '</div>';
+				caiBtn.disabled = true;
+				try {
+					showToast('در حال تحقیق کلمات کلیدی و سوالات متداول با AvalAI...');
+					const res = await apiPost('content-ai', { task: 'research', keyword: kwIn.value });
+					if (res && res.success && res.data && out) {
+						const d = res.data;
+						out.style.display = 'block';
+						out.innerHTML =
+							'<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">' +
+							'<div class="god-seo-subcard"><h4>کلمات کلیدی LSI پیشنهادی (سختی: ' + escHtml(d.difficulty || 40) + '/100 | نیت: ' + escHtml(d.intent || '') + ')</h4><ul>' +
+							(d.lsi_keywords || []).map((k) => '<li>' + escHtml(k) + '</li>').join('') +
+							'</ul></div>' +
+							'<div class="god-seo-subcard"><h4>سوالات پرتکرار کاربران (People Also Ask)</h4><ul>' +
+							(d.questions || []).map((q) => '<li>' + escHtml(q) + '</li>').join('') +
+							'</ul></div>' +
+							'</div>' +
+							'<div style="margin-top:10px;padding:10px;background:#ecfdf5;border-radius:8px;color:#065f46;"><strong>توصیه GEO:</strong> ' + escHtml(d.geo_tip || '') + '</div>';
+					}
+				} finally {
+					caiBtn.disabled = false;
 				}
 			});
 		}
@@ -1602,12 +1670,15 @@
 		adminWrap.querySelectorAll('.god-seo-run-lg-audit-btn').forEach((btn) => {
 			btn.addEventListener('click', async () => {
 				btn.disabled = true;
-				showToast('در حال خزش نوشته‌ها و بررسی وضعیت HTTP لینک‌ها...');
-				const res = await apiPost('auto-links', { sub_action: 'crawl_and_audit' });
-				btn.disabled = false;
-				if (res && res.success) {
-					showToast(res.message);
-					setTimeout(() => window.location.reload(), 900);
+				try {
+					showToast('در حال خزش نوشته‌ها و بررسی وضعیت HTTP لینک‌ها...');
+					const res = await apiPost('auto-links', { sub_action: 'crawl_and_audit' });
+					if (res && res.success) {
+						showToast(res.message);
+						setTimeout(() => window.location.reload(), 900);
+					}
+				} finally {
+					btn.disabled = false;
 				}
 			});
 		});

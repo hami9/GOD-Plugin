@@ -213,7 +213,7 @@ class God_Seo_Analysis {
 			'checks'     => $checks,
 		);
 
-		update_option( 'god_seo_audit_report', $report );
+		update_option( 'god_seo_audit_report', $report, false );
 		return $report;
 	}
 
@@ -234,18 +234,33 @@ class God_Seo_Analysis {
 			array(
 				'post_type'      => array( 'post', 'product', 'page' ),
 				'post_status'    => 'publish',
-				'posts_per_page' => 12,
+				'posts_per_page' => 30,
 				'post__not_in'   => array( (int) $post_id ),
 				'orderby'        => 'modified',
 				'order'          => 'DESC',
 			)
 		);
 
+		$kw_norm = trim( (string) $keyword );
+		if ( '' !== $kw_norm && count( $candidates ) > 1 ) {
+			$kw_lower = mb_strtolower( $kw_norm, 'UTF-8' );
+			usort(
+				$candidates,
+				function ( $a, $b ) use ( $kw_lower ) {
+					$a_hit = ( false !== mb_stripos( (string) $a->post_title, $kw_lower, 0, 'UTF-8' ) ) ? 1 : 0;
+					$b_hit = ( false !== mb_stripos( (string) $b->post_title, $kw_lower, 0, 'UTF-8' ) ) ? 1 : 0;
+					return $b_hit - $a_hit;
+				}
+			);
+		}
+		$candidates = array_slice( $candidates, 0, 12 );
+
 		$opportunities = array();
 		$related       = array();
 
 		foreach ( $candidates as $idx => $item ) {
 			$is_pillar = (bool) get_post_meta( $item->ID, '_god_seo_pillar_content', true );
+			$kw_match  = '' !== $kw_norm && false !== mb_stripos( (string) $item->post_title, $kw_norm, 0, 'UTF-8' );
 			$entry     = array(
 				'id'    => $item->ID,
 				'title' => ( $is_pillar ? '★ ' : '' ) . $item->post_title,
@@ -253,7 +268,7 @@ class God_Seo_Analysis {
 				'type'  => 'product' === $item->post_type ? 'محصول' : ( 'page' === $item->post_type ? 'برگه' : 'نوشته' ),
 			);
 
-			if ( ( $is_pillar || 0 === $idx % 2 ) && count( $opportunities ) < 6 ) {
+			if ( ( $is_pillar || $kw_match || 0 === $idx % 2 ) && count( $opportunities ) < 6 ) {
 				$opportunities[] = $entry;
 			} elseif ( count( $related ) < 6 ) {
 				$related[] = $entry;

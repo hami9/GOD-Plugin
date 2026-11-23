@@ -157,7 +157,7 @@ class God_Seo_Integrations {
 			return;
 		}
 		$post = get_queried_object();
-		if ( $post instanceof WP_Post ) {
+		if ( $post instanceof WP_Post && God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
 			$desc = get_post_meta( $post->ID, '_god_seo_description', true );
 			$desc = ! empty( $desc ) ? God_Seo_Helper::replace_vars( $desc, $post ) : God_Seo_Helper::replace_vars( '%excerpt%', $post );
 			echo '<meta name="description" content="' . esc_attr( $desc ) . '" />' . "\n";
@@ -243,19 +243,38 @@ class God_Seo_Integrations {
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $rm_redir_table ) ) === $rm_redir_table ) {
 				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				$rm_rows = $wpdb->get_results( "SELECT * FROM {$rm_redir_table} LIMIT 500", ARRAY_A );
+				$rm_rows = $wpdb->get_results( "SELECT * FROM {$rm_redir_table} WHERE status = 'active' LIMIT 500", ARRAY_A );
 				if ( is_array( $rm_rows ) ) {
+					$cmp_map = array(
+						'exact'      => 'exact',
+						'contains'   => 'contains',
+						'start'      => 'starts_with',
+						'end'        => 'ends_with',
+						'regex'      => 'regex',
+						'starts_with'=> 'starts_with',
+						'ends_with'  => 'ends_with',
+					);
 					foreach ( $rm_rows as $r ) {
-						$sources = maybe_unserialize( $r['sources'] );
-						if ( is_array( $sources ) && ! empty( $sources[0]['pattern'] ) ) {
-							God_Seo_Redirections::create_redirect(
-								$sources[0]['pattern'],
-								$r['url_to'],
-								(int) $r['header_code'],
-								! empty( $sources[0]['comparison'] ) ? $sources[0]['comparison'] : 'exact'
-							);
-							$imported_redirects++;
+						$raw_s   = isset( $r['sources'] ) ? (string) $r['sources'] : '';
+						$sources = is_serialized( $raw_s ) ? @unserialize( trim( $raw_s ), array( 'allowed_classes' => false ) ) : json_decode( $raw_s, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+						if ( is_array( $sources ) ) {
+							foreach ( $sources as $src_item ) {
+								if ( ! is_array( $src_item ) || empty( $src_item['pattern'] ) ) {
+									continue;
+								}
+								$cmp = ! empty( $src_item['comparison'] ) ? strtolower( (string) $src_item['comparison'] ) : 'exact';
+								God_Seo_Redirections::create_redirect(
+									$src_item['pattern'],
+									$r['url_to'],
+									(int) $r['header_code'],
+									isset( $cmp_map[ $cmp ] ) ? $cmp_map[ $cmp ] : 'exact'
+								);
+								$imported_redirects++;
+							}
 						}
+					}
+					if ( $imported_redirects > 0 && method_exists( 'God_Seo_Redirections', 'invalidate_cache' ) ) {
+						God_Seo_Redirections::invalidate_cache();
 					}
 				}
 			}

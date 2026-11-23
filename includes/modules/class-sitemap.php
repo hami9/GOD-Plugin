@@ -96,6 +96,28 @@ class God_Seo_Sitemap {
 			return;
 		}
 
+		$mods = function_exists( 'god_seo' ) && god_seo()->modules ? god_seo()->modules : null;
+		$cfg  = get_option( 'god_seo_sitemap', array() );
+		$cfg  = is_array( $cfg ) ? $cfg : array();
+		$allowed_route = true;
+		if ( 'news' === $route['kind'] && $mods && ! $mods->is_active( 'news-sitemap' ) ) {
+			$allowed_route = false;
+		} elseif ( 'video' === $route['kind'] && $mods && ! $mods->is_active( 'video-sitemap' ) ) {
+			$allowed_route = false;
+		} elseif ( 'post' === $route['kind'] && isset( $cfg[ 'include_' . $route['name'] ] ) && empty( $cfg[ 'include_' . $route['name'] ] ) ) {
+			$allowed_route = false;
+		} elseif ( 'taxonomy' === $route['kind'] && isset( $cfg[ 'include_' . $route['name'] ] ) && empty( $cfg[ 'include_' . $route['name'] ] ) ) {
+			$allowed_route = false;
+		}
+		if ( ! $allowed_route ) {
+			if ( $wp_query instanceof WP_Query ) {
+				$wp_query->set_404();
+			}
+			status_header( 404 );
+			nocache_headers();
+			return;
+		}
+
 		if ( $wp_query instanceof WP_Query ) {
 			$wp_query->is_404 = false;
 		}
@@ -311,6 +333,23 @@ class God_Seo_Sitemap {
 			)
 		);
 
+		if ( ! empty( $posts ) ) {
+			$post_ids = wp_list_pluck( $posts, 'ID' );
+			update_meta_cache( 'post', $post_ids );
+			if ( $include_images ) {
+				$thumb_ids = array();
+				foreach ( $post_ids as $pid ) {
+					$tid = (int) get_post_meta( $pid, '_thumbnail_id', true );
+					if ( $tid > 0 ) {
+						$thumb_ids[] = $tid;
+					}
+				}
+				if ( ! empty( $thumb_ids ) ) {
+					_prime_post_caches( array_unique( $thumb_ids ), false, true );
+				}
+			}
+		}
+
 		$xml  = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 		$xml .= '<?xml-stylesheet type="text/xsl" href="' . esc_url( $xsl ) . '"?>' . "\n";
 		$xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
@@ -378,7 +417,32 @@ class God_Seo_Sitemap {
 		$xml .= '<?xml-stylesheet type="text/xsl" href="' . esc_url( $xsl ) . '"?>' . "\n";
 		$xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n";
 
-		if ( ! is_wp_error( $terms ) && is_array( $terms ) ) {
+		if ( ! is_wp_error( $terms ) && is_array( $terms ) && ! empty( $terms ) ) {
+			global $wpdb;
+			$term_ids    = array_values( array_filter( array_map( 'intval', wp_list_pluck( $terms, 'term_id' ) ) ) );
+			$term_mod    = array();
+			if ( ! empty( $term_ids ) ) {
+				update_meta_cache( 'term', $term_ids );
+				$in_ids   = implode( ',', $term_ids );
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$mod_rows = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT tt.term_id, MAX(p.post_modified_gmt) AS lastmod
+						 FROM {$wpdb->term_taxonomy} tt
+						 INNER JOIN {$wpdb->term_relationships} tr ON tr.term_taxonomy_id = tt.term_taxonomy_id
+						 INNER JOIN {$wpdb->posts} p ON p.ID = tr.object_id
+						 WHERE tt.taxonomy = %s AND tt.term_id IN ({$in_ids})
+						   AND p.post_status = 'publish' AND p.post_password = ''
+						 GROUP BY tt.term_id",
+						$taxonomy
+					),
+					ARRAY_A
+				);
+				foreach ( (array) $mod_rows as $mr ) {
+					$term_mod[ (int) $mr['term_id'] ] = self::lastmod_from_gmt( (string) $mr['lastmod'] );
+				}
+			}
+
 			foreach ( $terms as $term ) {
 				// Same policy as the <head>: indexable AND canonical to itself.
 				if ( ! God_Seo_Ownership::term_in_sitemap( $term ) ) {
@@ -386,14 +450,9 @@ class God_Seo_Sitemap {
 				}
 				$link = get_term_link( $term );
 				if ( ! is_wp_error( $link ) ) {
-					$xml .= "\t<url>\n";
-					$xml .= "\t\t<loc>" . esc_url( $link ) . "</loc>\n";
-					$lastmod = self::newest_lastmod(
-						array(
-							'post_type' => 'any',
-							'tax_query' => array( array( 'taxonomy' => $taxonomy, 'field' => 'term_id', 'terms' => (int) $term->term_id ) ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
-						)
-					);
+					$xml    .= "\t<url>\n";
+					$xml    .= "\t\t<loc>" . esc_url( $link ) . "</loc>\n";
+					$lastmod = isset( $term_mod[ (int) $term->term_id ] ) ? $term_mod[ (int) $term->term_id ] : '';
 					if ( '' !== $lastmod ) {
 						$xml .= "\t\t<lastmod>" . esc_html( $lastmod ) . "</lastmod>\n";
 					}
@@ -464,14 +523,27 @@ class God_Seo_Sitemap {
 	 * @return string
 	 */
 	private function render_video_sitemap() {
-		$posts = get_posts(
+		global $wpdb;
+		$video_ids = $wpdb->get_col(
+			"SELECT ID FROM {$wpdb->posts}
+			 WHERE post_type IN ('post', 'page', 'product')
+			   AND post_status = 'publish'
+			   AND post_password = ''
+			   AND (post_content LIKE '%aparat.com%' OR post_content LIKE '%youtube.com%' OR post_content LIKE '%youtu.be%' OR post_content LIKE '%.mp4%')
+			 ORDER BY post_modified_gmt DESC
+			 LIMIT 200"
+		);
+		$posts = ! empty( $video_ids ) ? get_posts(
 			array(
 				'post_type'      => array( 'post', 'page', 'product' ),
 				'post_status'    => 'publish',
 				'has_password'   => false,
-				'posts_per_page' => 200,
+				'post__in'       => array_map( 'intval', $video_ids ),
+				'posts_per_page' => count( $video_ids ),
+				'orderby'        => 'modified',
+				'order'          => 'DESC',
 			)
-		);
+		) : array();
 
 		$xml  = '<?xml version="1.0" encoding="UTF-8"?>' . "\n";
 		$xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">' . "\n";

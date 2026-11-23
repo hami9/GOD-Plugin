@@ -60,7 +60,7 @@ class God_Seo_Growth_Snippets {
 	 */
 	public static function locations() {
 		return array(
-			'php_everywhere' => 'PHP — اجرا در همه جا (مثل functions.php)',
+			'php_everywhere' => "PHP — اجرا در همه جا (مثل \u{2066}functions.php\u{2069})",
 			'php_frontend'   => 'PHP — فقط سایت (با شرط‌ها)',
 			'php_admin'      => 'PHP — فقط پیشخوان',
 			'head'           => 'سربرگ سایت (wp_head)',
@@ -766,7 +766,7 @@ class God_Seo_Growth_Snippets {
 				'code'     => "add_action( 'wp_default_scripts', function ( \$scripts ) {\n\tif ( ! is_admin() && isset( \$scripts->registered['jquery'] ) ) {\n\t\t\$scripts->registered['jquery']->deps = array_diff( \$scripts->registered['jquery']->deps, array( 'jquery-migrate' ) );\n\t}\n} );",
 			),
 			'security_headers'  => array(
-				'title'    => 'هدرهای امنیتی پایه (اعتماد / E-E-A-T)',
+				'title'    => "هدرهای امنیتی پایه (اعتماد / \u{2066}E-E-A-T\u{2069})",
 				'type'     => 'php',
 				'location' => 'php_frontend',
 				'code'     => "add_action( 'send_headers', function () {\n\theader( 'X-Content-Type-Options: nosniff' );\n\theader( 'Referrer-Policy: strict-origin-when-cross-origin' );\n\theader( 'X-Frame-Options: SAMEORIGIN' );\n} );",
@@ -839,7 +839,7 @@ class God_Seo_Growth_Snippets {
 	 * @return array
 	 */
 	public static function report() {
-		$r    = new God_Seo_Growth_Report( 'GOD Coder — مدیریت قطعه کدها', 'افزودن کد PHP، JS، CSS و HTML بدون ویرایش functions.php؛ با شرط نمایش، اولویت، کتابخانه آماده سئو/سرعت و غیرفعال‌سازی خودکار در صورت خطا.' );
+		$r    = new God_Seo_Growth_Report( 'GOD Coder — مدیریت قطعه کدها', "افزودن کد PHP، JS، CSS و HTML بدون ویرایش \u{2066}functions.php\u{2069}؛ با شرط نمایش، اولویت، کتابخانه آماده سئو/سرعت و غیرفعال‌سازی خودکار در صورت خطا." );
 		$all  = self::all();
 		$locs = self::locations();
 		$rows = array();

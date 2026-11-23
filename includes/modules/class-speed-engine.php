@@ -220,12 +220,12 @@ class God_Seo_Speed_Engine {
 		if ( is_admin() || wp_doing_ajax() || wp_doing_cron() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return false;
 		}
-		if ( isset( $_SERVER['REQUEST_URI'] ) && false !== stripos( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ), 'wp-login.php' ) ) {
+		if ( isset( $_SERVER['REQUEST_URI'] ) && false !== stripos( self::raw_request_uri(), 'wp-login.php' ) ) {
 			return false;
 		}
 		if ( class_exists( 'God_Seo_Security_Data' ) && isset( $_SERVER['REQUEST_URI'] ) ) {
 			$sec_cfg  = God_Seo_Security_Data::settings();
-			$raw_uri  = sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) );
+			$raw_uri  = self::raw_request_uri();
 			$req_path = trim( (string) wp_parse_url( $raw_uri, PHP_URL_PATH ), '/' );
 			$home_sub = trim( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ), '/' );
 			if ( '' !== $home_sub && 0 === strpos( $req_path, $home_sub . '/' ) ) {
@@ -334,7 +334,7 @@ class God_Seo_Speed_Engine {
 			}
 		}
 
-		$uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
+		$uri = self::raw_request_uri();
 		if ( preg_match( '#\.(?:xml|xsl|txt|json|php)$#i', (string) wp_parse_url( $uri, PHP_URL_PATH ) ) ) {
 			return false;
 		}
@@ -461,6 +461,19 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
+	 * Read REQUEST_URI without stripping percent-encoded octets (%XX) for Persian/UTF-8 paths.
+	 *
+	 * @return string
+	 */
+	private static function raw_request_uri() {
+		if ( ! isset( $_SERVER['REQUEST_URI'] ) || ! is_string( $_SERVER['REQUEST_URI'] ) ) {
+			return '/';
+		}
+		$clean = preg_replace( '/[\x00-\x1F\x7F]/', '', (string) wp_unslash( $_SERVER['REQUEST_URI'] ) );
+		return is_string( $clean ) && '' !== $clean ? $clean : '/';
+	}
+
+	/**
 	 * Compute disk cache file path for current URL, device type & optional logged-in user.
 	 *
 	 * @return string
@@ -469,7 +482,7 @@ class God_Seo_Speed_Engine {
 		// The gate only admits this site's own host, so key on the canonical host:
 		// purge builds keys the same way and always finds the entry.
 		$host      = (string) wp_parse_url( home_url(), PHP_URL_HOST );
-		$uri       = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
+		$uri       = self::raw_request_uri();
 		$path_only = wp_parse_url( $uri, PHP_URL_PATH );
 
 		$parts = array(
@@ -585,14 +598,18 @@ class God_Seo_Speed_Engine {
 		if ( $cache_enabled ) {
 			$cached = self::read_cache_file( $cache_file, $lifespan_sec );
 			if ( null !== $cached ) {
-				header( 'X-GOD-Rocket-Cache: HIT' );
-				header( 'Content-Type: text/html; charset=UTF-8' );
+				if ( ! headers_sent() ) {
+					header( 'X-GOD-Rocket-Cache: HIT' );
+					header( 'Content-Type: text/html; charset=UTF-8' );
+				}
 				echo $cached; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- stored full-page HTML.
 				exit;
 			}
 		}
 
-		header( 'X-GOD-Rocket-Cache: MISS' );
+		if ( ! headers_sent() ) {
+			header( 'X-GOD-Rocket-Cache: MISS' );
+		}
 		ob_start( array( $this, 'process_html_output_buffer' ) );
 	}
 
@@ -671,7 +688,7 @@ class God_Seo_Speed_Engine {
 			$http_code = function_exists( 'http_response_code' ) ? (int) http_response_code() : 200;
 			if ( self::response_allows_cache( $http_code ) ) {
 				if ( self::write_cache_file( $this->get_cache_file_path(), $html ) ) {
-					$req_uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
+					$req_uri = self::raw_request_uri();
 					self::register_paginated_path( self::normalize_host( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ), self::normalize_path( wp_parse_url( $req_uri, PHP_URL_PATH ) ) );
 				}
 			}
@@ -689,7 +706,21 @@ class God_Seo_Speed_Engine {
 	 */
 	public function apply_async_css_delivery( $html ) {
 		$safelist = array_filter( array_map( 'trim', explode( "\n", (string) $this->settings['rucss_safelist'] ) ) );
-		return preg_replace_callback(
+		$blocks   = array();
+		$salt     = substr( md5( (string) wp_rand() ), 0, 8 );
+		$masked   = preg_replace_callback(
+			'#<(noscript|script|textarea)\b[^>]*>.*?</\1\s*>|<!--.*?-->#is',
+			function ( $m ) use ( &$blocks, $salt ) {
+				$key            = '@@GODRACSS' . $salt . count( $blocks ) . '@@';
+				$blocks[ $key ] = $m[0];
+				return $key;
+			},
+			$html
+		);
+		if ( ! is_string( $masked ) ) {
+			return $html;
+		}
+		$out = preg_replace_callback(
 			'/<link\b[^>]*>/i',
 			function( $m ) use ( $safelist ) {
 				$tag = $m[0];
@@ -711,8 +742,12 @@ class God_Seo_Speed_Engine {
 				$async = preg_replace( '/\s*(\/?)>$/', ' onload="this.onload=null;this.rel=\'stylesheet\'"$1>', $async, 1 );
 				return $async . '<noscript>' . $tag . '</noscript>';
 			},
-			$html
+			$masked
 		);
+		if ( ! is_string( $out ) ) {
+			return $html;
+		}
+		return $blocks ? strtr( $out, $blocks ) : $out;
 	}
 
 	/**
@@ -755,15 +790,15 @@ class God_Seo_Speed_Engine {
 				$body  = $m[2];
 				$full  = $m[0];
 
-				if ( false !== stripos( $attrs, 'application/ld+json' ) || false !== stripos( $attrs, 'speculationrules' ) || false !== stripos( $attrs, 'god-rocket-no-delay' ) ) {
+				if ( preg_match( '/(?<![\w-])type\s*=\s*(["\']?)\s*(?:application\/(?:ld\+)?json|text\/(?:template|html)|importmap|speculationrules|god-rocket\/lazyload)\b/i', $attrs ) || false !== stripos( $attrs, 'god-rocket-no-delay' ) ) {
 					return $full;
 				}
 
 				foreach ( $keywords as $kw ) {
 					if ( '' !== $kw && ( false !== stripos( $attrs, $kw ) || false !== stripos( $body, $kw ) ) ) {
 						$delayed_count++;
-						$clean_attrs = preg_replace( '/\btype=(["\']).*?\1/i', '', $attrs );
-						return '<script type="god-rocket/lazyload" ' . trim( $clean_attrs ) . '>' . $body . '</script>';
+						$clean_attrs = preg_replace( '/(?<![\w-])type\s*=\s*(?:(["\']).*?\1|[^\s>]+)/i', '', $attrs );
+						return '<script type="god-rocket/lazyload" ' . trim( (string) $clean_attrs ) . '>' . $body . '</script>';
 					}
 				}
 				return $full;
@@ -772,7 +807,7 @@ class God_Seo_Speed_Engine {
 		);
 
 		if ( $delayed_count > 0 ) {
-			$loader = '<script id="god-rocket-delay-loader">!function(){var e=!1,t=["keydown","mousemove","touchmove","touchstart","wheel","click"],n=function(){if(!e){e=!0,t.forEach(function(e){window.removeEventListener(e,n,{passive:!0})});document.querySelectorAll("script[type=\'god-rocket/lazyload\']").forEach(function(e){var t=document.createElement("script");Array.from(e.attributes).forEach(function(e){"type"!==e.name&&t.setAttribute(e.name,e.value)}),t.textContent=e.textContent,e.parentNode.replaceChild(t,e)})}};t.forEach(function(e){window.addEventListener(e,n,{passive:!0})}),setTimeout(n,6500)}();</script>';
+			$loader = '<script id="god-rocket-delay-loader">!function(){var e=!1,t=["keydown","mousemove","touchmove","touchstart","wheel","click"],n=function(){if(!e){e=!0,t.forEach(function(e){window.removeEventListener(e,n,{passive:!0})});document.querySelectorAll("script[type=\'god-rocket/lazyload\']").forEach(function(e){var t=document.createElement("script");t.async=!1,Array.from(e.attributes).forEach(function(e){"type"!==e.name&&t.setAttribute(e.name,e.value)}),t.textContent=e.textContent,e.parentNode.replaceChild(t,e)})}};t.forEach(function(e){window.addEventListener(e,n,{passive:!0})}),setTimeout(n,6500)}();</script>';
 			$html   = str_ireplace( '</body>', $loader . "\n</body>", $html );
 		}
 
@@ -834,7 +869,7 @@ class God_Seo_Speed_Engine {
 	public function minify_html_document( $html ) {
 		$blocks = array();
 		$salt   = wp_generate_password( 10, false );
-		$html   = preg_replace_callback(
+		$res    = preg_replace_callback(
 			'#<(script|style|pre|textarea)\b[^>]*>.*?</\1\s*>#is',
 			function( $m ) use ( &$blocks, $salt ) {
 				$key            = '@@GODRKEEP' . $salt . count( $blocks ) . '@@';
@@ -843,11 +878,20 @@ class God_Seo_Speed_Engine {
 			},
 			$html
 		);
+		if ( is_string( $res ) ) {
+			$html = $res;
+		}
 
 		// Strip standard HTML comments (except IE conditionals or GOD SEO markers).
-		$html = preg_replace( '/<!--(?!\s*(?:\[if [^\]]+]|<!|>|Optimized|GOD SEO))(?:(?!-->).)*-->/s', '', $html );
+		$stripped = preg_replace( '/<!--(?!\s*(?:\[if [^\]]+]|<!|>|Optimized|GOD SEO))(?:(?!-->).)*-->/s', '', $html );
+		if ( is_string( $stripped ) ) {
+			$html = $stripped;
+		}
 		// Collapse multiple spaces/newlines between tags.
-		$html = preg_replace( '/>\s{2,}</u', '> <', $html );
+		$collapsed = preg_replace( '/>\s{2,}</u', '> <', $html );
+		if ( is_string( $collapsed ) ) {
+			$html = $collapsed;
+		}
 
 		if ( $blocks ) {
 			$html = strtr( $html, $blocks );
@@ -1143,7 +1187,7 @@ class God_Seo_Speed_Engine {
 	 * @return string
 	 */
 	public function strip_ver_query_arg( $src ) {
-		if ( empty( $this->settings['remove_query_strings'] ) ) {
+		if ( empty( $this->settings['remove_query_strings'] ) || ! is_string( $src ) || '' === $src ) {
 			return $src;
 		}
 		if ( false !== strpos( $src, '?ver=' ) || false !== strpos( $src, '&ver=' ) ) {

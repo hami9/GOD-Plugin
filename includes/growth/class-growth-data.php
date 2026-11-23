@@ -394,9 +394,12 @@ class God_Seo_Growth_Data {
 		$path = wp_parse_url( (string) $url, PHP_URL_PATH );
 		$path = $path ? $path : '/';
 		$home = wp_parse_url( home_url( '/' ), PHP_URL_PATH );
-		if ( $home && '/' !== $home && 0 === strpos( $path, rtrim( $home, '/' ) ) ) {
-			$path = substr( $path, strlen( rtrim( $home, '/' ) ) );
-			$path = $path ? $path : '/';
+		if ( $home && '/' !== $home ) {
+			$home_trim = rtrim( $home, '/' );
+			if ( $path === $home_trim || 0 === strpos( $path, $home_trim . '/' ) ) {
+				$path = substr( $path, strlen( $home_trim ) );
+				$path = $path ? $path : '/';
+			}
 		}
 		return '/' . ltrim( $path, '/' );
 	}

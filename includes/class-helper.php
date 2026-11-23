@@ -52,7 +52,7 @@ class God_Seo_Helper {
 	 * @return string
 	 */
 	public static function normalize_persian( $text, $collapse_zwnj = false ) {
-		if ( empty( $text ) || ! is_string( $text ) ) {
+		if ( ! is_string( $text ) || '' === $text ) {
 			return '';
 		}
 
@@ -62,14 +62,20 @@ class God_Seo_Helper {
 		$text = str_replace( $search, $replace, $text );
 
 		// Normalize multiple ZWNJs (\xE2\x80\x8C) into one.
-		$text = preg_replace( '/\x{200C}+/u', "\xE2\x80\x8C", $text );
+		$norm = preg_replace( '/\x{200C}+/u', "\xE2\x80\x8C", $text );
+		if ( is_string( $norm ) ) {
+			$text = $norm;
+		}
 
 		if ( $collapse_zwnj ) {
 			$text = str_replace( "\xE2\x80\x8C", ' ', $text );
 		}
 
 		// Collapse multiple whitespace characters.
-		$text = preg_replace( '/\s+/u', ' ', trim( $text ) );
+		$collapsed = preg_replace( '/\s+/u', ' ', trim( $text ) );
+		if ( is_string( $collapsed ) ) {
+			$text = $collapsed;
+		}
 
 		return $text;
 	}
@@ -83,8 +89,8 @@ class God_Seo_Helper {
 	 * @return int
 	 */
 	public static function count_keyword_matches( $haystack, $keyword ) {
-		$haystack = mb_strtolower( self::normalize_persian( wp_strip_all_tags( $haystack ), true ), 'UTF-8' );
-		$keyword  = mb_strtolower( self::normalize_persian( trim( $keyword ), true ), 'UTF-8' );
+		$haystack = mb_strtolower( self::normalize_persian( wp_strip_all_tags( (string) $haystack ), true ), 'UTF-8' );
+		$keyword  = mb_strtolower( self::normalize_persian( trim( (string) $keyword ), true ), 'UTF-8' );
 
 		if ( '' === $keyword || '' === $haystack ) {
 			return 0;
@@ -157,9 +163,9 @@ class God_Seo_Helper {
 	 * @return array{year:string, date:string}
 	 */
 	public static function get_jalali_now( $persian_digits = true ) {
-		$gy = (int) gmdate( 'Y' );
-		$gm = (int) gmdate( 'n' );
-		$gd = (int) gmdate( 'j' );
+		$gy = (int) wp_date( 'Y' );
+		$gm = (int) wp_date( 'n' );
+		$gd = (int) wp_date( 'j' );
 		list( $jy, $jm, $jd ) = self::gregorian_to_jalali( $gy, $gm, $gd );
 
 		$year_str = (string) $jy;
@@ -253,7 +259,7 @@ class God_Seo_Helper {
 			'%author%'      => $author,
 			'%date%'        => $date,
 			'%modified%'    => $modified,
-			'%currentyear%' => gmdate( 'Y' ),
+			'%currentyear%' => wp_date( 'Y' ),
 			'%jyear%'       => $jalali['year'],
 			'%jdate%'       => $jalali['date'],
 			'%wc_price%'    => $wc_price,
@@ -285,7 +291,7 @@ class God_Seo_Helper {
 			return '{}';
 		}
 		// U+2028/2029 are valid JSON but line terminators for older JS parsers.
-		return str_replace( array( "\xe2\x80\xa8", "\xe2\x80\xa9" ), array( ' ', ' ' ), $json );
+		return str_replace( array( "\xe2\x80\xa8", "\xe2\x80\xa9" ), array( '\\u2028', '\\u2029' ), $json );
 	}
 
 	/**

@@ -38,10 +38,11 @@ class God_Seo_Image_Seo {
 		$alt_tpl   = God_Seo_Helper::get_opt( 'god_seo_options', 'image_alt_format', '%title% - %sitename%' );
 		$title_tpl = God_Seo_Helper::get_opt( 'god_seo_options', 'image_title_format', '%title%' );
 
-		$alt_text   = God_Seo_Helper::replace_vars( $alt_tpl );
-		$title_text = God_Seo_Helper::replace_vars( $title_tpl );
+		$cur_post   = get_post();
+		$alt_text   = God_Seo_Helper::replace_vars( $alt_tpl, $cur_post );
+		$title_text = God_Seo_Helper::replace_vars( $title_tpl, $cur_post );
 
-		return preg_replace_callback(
+		$result = preg_replace_callback(
 			'/<img\s([^>]+)>/i',
 			function( $matches ) use ( $auto_alt, $auto_title, $alt_text, $title_text ) {
 				$attrs = rtrim( trim( $matches[1] ), '/' );
@@ -49,7 +50,8 @@ class God_Seo_Image_Seo {
 				// Fallback to humanized filename if %title% is empty.
 				$fallback = $alt_text;
 				if ( empty( $fallback ) && preg_match( '/src=(["\'])(.*?)\1/i', $attrs, $src_m ) ) {
-					$filename = pathinfo( wp_parse_url( $src_m[2], PHP_URL_PATH ), PATHINFO_FILENAME );
+					$url_path = (string) wp_parse_url( $src_m[2], PHP_URL_PATH );
+					$filename = '' !== $url_path ? pathinfo( $url_path, PATHINFO_FILENAME ) : '';
 					$fallback = str_replace( array( '-', '_' ), ' ', urldecode( (string) $filename ) );
 				}
 
@@ -67,6 +69,7 @@ class God_Seo_Image_Seo {
 			},
 			$content
 		);
+		return is_string( $result ) ? $result : $content;
 	}
 
 	/**
@@ -80,16 +83,17 @@ class God_Seo_Image_Seo {
 		if ( is_admin() ) {
 			return $attr;
 		}
+		$ctx_post = get_post();
 
 		if ( empty( $attr['alt'] ) && God_Seo_Helper::get_opt( 'god_seo_options', 'image_auto_alt', 1 ) ) {
 			$tpl         = God_Seo_Helper::get_opt( 'god_seo_options', 'image_alt_format', '%title% - %sitename%' );
-			$computed    = God_Seo_Helper::replace_vars( $tpl );
+			$computed    = God_Seo_Helper::replace_vars( $tpl, $ctx_post );
 			$attr['alt'] = ! empty( $computed ) ? $computed : $attachment->post_title;
 		}
 
 		if ( empty( $attr['title'] ) && God_Seo_Helper::get_opt( 'god_seo_options', 'image_auto_title', 1 ) ) {
 			$tpl           = God_Seo_Helper::get_opt( 'god_seo_options', 'image_title_format', '%title%' );
-			$computed      = God_Seo_Helper::replace_vars( $tpl );
+			$computed      = God_Seo_Helper::replace_vars( $tpl, $ctx_post );
 			$attr['title'] = ! empty( $computed ) ? $computed : $attachment->post_title;
 		}
 

@@ -51,9 +51,10 @@ class God_Seo_Admin_Navigation {
 	}
 
 	public static function sections() {
+		$seo_is_admin = current_user_can( 'manage_options' );
 		return array(
 			'plugins'    => array( 'GOD Plugins — مدیریت مجموعه', 'god-seo', 'modules', 'edit_posts' ),
-			'seo'        => array( 'GOD SEO — سئو و محتوا', 'god-seo-titles', 'titles', 'edit_posts' ),
+			'seo'        => array( 'GOD SEO — سئو و محتوا', $seo_is_admin ? 'god-seo-titles' : 'god-seo-ai', $seo_is_admin ? 'titles' : 'content-ai', 'edit_posts' ),
 			'rocket'     => array( 'GOD Rocket — سرعت و کش', 'god-seo-speed', 'speed', 'manage_options' ),
 			'coder'      => array( 'GOD Coder — قطعه کدها', 'god-seo-snippets', 'growth:snippets', 'manage_options' ),
 			'statistics' => array( 'GOD Statistics — آمار بازدید', 'god-statistics', 'growth:statistics', 'manage_options' ),

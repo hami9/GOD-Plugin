@@ -31,7 +31,7 @@ class God_Seo_Security_Seo {
 		}
 
 		// Preserve verified major search engines & AI GEO crawlers if not injecting exploit strings.
-		$term = trim( urldecode( (string) $search_term ) );
+		$term = trim( (string) $search_term );
 		if ( '' === $term ) {
 			return array( 'allow' => true );
 		}

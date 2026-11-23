@@ -235,8 +235,10 @@ class God_Seo_Llms_Txt {
 			$lines[] = '## مقالات و آموزش‌های تخصصی (Articles & Guides)';
 			foreach ( $posts as $post ) {
 				$meta_desc = get_post_meta( $post->ID, '_god_seo_description', true );
-				if ( empty( $meta_desc ) ) {
-					$meta_desc = God_Seo_Helper::public_excerpt( $post, 28 );
+				if ( ! empty( $meta_desc ) ) {
+					$meta_desc = self::markdown_line( God_Seo_Helper::replace_vars( (string) $meta_desc, $post ) );
+				} else {
+					$meta_desc = self::markdown_line( God_Seo_Helper::public_excerpt( $post, 28 ) );
 				}
 				$lines[] = sprintf( '- [%s](%s): %s', $post->post_title, get_permalink( $post ), $meta_desc );
 
@@ -302,13 +304,16 @@ class God_Seo_Llms_Txt {
 		}
 
 		$post = get_queried_object();
-		if ( ! ( $post instanceof WP_Post ) ) {
+		if ( ! ( $post instanceof WP_Post ) || ! God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
 			return;
 		}
 
 		$ai_summary = get_post_meta( $post->ID, '_god_seo_ai_summary', true );
 		if ( empty( $ai_summary ) ) {
-			$ai_summary = get_post_meta( $post->ID, '_god_seo_description', true );
+			$meta_desc = get_post_meta( $post->ID, '_god_seo_description', true );
+			if ( ! empty( $meta_desc ) ) {
+				$ai_summary = God_Seo_Helper::replace_vars( (string) $meta_desc, $post );
+			}
 		}
 		if ( empty( $ai_summary ) ) {
 			$ai_summary = God_Seo_Helper::replace_vars( '%excerpt%', $post );
@@ -316,7 +321,7 @@ class God_Seo_Llms_Txt {
 
 		$author = get_the_author_meta( 'display_name', $post->post_author );
 
-		if ( ! empty( $ai_summary ) && God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
+		if ( ! empty( $ai_summary ) ) {
 			echo '<meta name="ai:summary" content="' . esc_attr( $ai_summary ) . '" />' . "\n";
 		}
 		echo '<meta name="citation_title" content="' . esc_attr( get_the_title( $post ) ) . '" />' . "\n";

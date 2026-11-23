@@ -359,6 +359,9 @@ class God_Seo_Growth_Audits {
 				$map[ untrailingslashit( God_Seo_Growth_Data::url_path( $rd['source_url'] ) ) ] = $rd['target_url'];
 			}
 			foreach ( $map as $src => $target ) {
+				if ( '' !== (string) $target && ! God_Seo_Growth_Http::is_internal( $target ) ) {
+					continue;
+				}
 				$hops = array( $src );
 				$cur  = untrailingslashit( God_Seo_Growth_Data::url_path( $target ) );
 				$loop = false;
@@ -368,7 +371,12 @@ class God_Seo_Growth_Audits {
 						break;
 					}
 					$hops[] = $cur;
-					$cur    = untrailingslashit( God_Seo_Growth_Data::url_path( $map[ $cur ] ) );
+					$next_t = $map[ $cur ];
+					if ( '' !== (string) $next_t && ! God_Seo_Growth_Http::is_internal( $next_t ) ) {
+						$cur = $next_t;
+						break;
+					}
+					$cur = untrailingslashit( God_Seo_Growth_Data::url_path( $next_t ) );
 				}
 				if ( count( $hops ) > 1 ) {
 					$chains[] = array(
@@ -504,13 +512,16 @@ class God_Seo_Growth_Audits {
 		// Depth 1: menu items; terms in menus push their latest posts to depth 2.
 		$menu_items = $wpdb->get_results(
 			"SELECT pm1.meta_value AS obj, pm2.meta_value AS type, pm3.meta_value AS object
-			 FROM {$wpdb->postmeta} pm1
-			 INNER JOIN {$wpdb->postmeta} pm2 ON pm2.post_id = pm1.post_id AND pm2.meta_key = '_menu_item_type'
-			 INNER JOIN {$wpdb->postmeta} pm3 ON pm3.post_id = pm1.post_id AND pm3.meta_key = '_menu_item_object'
-			 WHERE pm1.meta_key = '_menu_item_object_id' LIMIT 300",
+			 FROM {$wpdb->posts} p
+			 INNER JOIN {$wpdb->postmeta} pm1 ON pm1.post_id = p.ID AND pm1.meta_key = '_menu_item_object_id'
+			 INNER JOIN {$wpdb->postmeta} pm2 ON pm2.post_id = p.ID AND pm2.meta_key = '_menu_item_type'
+			 INNER JOIN {$wpdb->postmeta} pm3 ON pm3.post_id = p.ID AND pm3.meta_key = '_menu_item_object'
+			 WHERE p.post_type = 'nav_menu_item' AND p.post_status = 'publish'
+			 LIMIT 300",
 			ARRAY_A
 		);
-		$level2 = array();
+		$level2       = array();
+		$tax_term_ids = array();
 		foreach ( (array) $menu_items as $mi ) {
 			if ( 'post_type' === $mi['type'] ) {
 				$id = (int) $mi['obj'];
@@ -519,22 +530,29 @@ class God_Seo_Growth_Audits {
 					$queue[]      = $id;
 				}
 			} elseif ( 'taxonomy' === $mi['type'] && taxonomy_exists( $mi['object'] ) ) {
-				$posts = get_posts(
-					array(
-						'post_type'      => 'any',
-						'posts_per_page' => 12,
-						'fields'         => 'ids',
-						'no_found_rows'  => true,
-						'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery
-							array(
-								'taxonomy' => $mi['object'],
-								'terms'    => (int) $mi['obj'],
-							),
-						),
-					)
-				);
-				$level2 = array_merge( $level2, $posts );
+				$tax_term_ids[ $mi['object'] ][] = (int) $mi['obj'];
 			}
+		}
+		foreach ( $tax_term_ids as $tax_name => $tids ) {
+			$tids = array_values( array_unique( array_filter( $tids ) ) );
+			if ( empty( $tids ) ) {
+				continue;
+			}
+			$posts = get_posts(
+				array(
+					'post_type'      => 'any',
+					'posts_per_page' => min( 60, count( $tids ) * 12 ),
+					'fields'         => 'ids',
+					'no_found_rows'  => true,
+					'tax_query'      => array( // phpcs:ignore WordPress.DB.SlowDBQuery
+						array(
+							'taxonomy' => $tax_name,
+							'terms'    => $tids,
+						),
+					),
+				)
+			);
+			$level2 = array_merge( $level2, $posts );
 		}
 		if ( 'posts' === get_option( 'show_on_front' ) ) {
 			foreach ( get_posts( array( 'posts_per_page' => (int) get_option( 'posts_per_page', 10 ), 'fields' => 'ids', 'no_found_rows' => true ) ) as $id ) {
@@ -594,7 +612,10 @@ class God_Seo_Growth_Audits {
 		// Click depth.
 		$depths = self::click_depths();
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$all    = $wpdb->get_results( "SELECT ID, post_title, post_type, post_name FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($types) ORDER BY post_date DESC LIMIT 3000", ARRAY_A );
+		$all = $wpdb->get_results( "SELECT ID, post_title, post_type, post_name FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ($types) ORDER BY post_date DESC LIMIT 3000", ARRAY_A );
+		if ( ! empty( $all ) ) {
+			_prime_post_caches( array_map( 'intval', wp_list_pluck( $all, 'ID' ) ), true, false );
+		}
 		$dist   = array(
 			'1'  => 0,
 			'2'  => 0,

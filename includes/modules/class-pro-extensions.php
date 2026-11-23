@@ -115,7 +115,18 @@ class God_Seo_Pro_Extensions {
 
 		foreach ( $map as $input => $meta_key ) {
 			if ( isset( $_POST[ $input ] ) ) {
-				update_term_meta( $term_id, $meta_key, sanitize_textarea_field( wp_unslash( $_POST[ $input ] ) ) );
+				$raw_val = wp_unslash( $_POST[ $input ] );
+				if ( '_god_seo_canonical' === $meta_key ) {
+					update_term_meta( $term_id, $meta_key, esc_url_raw( trim( (string) $raw_val ) ) );
+				} elseif ( '_god_seo_robots' === $meta_key ) {
+					$rb = sanitize_text_field( (string) $raw_val );
+					if ( ! in_array( $rb, array( '', 'index,follow', 'noindex,follow', 'noindex,nofollow' ), true ) ) {
+						$rb = '';
+					}
+					update_term_meta( $term_id, $meta_key, $rb );
+				} else {
+					update_term_meta( $term_id, $meta_key, sanitize_textarea_field( (string) $raw_val ) );
+				}
 			}
 		}
 	}
@@ -130,6 +141,7 @@ class God_Seo_Pro_Extensions {
 		if ( 'god_seo_score' !== $column_name ) {
 			return;
 		}
+		wp_nonce_field( 'god_seo_quick_edit_action', 'god_seo_qe_nonce' );
 		?>
 		<fieldset class="inline-edit-col-right" dir="rtl">
 			<div class="inline-edit-col" style="background:#f8fafc;padding:10px;border:1px solid #cbd5e1;border-radius:8px;margin-top:8px;">
@@ -157,7 +169,10 @@ class God_Seo_Pro_Extensions {
 	 * @param int $post_id Post ID.
 	 */
 	public function save_quick_edit_fields( $post_id ) {
-		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+		if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) || ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) ) {
+			return;
+		}
+		if ( empty( $_POST['god_seo_qe_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['god_seo_qe_nonce'] ) ), 'god_seo_quick_edit_action' ) ) {
 			return;
 		}
 		if ( ! current_user_can( 'edit_post', $post_id ) ) {
@@ -371,16 +386,23 @@ class God_Seo_Pro_Extensions {
 		$rows  = $wpdb->get_results( "SELECT source_url, match_type, target_url, header_code, hits, status FROM {$table} ORDER BY id ASC", ARRAY_A );
 
 		$lines   = array( 'source_url,match_type,target_url,header_code,hits,status' );
+		$safe_csv = function ( $v ) {
+			$s = str_replace( array( "\r\n", "\r", "\n" ), ' ', (string) $v );
+			if ( '' !== $s && in_array( $s[0], array( '=', '+', '-', '@', "\t", "\r" ), true ) ) {
+				$s = "'" . $s;
+			}
+			return '"' . str_replace( '"', '""', $s ) . '"';
+		};
 		if ( is_array( $rows ) ) {
 			foreach ( $rows as $r ) {
 				$lines[] = sprintf(
-					'"%s","%s","%s",%d,%d,"%s"',
-					str_replace( '"', '""', $r['source_url'] ),
-					$r['match_type'],
-					str_replace( '"', '""', $r['target_url'] ),
+					'%s,%s,%s,%d,%d,%s',
+					$safe_csv( $r['source_url'] ),
+					$safe_csv( $r['match_type'] ),
+					$safe_csv( $r['target_url'] ),
 					(int) $r['header_code'],
 					(int) $r['hits'],
-					$r['status']
+					$safe_csv( $r['status'] )
 				);
 			}
 		}

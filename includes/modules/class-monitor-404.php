@@ -24,13 +24,16 @@ class God_Seo_Monitor_404 {
 			return;
 		}
 
-		$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		if ( empty( $raw_uri ) ) {
+		$raw_uri = ( isset( $_SERVER['REQUEST_URI'] ) && is_string( $_SERVER['REQUEST_URI'] ) )
+			? trim( wp_strip_all_tags( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', (string) wp_unslash( $_SERVER['REQUEST_URI'] ) ) ) )
+			: '';
+		if ( '' === $raw_uri ) {
 			return;
 		}
+		$uri = mb_substr( $raw_uri, 0, 250, 'UTF-8' );
 
 		// Ignore static asset noise like browser favicon or source maps.
-		if ( preg_match( '/\.(?:map|ico|woff2?)$/i', $raw_uri ) ) {
+		if ( preg_match( '/\.(?:map|ico|woff2?)$/i', $uri ) ) {
 			return;
 		}
 
@@ -38,12 +41,13 @@ class God_Seo_Monitor_404 {
 		$ua      = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		$ip      = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
 		$ip_hash = ! empty( $ip ) ? substr( hash( 'sha256', $ip . wp_salt() ), 0, 16 ) : '';
+		$now_gmt = gmdate( 'Y-m-d H:i:s' );
 
 		global $wpdb;
 		$table = $wpdb->prefix . 'god_seo_404_logs';
 
 		$existing = $wpdb->get_row(
-			$wpdb->prepare( "SELECT id, hits FROM {$table} WHERE uri = %s LIMIT 1", $raw_uri ),
+			$wpdb->prepare( "SELECT id, hits FROM {$table} WHERE uri = %s LIMIT 1", $uri ),
 			ARRAY_A
 		);
 
@@ -54,7 +58,7 @@ class God_Seo_Monitor_404 {
 					'hits'        => ( (int) $existing['hits'] ) + 1,
 					'referer'     => ! empty( $referer ) ? mb_substr( $referer, 0, 250, 'UTF-8' ) : '',
 					'user_agent'  => mb_substr( $ua, 0, 250, 'UTF-8' ),
-					'accessed_at' => current_time( 'mysql' ),
+					'accessed_at' => $now_gmt,
 				),
 				array( 'id' => (int) $existing['id'] )
 			);
@@ -62,13 +66,13 @@ class God_Seo_Monitor_404 {
 			$wpdb->insert(
 				$table,
 				array(
-					'uri'         => mb_substr( $raw_uri, 0, 250, 'UTF-8' ),
+					'uri'         => $uri,
 					'hits'        => 1,
 					'referer'     => mb_substr( $referer, 0, 250, 'UTF-8' ),
 					'user_agent'  => mb_substr( $ua, 0, 250, 'UTF-8' ),
 					'ip_hash'     => $ip_hash,
-					'created_at'  => current_time( 'mysql' ),
-					'accessed_at' => current_time( 'mysql' ),
+					'created_at'  => $now_gmt,
+					'accessed_at' => $now_gmt,
 				)
 			);
 

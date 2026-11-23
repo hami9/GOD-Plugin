@@ -135,8 +135,10 @@ class God_Seo_Ai_Visibility {
 		}
 
 		// Analyze brand mention, domain citation, sentiment, and competitors in transcript.
-		$mentioned = ( God_Seo_Helper::count_keyword_matches( $transcript, $brand_name ) > 0 || false !== stripos( $transcript, $domain ) ) ? 1 : 0;
-		$cited     = ( false !== stripos( $transcript, $domain ) || ( $mentioned && preg_match( '/https?:\/\/|وب‌سایت|سایت|منبع|مرجع/u', $transcript ) ) ) ? 1 : 0;
+		$domain_str = trim( (string) $domain );
+		$domain_hit = ( '' !== $domain_str && false !== stripos( $transcript, $domain_str ) );
+		$mentioned  = ( God_Seo_Helper::count_keyword_matches( $transcript, $brand_name ) > 0 || $domain_hit ) ? 1 : 0;
+		$cited      = ( $domain_hit || ( $mentioned && preg_match( '/https?:\/\/|وب‌سایت|سایت|منبع|مرجع/u', $transcript ) ) ) ? 1 : 0;
 
 		$positive_words = array( 'بهترین', 'معتبر', 'پیشنهاد', 'عالی', 'مطمئن', 'تخصصی', 'برتر', 'محبوب', 'باکیفیت', 'سریع' );
 		$negative_words = array( 'ضعیف', 'نامعتبر', 'گران', 'مشکل', 'شکایت', 'کند', 'بد' );
@@ -240,10 +242,10 @@ class God_Seo_Ai_Visibility {
 
 		return array(
 			'total_scans'    => $total,
-			'avg_score'      => $total > 0 ? round( $avg_score / $total ) : 78,
-			'mention_rate'   => $total > 0 ? round( ( $mentions / $total ) * 100 ) : 80,
-			'citation_rate'  => $total > 0 ? round( ( $citations / $total ) * 100 ) : 65,
-			'positive_rate'  => $total > 0 ? round( ( $positive / $total ) * 100 ) : 85,
+			'avg_score'      => $total > 0 ? round( $avg_score / $total ) : 0,
+			'mention_rate'   => $total > 0 ? round( ( $mentions / $total ) * 100 ) : 0,
+			'citation_rate'  => $total > 0 ? round( ( $citations / $total ) * 100 ) : 0,
+			'positive_rate'  => $total > 0 ? round( ( $positive / $total ) * 100 ) : 0,
 			'recent_scans'   => $rows,
 		);
 	}

@@ -229,7 +229,7 @@ class God_Seo_Content_Ai {
 
 			$res = god_seo()->ai->chat( $prompt );
 			if ( $res['success'] && ! empty( $res['content'] ) ) {
-				return array( 'success' => true, 'live_api' => true, 'content' => $res['content'] );
+				return array( 'success' => true, 'live_api' => true, 'content' => wp_kses_post( $res['content'] ) );
 			}
 
 			$html_box = sprintf(
@@ -303,7 +303,7 @@ class God_Seo_Content_Ai {
 
 		$res = god_seo()->ai->chat( $prompt );
 		if ( $res['success'] && ! empty( $res['content'] ) ) {
-			return array( 'success' => true, 'live_api' => true, 'content' => $res['content'] );
+			return array( 'success' => true, 'live_api' => true, 'content' => wp_kses_post( $res['content'] ) );
 		}
 
 		return array(

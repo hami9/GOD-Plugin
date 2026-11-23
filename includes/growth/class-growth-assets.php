@@ -130,7 +130,8 @@ class God_Seo_Growth_Assets {
 	 * @return array{ok:bool,message:string}
 	 */
 	public static function save_rule( $a ) {
-		$handle = sanitize_key( isset( $a['handle'] ) ? $a['handle'] : '' );
+		$raw_handle = isset( $a['handle'] ) && is_string( $a['handle'] ) ? trim( $a['handle'] ) : '';
+		$handle     = (string) preg_replace( '/[^a-zA-Z0-9._-]/', '', $raw_handle );
 		if ( '' === $handle ) {
 			return array(
 				'ok'      => false,
@@ -138,7 +139,7 @@ class God_Seo_Growth_Assets {
 			);
 		}
 		$protected = array( 'jquery', 'jquery-core', 'wp-hooks', 'wp-i18n', 'admin-bar', 'god-seo-admin-js' );
-		if ( in_array( $handle, $protected, true ) ) {
+		if ( in_array( strtolower( $handle ), $protected, true ) ) {
 			return array(
 				'ok'      => false,
 				'message' => 'این فایل هسته‌ای است و حذف آن سایت را خراب می‌کند.',

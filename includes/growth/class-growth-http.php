@@ -136,6 +136,10 @@ class God_Seo_Growth_Http {
 			$max       = (int) $args['max_bytes'];
 			$verify    = God_Seo_Http_Policy::ssl_verify( $current );
 			$ch        = curl_init( $current );
+			if ( false === $ch ) {
+				$result['error'] = 'خطا در مقداردهی اولیه cURL برای آدرس درخواستی.';
+				return $result;
+			}
 			curl_setopt_array(
 				$ch,
 				array(
@@ -192,7 +196,7 @@ class God_Seo_Growth_Http {
 
 			$total_ms += (int) round( $info['total_time'] * 1000 );
 			$status    = (int) $info['http_code'];
-			if ( $args['follow'] && $status >= 300 && $status < 400 && ! empty( $headers['location'] ) ) {
+			if ( $args['follow'] && in_array( $status, array( 301, 302, 303, 307, 308 ), true ) && ! empty( $headers['location'] ) ) {
 				$redirects[] = $current;
 				$current     = WP_Http::make_absolute_url( $headers['location'], $current );
 				continue;
@@ -428,7 +432,7 @@ class God_Seo_Growth_Http {
 		$types  = array();
 		foreach ( $blocks as $b ) {
 			$data = json_decode( trim( $b->textContent ), true );
-			if ( null === $data ) {
+			if ( ! is_array( $data ) ) {
 				$errors++;
 				continue;
 			}
@@ -458,6 +462,6 @@ class God_Seo_Growth_Http {
 	 * @return string
 	 */
 	public static function kb( $bytes ) {
-		return $bytes >= MB_IN_BYTES ? round( $bytes / MB_IN_BYTES, 2 ) . ' MB' : round( $bytes / KB_IN_BYTES ) . ' KB';
+		return "\u{2066}" . ( $bytes >= MB_IN_BYTES ? round( $bytes / MB_IN_BYTES, 2 ) . ' MB' : round( $bytes / KB_IN_BYTES ) . ' KB' ) . "\u{2069}";
 	}
 }

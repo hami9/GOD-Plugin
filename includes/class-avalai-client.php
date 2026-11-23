@@ -172,6 +172,13 @@ class God_Seo_Avalai_Client {
 					'credit'    => $body,
 				);
 			}
+			if ( in_array( (int) $code, array( 401, 403 ), true ) ) {
+				return array(
+					'connected' => false,
+					'message'   => isset( $body['error']['message'] ) ? $body['error']['message'] : 'کلید API نامعتبر است یا دسترسی رد شد (کد ' . $code . ').',
+					'credit'    => null,
+				);
+			}
 		}
 
 		// Provider-neutral check against {base}/models.
@@ -202,6 +209,10 @@ class God_Seo_Avalai_Client {
 
 		if ( ! $code ) {
 			$code = (int) wp_remote_retrieve_response_code( $mod_res );
+		}
+		$mod_body = json_decode( wp_remote_retrieve_body( $mod_res ), true );
+		if ( ! is_array( $body ) && is_array( $mod_body ) ) {
+			$body = $mod_body;
 		}
 
 		return array(

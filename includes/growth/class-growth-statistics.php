@@ -61,6 +61,12 @@ class God_Seo_Growth_Statistics {
 			$target = God_Seo_Growth_Data::url_path( $target );
 		}
 		$goals   = self::goals();
+		if ( count( $goals ) >= 30 ) {
+			return array(
+				'ok'      => false,
+				'message' => 'حداکثر ۳۰ هدف قابل ثبت است. ابتدا یکی از اهداف قبلی را حذف کنید.',
+			);
+		}
 		$id      = 'g' . substr( md5( $title . $target . microtime() ), 0, 6 );
 		$goals[] = array(
 			'id'     => $id,
@@ -68,7 +74,7 @@ class God_Seo_Growth_Statistics {
 			'type'   => $type,
 			'target' => $target,
 		);
-		update_option( 'god_seo_stats_goals', array_slice( $goals, 0, 30 ), true );
+		update_option( 'god_seo_stats_goals', $goals, true );
 		self::purge();
 		return array(
 			'ok'      => true,
@@ -148,7 +154,18 @@ class God_Seo_Growth_Statistics {
 		);
 		$d = $wpdb->get_results( $wpdb->prepare( "SELECT val, SUM(hits) n FROM {$wpdb->prefix}god_seo_stats_dims WHERE dim = 'site' AND day BETWEEN %s AND %s GROUP BY val", $from, $to ), OBJECT_K );
 		$g = (int) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(hits) FROM {$wpdb->prefix}god_seo_stats_goals WHERE day BETWEEN %s AND %s", $from, $to ) );
-		$o = array_map( 'intval', (array) $t );
+		$o = wp_parse_args(
+			array_map( 'intval', (array) $t ),
+			array(
+				'views'   => 0,
+				'entries' => 0,
+				'bounces' => 0,
+				'exits'   => 0,
+				'time_ms' => 0,
+				'organic' => 0,
+				'ai'      => 0,
+			)
+		);
 		$o['visitors'] = isset( $d['visitors'] ) ? (int) $d['visitors']->n : 0;
 		$o['sessions'] = isset( $d['sessions'] ) ? (int) $d['sessions']->n : 0;
 		$o['goals']    = $g;
@@ -270,15 +287,17 @@ class God_Seo_Growth_Statistics {
 		$kpi( 'ورودی از جستجوی AI', $cur['ai'], $cur['ai'], $prev['ai'] );
 		$kpi( 'تکمیل اهداف', $cur['goals'], $cur['goals'], $prev['goals'] );
 		$r->kpi( 'سهم جستجوی ارگانیک از جلسات', $org . '%', 'neutral' );
+		$goal_rate = $cur['sessions'] ? round( $cur['goals'] / $cur['sessions'] * 100, 1 ) : 0;
+		$r->kpi( 'نرخ تکمیل هدف از جلسات', $goal_rate . '%', $goal_rate > 0 ? 'good' : 'neutral' );
 
 		// Daily trend.
 		$daily = $wpdb->get_results( $wpdb->prepare( "SELECT day, SUM(views) v FROM {$wpdb->prefix}god_seo_traffic WHERE day BETWEEN %s AND %s GROUP BY day ORDER BY day", $from, $to ), OBJECT_K );
 		$vis   = $wpdb->get_results( $wpdb->prepare( "SELECT day, SUM(hits) n FROM {$wpdb->prefix}god_seo_stats_dims WHERE dim = 'site' AND val = 'visitors' AND day BETWEEN %s AND %s GROUP BY day", $from, $to ), OBJECT_K );
 		$bars  = array();
 		$vbars = array();
-		for ( $t = strtotime( $from ); $t <= strtotime( $to ); $t += DAY_IN_SECONDS ) {
+		for ( $t = strtotime( $from . ' UTC' ); $t <= strtotime( $to . ' UTC' ); $t += DAY_IN_SECONDS ) {
 			$d       = gmdate( 'Y-m-d', $t );
-			$label   = $days > 31 ? gmdate( 'm/d', $t ) : wp_date( 'D m/d', $t );
+			$label   = $days > 31 ? gmdate( 'm/d', $t ) : gmdate( 'D m/d', $t );
 			$bars[]  = array(
 				'label' => $label,
 				'value' => isset( $daily[ $d ] ) ? (int) $daily[ $d ]->v : 0,
