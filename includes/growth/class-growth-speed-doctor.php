@@ -114,10 +114,14 @@ class God_Seo_Growth_Speed_Doctor {
 				}
 			}
 			$ttfb_ok    = ! isset( $warm['ttfb_available'] ) || $warm['ttfb_available'];
+			$origin_ok  = ! empty( $origin['ok'] );
+			$origin_val = $origin_ok ? (int) $origin['ttfb'] : null;
 			if ( ! $warm['ok'] ) {
 				$bottleneck = God_Seo_Growth_Report::badge( 'دریافت نشد: ' . $warm['error'], 'bad' );
 			} elseif ( ! $ttfb_ok ) {
 				$bottleneck = God_Seo_Growth_Report::badge( 'TTFB بدون cURL قابل اندازه‌گیری نیست', 'warn' );
+			} elseif ( ! $origin_ok ) {
+				$bottleneck = God_Seo_Growth_Report::badge( 'تست بدون کش ناموفق: ' . ( isset( $origin['error'] ) ? $origin['error'] : 'خطا' ), 'warn' );
 			} else {
 				$bottleneck = self::bottleneck( $warm['ttfb'], $origin['ttfb'], $prum );
 			}
@@ -125,7 +129,7 @@ class God_Seo_Growth_Speed_Doctor {
 				'page'   => God_Seo_Growth_Report::link( $label, $url ),
 				'status' => $warm['status'],
 				'cached' => $ttfb_ok ? God_Seo_Growth_Report::badge( $warm['ttfb'] . 'ms', $warm['ttfb'] <= 300 ? 'good' : ( $warm['ttfb'] <= 800 ? 'warn' : 'bad' ) ) : '—',
-				'origin' => $ttfb_ok ? God_Seo_Growth_Report::badge( $origin['ttfb'] . 'ms', $origin['ttfb'] <= 600 ? 'good' : ( $origin['ttfb'] <= 1200 ? 'warn' : 'bad' ) ) : '—',
+				'origin' => ( $ttfb_ok && $origin_ok ) ? God_Seo_Growth_Report::badge( $origin_val . 'ms', $origin_val <= 600 ? 'good' : ( $origin_val <= 1200 ? 'warn' : 'bad' ) ) : '—',
 				'cache'  => $cache,
 				'size'   => God_Seo_Growth_Http::kb( $warm['size'] ),
 				'lcp'    => $prum && null !== $prum['lcp'] ? God_Seo_Growth_Report::badge( God_Seo_Growth_Tracker::fmt( 'lcp', $prum['lcp'] ), God_Seo_Growth_Tracker::rate( 'lcp', $prum['lcp'] ) ) : '—',
@@ -388,11 +392,14 @@ class God_Seo_Growth_Speed_Doctor {
 			$xp    = new DOMXPath( $doc );
 			$first = $xp->query( '//body//img' )->item( 0 );
 			if ( $first ) {
-				$src  = $first->getAttribute( 'src' ) ? $first->getAttribute( 'src' ) : $first->getAttribute( 'data-src' );
-				$src  = WP_Http::make_absolute_url( $src, home_url( '/' ) );
-				$head = God_Seo_Growth_Http::head_many( array( $src ) );
-				$size = isset( $head[ $src ] ) ? $head[ $src ]['bytes'] : 0;
-				$lazy = 'lazy' === strtolower( $first->getAttribute( 'loading' ) ) || ( ! $first->getAttribute( 'src' ) && $first->getAttribute( 'data-src' ) );
+				$raw_src     = trim( (string) $first->getAttribute( 'src' ) );
+				$data_src    = trim( (string) ( $first->getAttribute( 'data-src' ) ? $first->getAttribute( 'data-src' ) : $first->getAttribute( 'data-lazy-src' ) ) );
+				$placeholder = ( '' === $raw_src || 0 === strpos( $raw_src, 'data:' ) );
+				$src         = ( $placeholder && '' !== $data_src ) ? $data_src : $raw_src;
+				$src         = WP_Http::make_absolute_url( $src, home_url( '/' ) );
+				$head        = ( '' !== $src && 0 !== strpos( $src, 'data:' ) ) ? God_Seo_Growth_Http::head_many( array( $src ) ) : array();
+				$size        = isset( $head[ $src ] ) ? $head[ $src ]['bytes'] : 0;
+				$lazy        = 'lazy' === strtolower( $first->getAttribute( 'loading' ) ) || ( $placeholder && '' !== $data_src );
 				$prio = 'high' === strtolower( $first->getAttribute( 'fetchpriority' ) );
 				$pre  = $xp->query( '//link[@rel="preload"][@as="image"]' )->length;
 				$fmt  = preg_match( '/\.(webp|avif)(\?|$)/i', $src ) ? 'مدرن' : strtoupper( pathinfo( (string) wp_parse_url( $src, PHP_URL_PATH ), PATHINFO_EXTENSION ) );
@@ -407,6 +414,9 @@ class God_Seo_Growth_Speed_Doctor {
 		}
 		if ( post_type_exists( 'product' ) ) {
 			$thumbs = $wpdb->get_col( "SELECT DISTINCT pm.meta_value FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = '_thumbnail_id' AND p.post_type = 'product' AND p.post_status = 'publish' LIMIT 300" ); // phpcs:ignore
+			if ( ! empty( $thumbs ) ) {
+				update_meta_cache( 'post', array_filter( array_map( 'intval', $thumbs ) ) );
+			}
 			$heavy  = 0;
 			foreach ( $thumbs as $tid ) {
 				$file = get_attached_file( (int) $tid );
@@ -875,7 +885,7 @@ class God_Seo_Growth_Speed_Doctor {
 		$s   = God_Seo_Growth_Data::settings();
 		$url = add_query_arg(
 			array(
-				'url'      => rawurlencode( home_url( '/' ) ),
+				'url'      => home_url( '/' ),
 				'strategy' => 'mobile',
 				'category' => 'performance',
 				'key'      => $s['psi_api_key'],

@@ -84,14 +84,16 @@ class God_Seo_Growth_Strategy {
 		$orph   = count( God_Seo_Link_Genius::get_orphan_pages() );
 		$g[]    = $C( $orph <= 5, 'لینک‌سازی داخلی (صفحات یتیم)', $orph . ' صفحه یتیم', 'از Link Genius برای لینک‌دهی استفاده کنید.', 'links', 'high', $orph <= 20 );
 		if ( post_type_exists( 'product' ) ) {
-			$pt_n  = (int) wp_count_posts( 'product' )->publish;
-			$thin  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'product' AND post_status = 'publish' AND CHAR_LENGTH(post_content) < 700" ); // phpcs:ignore
-			$g[]   = $C( $pt_n && $thin / $pt_n < 0.3, 'محتوای کامل محصولات', $thin . ' از ' . $pt_n . ' محصول توضیحات کوتاه دارند.', 'از «پیشنهاد محتوا» بریف هر محصول را بگیرید.', 'content', 'high', $pt_n && $thin / $pt_n < 0.6 );
+			$pt_n = (int) wp_count_posts( 'product' )->publish;
+			$thin = $pt_n > 0 ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'product' AND post_status = 'publish' AND CHAR_LENGTH(post_content) < 700" ) : 0; // phpcs:ignore
+			if ( $pt_n > 0 ) {
+				$g[] = $C( $thin / $pt_n < 0.3, 'محتوای کامل محصولات', $thin . ' از ' . $pt_n . ' محصول توضیحات کوتاه دارند.', 'از «پیشنهاد محتوا» بریف هر محصول را بگیرید.', 'content', 'high', $thin / $pt_n < 0.6 );
+			}
 		}
 		$live = God_Seo_Growth_Data::table_ready( 'god_seo_backlinks' ) ? (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}god_seo_backlinks WHERE status = 'live'" ) : 0; // phpcs:ignore
 		$g[]  = $C( $live >= 5, 'برنامه لینک‌سازی خارجی', $live . ' بک‌لینک زنده ثبت‌شده', 'بک‌لینک‌ها را ثبت و پایش کنید.', 'links', 'medium', $live >= 1 );
 		$sum  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = '_god_seo_ai_summary' AND meta_value <> ''" ); // phpcs:ignore
-		$g[]  = $C( $tot && $sum / $tot >= 0.3, 'محتوای آماده GEO (خلاصه AI)', $sum . ' صفحه خلاصه AI دارند.', 'برای صفحات مهم «AI Summary» بنویسید.', 'geo', 'medium', $sum > 0 );
+		$g[]  = $C( ! $tot || $sum / $tot >= 0.3, 'محتوای آماده GEO (خلاصه AI)', $sum . ' صفحه خلاصه AI دارند.', 'برای صفحات مهم «AI Summary» بنویسید.', 'geo', 'medium', ! $tot || $sum > 0 );
 		$faq  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = '_god_seo_faqs' AND meta_value NOT IN ('', '[]')" ); // phpcs:ignore
 		$g[]  = $C( $faq >= 5, 'FAQ و Rich Result', $faq . ' صفحه با FAQ', 'برای صفحات پربازدید FAQ بسازید.', 'schema', 'medium', $faq >= 1 );
 		if ( god_seo()->modules->is_active( 'local-seo' ) ) {
@@ -252,7 +254,7 @@ class God_Seo_Growth_Strategy {
 		$r = new God_Seo_Growth_Report( 'تنظیمات هاب رشد', 'GOD Statistics، کلیدهای API و ترجیحات تحلیل.' );
 		$buffer = God_Seo_Growth_Tracker::buffer_dir() . 'buffer.php';
 		$r->kpi( 'GOD Statistics', God_Seo_Growth_Loader::module_on( 'growth-tracker' ) ? 'فعال' : 'غیرفعال', God_Seo_Growth_Loader::module_on( 'growth-tracker' ) ? 'good' : 'warn' );
-		$r->kpi( 'بافر در انتظار تجمیع', file_exists( $buffer ) ? God_Seo_Growth_Http::kb( filesize( $buffer ) ) : '0 KB' );
+		$r->kpi( 'بافر در انتظار تجمیع', file_exists( $buffer ) ? God_Seo_Growth_Http::kb( filesize( $buffer ) ) : "\u{2066}0 KB\u{2069}" );
 		$r->kpi( 'زمان‌بندی تجمیع', wp_next_scheduled( 'god_seo_growth_aggregate' ) ? 'هر ۵ دقیقه' : 'تنظیم نشده', wp_next_scheduled( 'god_seo_growth_aggregate' ) ? 'good' : 'bad' );
 		$r->form(
 			'GOD Statistics: ثبت آمار و Web Vitals',

@@ -46,6 +46,9 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		'god_seo_llms',
 		'god_seo_instant_indexing',
 		'god_seo_speed',
+		'god_seo_schema_templates',
+		'god_seo_safe_defaults_241',
+		'god_seo_roles_seeded',
 		'god_seo_audit_report',
 		'god_seo_growth',
 		'god_seo_growth_db',
@@ -78,6 +81,10 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		delete_option( $opt );
 	}
 
+	// Clean up daily AI usage counters and cached AI response transients.
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query( "DELETE FROM {$wpdb->options} WHERE option_name LIKE 'god\\_seo\\_ai\\_day\\_%' OR option_name LIKE '\\_transient\\_god\\_seo\\_ai\\_c\\_%' OR option_name LIKE '\\_transient\\_timeout\\_god\\_seo\\_ai\\_c\\_%'" );
+
 	foreach ( array( '_god_sec_totp_enabled', '_god_sec_totp_secret', '_god_sec_totp_backups', '_god_sec_totp_last_slice', '_god_sec_session_seen', '_god_sec_session_scopes' ) as $meta_key ) {
 		delete_metadata( 'user', 0, $meta_key, '', true );
 	}
@@ -85,18 +92,22 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 	// Remove the GOD Rocket page-cache directory (recursively).
 	$god_rocket_dir = WP_CONTENT_DIR . '/cache/god-seo-rocket';
 	if ( is_dir( $god_rocket_dir ) ) {
-		$god_rocket_it = new RecursiveIteratorIterator(
-			new RecursiveDirectoryIterator( $god_rocket_dir, FilesystemIterator::SKIP_DOTS ),
-			RecursiveIteratorIterator::CHILD_FIRST
-		);
-		foreach ( $god_rocket_it as $god_rocket_item ) {
-			if ( $god_rocket_item->isDir() && ! $god_rocket_item->isLink() ) {
-				@rmdir( $god_rocket_item->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-			} else {
-				@unlink( $god_rocket_item->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		try {
+			$god_rocket_it = new RecursiveIteratorIterator(
+				new RecursiveDirectoryIterator( $god_rocket_dir, FilesystemIterator::SKIP_DOTS ),
+				RecursiveIteratorIterator::CHILD_FIRST
+			);
+			foreach ( $god_rocket_it as $god_rocket_item ) {
+				if ( $god_rocket_item->isDir() && ! $god_rocket_item->isLink() ) {
+					@rmdir( $god_rocket_item->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				} else {
+					@unlink( $god_rocket_item->getPathname() ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+				}
 			}
+			@rmdir( $god_rocket_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		} catch ( Exception $e ) {
+			unset( $e );
 		}
-		@rmdir( $god_rocket_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
 }
 

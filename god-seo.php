@@ -138,7 +138,6 @@ final class God_Seo_Main {
 		God_Seo_Installer::maybe_upgrade();
 
 		// Prevent WordPress s.w.org Twemoji script from turning Unicode emojis into broken <img> icons in Iran.
-		$this->disable_broken_wp_emojis();
 		add_action( 'init', array( $this, 'disable_broken_wp_emojis' ), 1 );
 
 		$this->ai      = new God_Seo_Avalai_Client();

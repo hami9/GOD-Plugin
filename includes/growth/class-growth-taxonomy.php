@@ -299,8 +299,14 @@ class God_Seo_Growth_Taxonomy {
 				delete_post_meta( $post_id, '_god_seo_primary_' . $tax );
 				continue;
 			}
+			if ( ! term_exists( $id, $tax ) ) {
+				continue;
+			}
 			if ( ! has_term( $id, $tax, $post_id ) ) {
-				wp_set_object_terms( $post_id, array( $id ), $tax, true );
+				$set_res = wp_set_object_terms( $post_id, array( $id ), $tax, true );
+				if ( is_wp_error( $set_res ) ) {
+					continue;
+				}
 			}
 			update_post_meta( $post_id, '_god_seo_primary_' . $tax, $id );
 		}

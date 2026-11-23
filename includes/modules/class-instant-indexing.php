@@ -27,17 +27,18 @@ class God_Seo_Instant_Indexing {
 			return;
 		}
 
-		$uri  = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
-		$path = wp_parse_url( $uri, PHP_URL_PATH );
+		$uri      = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+		$path     = wp_parse_url( $uri, PHP_URL_PATH );
+		$base_sub = trailingslashit( (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH ) );
 
-		if ( is_string( $path ) && preg_match( '#/' . preg_quote( $key, '#' ) . '\.txt$#', $path ) ) {
+		if ( is_string( $path ) && $path === $base_sub . $key . '.txt' ) {
 			global $wp_query;
 			if ( $wp_query instanceof WP_Query ) {
 				$wp_query->is_404 = false;
 			}
 			status_header( 200 );
 			header( 'Content-Type: text/plain; charset=utf-8' );
-			echo esc_html( $key );
+			echo $key; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- plain-text IndexNow verification key.
 			exit;
 		}
 	}
@@ -76,7 +77,12 @@ class God_Seo_Instant_Indexing {
 		}
 
 		$cfg = get_option( 'god_seo_instant_indexing', array() );
-		$key = ! empty( $cfg['api_key'] ) ? trim( $cfg['api_key'] ) : wp_generate_password( 32, false, false );
+		$cfg = is_array( $cfg ) ? $cfg : array();
+		if ( empty( $cfg['api_key'] ) ) {
+			$cfg['api_key'] = wp_generate_password( 32, false, false );
+			update_option( 'god_seo_instant_indexing', $cfg, false );
+		}
+		$key = trim( (string) $cfg['api_key'] );
 
 		$host     = wp_parse_url( home_url(), PHP_URL_HOST );
 		$key_loc  = home_url( '/' . $key . '.txt' );
@@ -134,7 +140,7 @@ class God_Seo_Instant_Indexing {
 		);
 		$cfg['history'] = array_slice( $history, 0, 25 );
 		$cfg['api_key'] = $key; // Persist so the verification file is actually served.
-		update_option( 'god_seo_instant_indexing', $cfg );
+		update_option( 'god_seo_instant_indexing', $cfg, false );
 
 		if ( 'accepted' === $state ) {
 			$message = sprintf( 'اطلاع‌رسانی %d آدرس به IndexNow ارسال و توسط سرویس پذیرفته شد (کد پاسخ: %d). پذیرش درخواست به معنی نمایه‌شدن یا رتبه گرفتن آدرس‌ها نیست.', count( $urls ), $code );

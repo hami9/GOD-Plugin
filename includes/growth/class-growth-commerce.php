@@ -417,6 +417,9 @@ class God_Seo_Growth_Commerce {
 		);
 		$prows = array();
 		foreach ( array_slice( $products, 0, 15, true ) as $pid => $v ) {
+			if ( (int) $pid <= 0 ) {
+				continue;
+			}
 			$prows[] = array(
 				'product' => God_Seo_Growth_Report::link( get_the_title( $pid ), get_permalink( $pid ) ),
 				'qty'     => $v['qty'],

@@ -194,6 +194,9 @@ class God_Seo_Woocommerce {
 	 * @return array
 	 */
 	public static function build_product_schema( $post ) {
+		if ( ! ( $post instanceof WP_Post ) || ! God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
+			return array();
+		}
 		$permalink  = get_permalink( $post );
 		$title      = get_the_title( $post );
 		$desc       = get_post_meta( $post->ID, '_god_seo_description', true );
@@ -367,6 +370,7 @@ class God_Seo_Woocommerce {
 			array(
 				'post_type'      => 'product',
 				'post_status'    => 'publish',
+				'has_password'   => false,
 				'posts_per_page' => 100,
 				'paged'          => $paged,
 				'orderby'        => 'modified',
@@ -374,11 +378,27 @@ class God_Seo_Woocommerce {
 			)
 		);
 
+		if ( ! empty( $products ) ) {
+			$p_ids = wp_list_pluck( $products, 'ID' );
+			update_meta_cache( 'post', $p_ids );
+			$t_ids = array();
+			foreach ( $p_ids as $pid ) {
+				$tid = (int) get_post_meta( $pid, '_thumbnail_id', true );
+				if ( $tid > 0 ) {
+					$t_ids[] = $tid;
+				}
+			}
+			if ( ! empty( $t_ids ) ) {
+				_prime_post_caches( array_unique( $t_ids ), false, true );
+			}
+		}
+
 		$items = array();
 		foreach ( $products as $p ) {
-			$price     = get_post_meta( $p->ID, '_price', true );
-			$old_price = get_post_meta( $p->ID, '_regular_price', true );
-			$stock     = get_post_meta( $p->ID, '_stock_status', true );
+			$wc_prod   = function_exists( 'wc_get_product' ) ? wc_get_product( $p->ID ) : null;
+			$price     = $wc_prod ? $wc_prod->get_price() : get_post_meta( $p->ID, '_price', true );
+			$old_price = $wc_prod ? $wc_prod->get_regular_price() : get_post_meta( $p->ID, '_regular_price', true );
+			$stock     = $wc_prod ? $wc_prod->get_stock_status() : get_post_meta( $p->ID, '_stock_status', true );
 			$items[]   = array(
 				'product_id'   => (string) $p->ID,
 				'page_url'     => get_permalink( $p ),

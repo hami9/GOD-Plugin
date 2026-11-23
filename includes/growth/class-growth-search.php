@@ -63,9 +63,10 @@ class God_Seo_Growth_Search {
 		}
 
 		if ( $replace ) {
-			$wpdb->query( "DELETE FROM {$wpdb->prefix}god_seo_gsc WHERE source = 'csv'" ); // phpcs:ignore
+			$wpdb->query( "DELETE FROM {$wpdb->prefix}god_seo_gsc" ); // phpcs:ignore
 		}
 
+		$batch = array();
 		$count = 0;
 		$max   = min( count( $lines ), 25001 );
 		for ( $i = 1; $i < $max; $i++ ) {
@@ -79,8 +80,15 @@ class God_Seo_Growth_Search {
 			if ( empty( $row['query'] ) && empty( $row['page'] ) ) {
 				continue;
 			}
-			self::insert_row( $row, 'csv' );
+			$batch[] = self::normalize_row( $row, 'csv' );
 			$count++;
+			if ( count( $batch ) >= 500 ) {
+				self::flush_rows( $batch );
+				$batch = array();
+			}
+		}
+		if ( ! empty( $batch ) ) {
+			self::flush_rows( $batch );
 		}
 
 		God_Seo_Growth_Data::flush_cache();
@@ -132,13 +140,13 @@ class God_Seo_Growth_Search {
 	}
 
 	/**
-	 * Insert a normalized row.
+	 * Normalize a row ready for batched insert.
 	 *
 	 * @param array  $row    Row with query/page/clicks/impressions/ctr/position.
 	 * @param string $source csv|api.
+	 * @return array
 	 */
-	private static function insert_row( $row, $source ) {
-		global $wpdb;
+	private static function normalize_row( $row, $source ) {
 		$clicks = (int) self::num( isset( $row['clicks'] ) ? $row['clicks'] : 0 );
 		$impr   = (int) self::num( isset( $row['impressions'] ) ? $row['impressions'] : 0 );
 		$ctr    = isset( $row['ctr'] ) ? self::num( $row['ctr'] ) : 0;
@@ -149,19 +157,44 @@ class God_Seo_Growth_Search {
 			$ctr = $clicks / $impr;
 		}
 		$page = isset( $row['page'] ) ? esc_url_raw( $row['page'] ) : '';
-		$wpdb->insert(
-			$wpdb->prefix . 'god_seo_gsc',
-			array(
-				'query'       => isset( $row['query'] ) ? mb_substr( sanitize_text_field( $row['query'] ), 0, 250 ) : '',
-				'page'        => mb_substr( $page, 0, 500 ),
-				'post_id'     => $page ? God_Seo_Growth_Data::path_to_post_id( $page ) : 0,
-				'clicks'      => $clicks,
-				'impressions' => $impr,
-				'ctr'         => round( $ctr, 4 ),
-				'position'    => round( self::num( isset( $row['position'] ) ? $row['position'] : 0 ), 2 ),
-				'source'      => $source,
-			)
+		return array(
+			'query'       => isset( $row['query'] ) ? mb_substr( sanitize_text_field( $row['query'] ), 0, 250 ) : '',
+			'page'        => mb_substr( $page, 0, 500 ),
+			'post_id'     => $page ? God_Seo_Growth_Data::path_to_post_id( $page ) : 0,
+			'clicks'      => $clicks,
+			'impressions' => $impr,
+			'ctr'         => round( $ctr, 4 ),
+			'position'    => round( self::num( isset( $row['position'] ) ? $row['position'] : 0 ), 2 ),
+			'source'      => $source,
 		);
+	}
+
+	/**
+	 * Bulk-insert normalized GSC rows using multi-row SQL statements.
+	 *
+	 * @param array $rows Normalized row arrays.
+	 */
+	private static function flush_rows( $rows ) {
+		global $wpdb;
+		if ( empty( $rows ) ) {
+			return;
+		}
+		$table        = $wpdb->prefix . 'god_seo_gsc';
+		$placeholders = array();
+		$values       = array();
+		foreach ( $rows as $r ) {
+			$placeholders[] = '(%s, %s, %d, %d, %d, %f, %f, %s)';
+			$values[]       = $r['query'];
+			$values[]       = $r['page'];
+			$values[]       = (int) $r['post_id'];
+			$values[]       = (int) $r['clicks'];
+			$values[]       = (int) $r['impressions'];
+			$values[]       = (float) $r['ctr'];
+			$values[]       = (float) $r['position'];
+			$values[]       = $r['source'];
+		}
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$table} (query, page, post_id, clicks, impressions, ctr, position, source) VALUES " . implode( ', ', $placeholders ), $values ) );
 	}
 
 	/**
@@ -313,10 +346,11 @@ class God_Seo_Growth_Search {
 				'message' => 'خطای Search Console API: ' . ( isset( $body['error']['message'] ) ? $body['error']['message'] : wp_remote_retrieve_response_code( $resp ) ),
 			);
 		}
-		$wpdb->query( "DELETE FROM {$wpdb->prefix}god_seo_gsc WHERE source = 'api'" ); // phpcs:ignore
-		$n = 0;
+		$wpdb->query( "DELETE FROM {$wpdb->prefix}god_seo_gsc" ); // phpcs:ignore
+		$n     = 0;
+		$batch = array();
 		foreach ( isset( $body['rows'] ) ? $body['rows'] : array() as $r ) {
-			self::insert_row(
+			$batch[] = self::normalize_row(
 				array(
 					'query'       => $r['keys'][0],
 					'page'        => $r['keys'][1],
@@ -328,6 +362,13 @@ class God_Seo_Growth_Search {
 				'api'
 			);
 			$n++;
+			if ( count( $batch ) >= 500 ) {
+				self::flush_rows( $batch );
+				$batch = array();
+			}
+		}
+		if ( ! empty( $batch ) ) {
+			self::flush_rows( $batch );
 		}
 		God_Seo_Growth_Data::flush_cache();
 		update_option( 'god_seo_growth_gsc_meta', array( 'imported' => time(), 'rows' => $n, 'source' => 'api', 'range' => $start . ' → ' . $end ), false );
@@ -861,15 +902,27 @@ class God_Seo_Growth_Search {
 		$cases = array();
 		if ( self::has_data() ) {
 			$queries = $wpdb->get_col( "SELECT query FROM {$wpdb->prefix}god_seo_gsc WHERE query <> '' AND page <> '' GROUP BY query HAVING COUNT(DISTINCT page) > 1 ORDER BY SUM(impressions) DESC LIMIT 80" ); // phpcs:ignore
-			foreach ( $queries as $q ) {
-				$pages = $wpdb->get_results(
+			$grouped = array();
+			if ( ! empty( $queries ) ) {
+				$q_ph     = implode( ',', array_fill( 0, count( $queries ), '%s' ) );
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+				$all_rows = $wpdb->get_results(
 					$wpdb->prepare(
-						"SELECT page, MAX(post_id) post_id, SUM(clicks) clicks, SUM(impressions) impressions, SUM(position*impressions)/NULLIF(SUM(impressions),0) position
-						 FROM {$wpdb->prefix}god_seo_gsc WHERE query = %s AND page <> '' GROUP BY page ORDER BY clicks DESC, impressions DESC",
-						$q
+						"SELECT query, page, MAX(post_id) post_id, SUM(clicks) clicks, SUM(impressions) impressions, SUM(position*impressions)/NULLIF(SUM(impressions),0) position
+						 FROM {$wpdb->prefix}god_seo_gsc WHERE query IN ({$q_ph}) AND page <> '' GROUP BY query, page ORDER BY clicks DESC, impressions DESC",
+						$queries
 					),
 					ARRAY_A
 				);
+				foreach ( (array) $all_rows as $ar ) {
+					$grouped[ $ar['query'] ][] = $ar;
+				}
+			}
+			foreach ( $queries as $q ) {
+				$pages = isset( $grouped[ $q ] ) ? $grouped[ $q ] : array();
+				if ( count( $pages ) < 2 ) {
+					continue;
+				}
 				$total = array_sum( wp_list_pluck( $pages, 'impressions' ) );
 				// Only real competition: at least two pages with ≥10% of impressions and within top 30.
 				$serious = array_filter(

@@ -86,16 +86,16 @@ class God_Seo_Security_Reports {
 		$checks[] = God_Seo_Growth_Report::check(
 			empty( $integrity['rogue_uploads_php'] ) ? 'pass' : 'fail',
 			'اسکن فایل‌های PHP مخرب در پوشه آپلودها (ضد خرابی)',
-			empty( $integrity['rogue_uploads_php'] ) ? 'هیچ فایل اجرایی PHP مشکوکی در wp-content/uploads یافت نشد.' : count( $integrity['rogue_uploads_php'] ) . ' فایل PHP مشکوک در uploads پیدا شد!',
-			'فایل‌های مشکوک را بررسی و دیوار دفاعی .htaccess آپلودها را فعال کنید.',
+			empty( $integrity['rogue_uploads_php'] ) ? "هیچ فایل اجرایی PHP مشکوکی در \u{2066}wp-content/uploads\u{2069} یافت نشد." : count( $integrity['rogue_uploads_php'] ) . ' فایل PHP مشکوک در uploads پیدا شد!',
+			"فایل‌های مشکوک را بررسی و دیوار دفاعی \u{2066}.htaccess\u{2069} آپلودها را فعال کنید.",
 			array( 'priority' => 'very_high' )
 		);
 		$checks[] = God_Seo_Growth_Report::check(
 			$integrity['uploads_protected'] ? 'pass' : 'warn',
-			'قفل اجرای PHP در پوشه wp-content/uploads (.htaccess)',
-			$integrity['uploads_protected'] ? 'دیوار دفاعی GOD Security برای uploads فعال است.' : 'فایل .htaccess جلوگیری از اجرای PHP در uploads هنوز اعمال نشده است.',
-			'دکمه «محافظت .htaccess آپلودها» را بزنید (با بکاپ و بازگشت ۱ کلیکی).',
-			array( 'priority' => 'high', 'action' => array( 'label' => 'محافظت .htaccess آپلودها', 'action' => 'sec_uploads_protect' ) )
+			"قفل اجرای PHP در پوشه \u{2066}wp-content/uploads (.htaccess)\u{2069}",
+			$integrity['uploads_protected'] ? 'دیوار دفاعی GOD Security برای uploads فعال است.' : "فایل \u{2066}.htaccess\u{2069} جلوگیری از اجرای PHP در uploads هنوز اعمال نشده است.",
+			"دکمه «محافظت \u{2066}.htaccess\u{2069} آپلودها» را بزنید (با بکاپ و بازگشت ۱ کلیکی).",
+			array( 'priority' => 'high', 'action' => array( 'label' => "محافظت \u{2066}.htaccess\u{2069} آپلودها", 'action' => 'sec_uploads_protect' ) )
 		);
 		$checks[] = God_Seo_Growth_Report::check(
 			$integrity['has_baseline'] && empty( $integrity['modified_files'] ) ? 'pass' : ( ! $integrity['has_baseline'] ? 'info' : 'warn' ),
@@ -153,11 +153,11 @@ class God_Seo_Security_Reports {
 		$buttons = array(
 			array( 'label' => ! empty( $s['panic_lockdown'] ) ? 'خروج از قفل اضطراری' : 'فعال‌سازی قفل اضطراری (Panic Lockdown)', 'action' => 'sec_toggle_lockdown', 'primary' => empty( $s['panic_lockdown'] ) ),
 			array( 'label' => 'تولید لینک بازیابی اضطراری (ضد قفل ادمین)', 'action' => 'sec_rotate_recovery' ),
-			array( 'label' => 'محافظت .htaccess آپلودها', 'action' => 'sec_uploads_protect' ),
+			array( 'label' => "محافظت \u{2066}.htaccess\u{2069} آپلودها", 'action' => 'sec_uploads_protect' ),
 			array( 'label' => 'ثبت اثر انگشت فایل‌ها (SHA-256)', 'action' => 'sec_file_baseline' ),
 		);
 		if ( $integrity['has_htaccess_bak'] ) {
-			$buttons[] = array( 'label' => 'بازگردانی .htaccess قبلی آپلودها', 'action' => 'sec_uploads_restore', 'confirm' => 'فایل .htaccess قبلی پوشه آپلودها بازگردانی شود؟' );
+			$buttons[] = array( 'label' => "بازگردانی \u{2066}.htaccess\u{2069} قبلی آپلودها", 'action' => 'sec_uploads_restore', 'confirm' => "فایل \u{2066}.htaccess\u{2069} قبلی پوشه آپلودها بازگردانی شود؟" );
 		}
 		$r->actions( $buttons );
 
@@ -175,13 +175,21 @@ class God_Seo_Security_Reports {
 			'info'
 		);
 
+		$sev_labels = array(
+			'critical' => 'بحرانی',
+			'high'     => 'بالا',
+			'medium'   => 'متوسط',
+			'low'      => 'کم',
+			'info'     => 'اطلاع',
+		);
 		$ev_rows = array();
 		foreach ( (array) $recent_ev as $ev ) {
 			$tone      = in_array( $ev['severity'], array( 'high', 'critical' ), true ) ? 'bad' : ( 'medium' === $ev['severity'] ? 'warn' : 'neutral' );
+			$sev_label = isset( $sev_labels[ $ev['severity'] ] ) ? $sev_labels[ $ev['severity'] ] : $ev['severity'];
 			$ev_rows[] = array(
 				'time'   => $ev['created_at'],
 				'type'   => $ev['event_type'],
-				'sev'    => God_Seo_Growth_Report::badge( $ev['severity'], $tone ),
+				'sev'    => God_Seo_Growth_Report::badge( $sev_label, $tone ),
 				'ip'     => $ev['ip'] ?: '—',
 				'user'   => $ev['username'] ?: '—',
 				'reason' => $ev['reason'],
@@ -347,11 +355,10 @@ class God_Seo_Security_Reports {
 		$staff_ev  = $wpdb->get_results( "SELECT created_at, event_type, ip, username, reason FROM {$ev_tbl} WHERE event_type LIKE 'staff_%' ORDER BY id DESC LIMIT 25", ARRAY_A );
 		// phpcs:enable
 
-		$users      = get_users( array( 'number' => 100, 'orderby' => 'ID', 'fields' => array( 'ID', 'user_login', 'display_name' ) ) );
-		$user_opts  = array( '0' => '— بر اساس نقش کاربری (بدون قفل کاربر) —' );
+		$users     = get_users( array( 'number' => 100, 'orderby' => 'ID', 'fields' => 'all_with_meta' ) );
+		$user_opts = array( '0' => '— بر اساس نقش کاربری (بدون قفل کاربر) —' );
 		foreach ( $users as $u ) {
-			$uo                   = get_user_by( 'id', $u->ID );
-			$roles                = $uo ? implode( ', ', (array) $uo->roles ) : '';
+			$roles                        = implode( ', ', (array) $u->roles );
 			$user_opts[ (string) $u->ID ] = sprintf( '%s (#%d — %s)', $u->user_login, $u->ID, $roles );
 		}
 
@@ -375,23 +382,31 @@ class God_Seo_Security_Reports {
 		$active_cnt = 0;
 		$total_hits = 0;
 		$prefix     = trim( (string) $s['staff_portal_prefix'], '/' ) ?: 'god-staff';
+		$status_labels = array(
+			'active'    => 'فعال',
+			'paused'    => 'متوقف',
+			'revoked'   => 'لغوشده',
+			'expired'   => 'منقضی',
+			'exhausted' => 'مصرف‌شده',
+		);
 		$link_rows  = array();
 		foreach ( (array) $links as $l ) {
 			if ( 'active' === $l['status'] ) {
 				$active_cnt++;
 			}
-			$total_hits += (int) $l['uses_count'];
-			$status_tone = 'active' === $l['status'] ? 'good' : ( 'paused' === $l['status'] ? 'warn' : 'bad' );
-			$who         = (int) $l['user_id'] > 0 ? 'کاربر #' . (int) $l['user_id'] : ( $l['allowed_roles'] ?: 'همه نقش‌ها' );
-			$url_display = ( 'login_portal' === $l['link_mode'] ) ? home_url( '/' . $prefix . '/' . $l['slug'] ) : $l['token_hint'];
-			$link_rows[] = array(
+			$total_hits  += (int) $l['uses_count'];
+			$status_tone  = 'active' === $l['status'] ? 'good' : ( 'paused' === $l['status'] ? 'warn' : 'bad' );
+			$status_label = isset( $status_labels[ $l['status'] ] ) ? $status_labels[ $l['status'] ] : $l['status'];
+			$who          = (int) $l['user_id'] > 0 ? 'کاربر #' . (int) $l['user_id'] : ( $l['allowed_roles'] ?: 'همه نقش‌ها' );
+			$url_display  = ( 'login_portal' === $l['link_mode'] ) ? home_url( '/' . $prefix . '/' . $l['slug'] ) : $l['token_hint'];
+			$link_rows[]  = array(
 				'label'   => $l['label'],
 				'mode'    => 'magic_access' === $l['link_mode'] ? 'ورود یک‌کلیکی (Token)' : 'درگاه ورود اختصاصی',
 				'url'     => 'login_portal' === $l['link_mode'] ? God_Seo_Growth_Report::link( $l['token_hint'], $url_display ) : $l['token_hint'] . ' (مخفی)',
 				'who'     => $who . ( $l['allowed_pages'] ? ' | بخش‌ها: ' . $l['allowed_pages'] : '' ),
 				'uses'    => (int) $l['max_uses'] > 0 ? $l['uses_count'] . ' / ' . $l['max_uses'] : (string) $l['uses_count'] . ' / ∞',
 				'expires' => $l['expires_at'] ? $l['expires_at'] : 'نامحدود',
-				'status'  => God_Seo_Growth_Report::badge( $l['status'], $status_tone ),
+				'status'  => God_Seo_Growth_Report::badge( $status_label, $status_tone ),
 				'last_ip' => $l['last_ip'] ?: '—',
 				'_args'   => array( 'id' => (int) $l['id'] ),
 			);

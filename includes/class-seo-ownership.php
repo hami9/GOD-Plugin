@@ -104,7 +104,15 @@ class God_Seo_Ownership {
 		if ( '' === get_option( 'permalink_structure' ) || in_array( $post->post_status, array( 'draft', 'pending' ), true ) ) {
 			return add_query_arg( 'page', $page, $url );
 		}
-		return trailingslashit( $url ) . user_trailingslashit( (string) $page, 'single_paged' );
+		$parts = wp_parse_url( $url );
+		$base  = ( is_array( $parts ) && ! empty( $parts['scheme'] ) && ! empty( $parts['host'] ) )
+			? $parts['scheme'] . '://' . $parts['host'] . ( ! empty( $parts['port'] ) ? ':' . $parts['port'] : '' ) . ( isset( $parts['path'] ) ? $parts['path'] : '/' )
+			: (string) strtok( $url, '?#' );
+		$paged = trailingslashit( $base ) . user_trailingslashit( (string) $page, 'single_paged' );
+		if ( is_array( $parts ) && ! empty( $parts['query'] ) ) {
+			$paged .= '?' . $parts['query'];
+		}
+		return $paged;
 	}
 
 	/**
@@ -188,6 +196,9 @@ class God_Seo_Ownership {
 	 * @return array { indexable: bool, canonical: string, self_canonical: bool, robots: string }
 	 */
 	public static function term_index_state( $term, $ignore_request = true ) {
+		if ( ! ( $term instanceof WP_Term ) ) {
+			return array( 'indexable' => false, 'canonical' => '', 'self_canonical' => false, 'robots' => 'noindex, follow' );
+		}
 		$link = get_term_link( $term );
 		$link = is_wp_error( $link ) ? '' : (string) $link;
 

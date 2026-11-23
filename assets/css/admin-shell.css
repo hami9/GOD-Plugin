@@ -27,14 +27,15 @@
 :is(.god-shell, .god-seo-admin-wrap, .gsg-wrap)[data-brand="security"] { --god-brand: #22e58b; --god-brand-strong: #167443; --god-brand-soft: #eafbf0; --god-brand-rgb: 34, 229, 139; --god-brand-end: #0c3523; }
 .gsg-wrap[data-brand] { --gsg-brand: var(--god-brand-strong); --gsg-brand-soft: var(--god-brand-soft); }
 .god-shell *, .god-shell *::before, .god-shell *::after { box-sizing: border-box; }
+:is(.god-seo-admin-wrap, .god-seo-metabox-wrap, .gsg-wrap) :is(code, kbd) { direction: ltr; unicode-bidi: isolate; }
 .god-seo-admin-wrap [hidden], .gsg-wrap [hidden] { display: none !important; }
 .god-shell-head { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: radial-gradient(ellipse at 90% 0%, rgba(var(--god-brand-rgb), .17), transparent 60%), linear-gradient(110deg, #050c18, var(--god-brand-end)); color: #fff; padding: 22px 24px; border: 1px solid rgba(var(--god-brand-rgb), .22); border-radius: 16px; box-shadow: 0 8px 24px #0f172a0a; }
 .god-shell-head::after { content: ""; position: absolute; inset-inline: 24px; inset-block-end: 0; block-size: 2px; background: linear-gradient(90deg, transparent, var(--god-brand), transparent); opacity: .7; pointer-events: none; }
 .god-shell-brand { display: flex; align-items: center; gap: 24px; min-inline-size: 0; }
 .god-brand-logo { display: block; inline-size: 288px; max-inline-size: 100%; block-size: 58px; flex: none; }
 .god-brand-logo img { inline-size: 100%; block-size: 100%; object-fit: contain; object-position: center; display: block; }
-.god-shell[data-brand="plugins"] .god-brand-logo { position: relative; overflow: hidden; inline-size: 330px; block-size: 76px; mix-blend-mode: screen; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
-.god-shell[data-brand="plugins"] .god-brand-logo img { position: absolute; inline-size: 100%; block-size: auto; inset-block-start: 50%; transform: translateY(-50%); }
+.god-shell[data-brand="plugins"] .god-brand-logo { position: relative; overflow: hidden; inline-size: 330px; block-size: 76px; mix-blend-mode: screen; mask-image: radial-gradient(closest-side, #000 55%, transparent 100%); -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent 100%); }
+.god-shell[data-brand="plugins"] .god-brand-logo img { position: absolute; inline-size: 100%; block-size: auto; inset-block-start: 50%; transform: translateY(-50%); filter: brightness(0.76) contrast(1.55); }
 .god-shell-head h1 { color: #fff; font-size: 22px; line-height: 1.5; padding: 0; margin: 0; }
 .god-shell-head p { margin: 0; color: #cbd5e1; font-size: 13px; }
 .god-shell-head .god-brand-suite { font-size: 11px; color: #e2e8f0; margin-block-end: 5px; text-align: start; }
@@ -95,7 +96,7 @@
 .god-tool-empty { padding: 18px 0; color: #646970; }
 .gsg-wrap .gsg-layout { grid-template-columns: minmax(0, 1fr); }
 .gsg-report-toolbar { display: flex; justify-content: flex-end; margin: 0; }
-.gsg-wrap .gsg-bars { max-block-size: 300px; overflow: auto; overscroll-behavior: contain; padding-inline-end: 8px; }
+.gsg-wrap .gsg-bars { overflow: visible; padding-inline-end: 0; }
 .god-seo-module-settings { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; }
 .god-seo-module-settings > summary { cursor: pointer; font-size: 15px; font-weight: 600; min-block-size: 44px; align-content: center; }
 .god-seo-module-settings[open] > summary { margin-block-end: 16px; }
@@ -126,7 +127,7 @@
 @media (max-width: 1100px) {
 	.god-seo-admin-wrap, .gsg-wrap { display: block; }
 	.god-shell-head, .god-product-nav, .god-workspace-nav { margin-block-end: 16px; }
-	.god-workspace-nav { position: static; max-block-size: 240px; }
+	.god-workspace-nav { position: static; max-block-size: none; overflow: visible; }
 	.god-workspace-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
 	.god-workspace-group + .god-workspace-group { margin: 0; padding: 0; border: 0; }
 	.gsg-report-toolbar { margin-block-end: 12px; }

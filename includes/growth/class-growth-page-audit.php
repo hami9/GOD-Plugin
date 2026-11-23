@@ -89,6 +89,12 @@ class God_Seo_Growth_Page_Audit {
 			$keyword = $kws ? $kws[0] : '';
 		}
 		$report = self::analyze( $url, $res, $keyword, $post_id );
+		if ( null === $report['score'] || empty( self::$summary ) ) {
+			return array(
+				'ok'      => false,
+				'message' => 'ساختار HTML صفحه قابل تحلیل نبود و گزارش قبلی حفظ شد.',
+			);
+		}
 		update_option(
 			'god_seo_growth_page_audit',
 			array(
@@ -218,10 +224,13 @@ class God_Seo_Growth_Page_Audit {
 		$first_src  = '';
 		$i        = 0;
 		foreach ( $imgs as $img ) {
-			$src = $img->getAttribute( 'src' ) ? $img->getAttribute( 'src' ) : $img->getAttribute( 'data-src' );
+			$raw_src     = trim( (string) $img->getAttribute( 'src' ) );
+			$data_src    = trim( (string) ( $img->getAttribute( 'data-src' ) ? $img->getAttribute( 'data-src' ) : $img->getAttribute( 'data-lazy-src' ) ) );
+			$placeholder = ( '' === $raw_src || 0 === strpos( $raw_src, 'data:' ) );
+			$src         = ( $placeholder && '' !== $data_src ) ? $data_src : $raw_src;
 			if ( 0 === $i ) {
 				$first_src  = $src;
-				$first_lazy = 'lazy' === strtolower( $img->getAttribute( 'loading' ) ) || ( ! $img->getAttribute( 'src' ) && $img->getAttribute( 'data-src' ) );
+				$first_lazy = 'lazy' === strtolower( $img->getAttribute( 'loading' ) ) || ( $placeholder && '' !== $data_src );
 			}
 			if ( ! $img->hasAttribute( 'alt' ) || '' === trim( $img->getAttribute( 'alt' ) ) ) {
 				$no_alt++;

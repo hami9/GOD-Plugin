@@ -129,16 +129,21 @@ class God_Seo_Growth_Offpage {
 			$doc  = God_Seo_Growth_Http::dom( $res['body'] );
 			$own  = preg_replace( '/^www\./', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
 			if ( $doc ) {
+				$has_own = false;
 				foreach ( $doc->getElementsByTagName( 'a' ) as $a ) {
 					$href = $a->getAttribute( 'href' );
 					$host = preg_replace( '/^www\./', '', (string) wp_parse_url( $href, PHP_URL_HOST ) );
 					if ( $host && strtolower( $host ) === strtolower( $own ) ) {
-						$status = 'live';
-						$anchor = trim( $a->textContent ) ? mb_substr( trim( preg_replace( '/\s+/u', ' ', $a->textContent ) ), 0, 250 ) : ( $a->getElementsByTagName( 'img' )->length ? '[تصویر]' : '' );
-						$r      = strtolower( $a->getAttribute( 'rel' ) );
-						$rel    = false !== strpos( $r, 'sponsored' ) ? 'sponsored' : ( false !== strpos( $r, 'ugc' ) ? 'ugc' : ( false !== strpos( $r, 'nofollow' ) ? 'nofollow' : 'follow' ) );
-						$target = $target ? $target : $href;
-						if ( ! $row['target_url'] || untrailingslashit( $href ) === untrailingslashit( $row['target_url'] ) ) {
+						$matches_target = ( '' === (string) $row['target_url'] || untrailingslashit( $href ) === untrailingslashit( (string) $row['target_url'] ) );
+						if ( $matches_target || ! $has_own ) {
+							$has_own = true;
+							$status  = $matches_target ? 'live' : 'lost';
+							$anchor  = trim( $a->textContent ) ? mb_substr( trim( preg_replace( '/\s+/u', ' ', $a->textContent ) ), 0, 250 ) : ( $a->getElementsByTagName( 'img' )->length ? '[تصویر]' : '' );
+							$r       = strtolower( $a->getAttribute( 'rel' ) );
+							$rel     = false !== strpos( $r, 'sponsored' ) ? 'sponsored' : ( false !== strpos( $r, 'ugc' ) ? 'ugc' : ( false !== strpos( $r, 'nofollow' ) ? 'nofollow' : 'follow' ) );
+							$target  = $target ? $target : $href;
+						}
+						if ( $matches_target ) {
 							break;
 						}
 					}
@@ -196,7 +201,7 @@ class God_Seo_Growth_Offpage {
 			return 'image';
 		}
 		$host = preg_replace( '/^www\./', '', (string) wp_parse_url( home_url(), PHP_URL_HOST ) );
-		if ( preg_match( '#^(https?://|www\.)#', $a ) || false !== mb_strpos( $a, $host ) ) {
+		if ( preg_match( '#^(https?://|www\.)#', $a ) || ( '' !== $host && false !== mb_strpos( $a, $host ) ) ) {
 			return 'naked';
 		}
 		$s      = God_Seo_Growth_Data::settings();

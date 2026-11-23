@@ -64,9 +64,10 @@ class God_Seo_Installer {
 	public static function maybe_upgrade() {
 		$installed = get_option( 'god_seo_db_version', '' );
 		if ( GOD_SEO_VERSION !== $installed ) {
+			$is_fresh = ( '' === $installed && false === get_option( 'god_seo_modules' ) );
 			self::create_tables();
 			self::set_default_options();
-			self::register_capabilities();
+			self::register_capabilities( $is_fresh );
 			self::migrate_safe_defaults();
 			update_option( 'god_seo_db_version', GOD_SEO_VERSION );
 		}
@@ -238,7 +239,7 @@ class God_Seo_Installer {
 			'llms-txt'         => true,
 			'link-genius'      => true,
 			'schema'           => true,
-			'woocommerce'      => class_exists( 'WooCommerce' ) ? true : true,
+			'woocommerce'      => true,
 			'sitemap'          => true,
 			'news-sitemap'     => false,
 			'video-sitemap'    => true,
@@ -428,7 +429,8 @@ class God_Seo_Installer {
 					'auto_submit_prod' => 1,
 					'endpoints'        => array( 'api.indexnow.org', 'www.bing.com', 'yandex.com' ),
 					'history'          => array(),
-				)
+				),
+				false
 			);
 		}
 
@@ -439,8 +441,10 @@ class God_Seo_Installer {
 
 	/**
 	 * Register granular capabilities for Role Manager.
+	 *
+	 * @param bool $seed_editor Whether to seed default capabilities on the Editor role (fresh installs only).
 	 */
-	public static function register_capabilities() {
+	public static function register_capabilities( $seed_editor = false ) {
 		$admin_role = get_role( 'administrator' );
 		if ( ! $admin_role ) {
 			return;
@@ -463,11 +467,14 @@ class God_Seo_Installer {
 			$admin_role->add_cap( $cap );
 		}
 
-		$editor_role = get_role( 'editor' );
-		if ( $editor_role ) {
-			$editor_role->add_cap( 'god_seo_edit_onpage' );
-			$editor_role->add_cap( 'god_seo_use_content_ai' );
-			$editor_role->add_cap( 'god_seo_manage_redirections' );
+		if ( $seed_editor && ! get_option( 'god_seo_roles_seeded', 0 ) ) {
+			$editor_role = get_role( 'editor' );
+			if ( $editor_role ) {
+				$editor_role->add_cap( 'god_seo_edit_onpage' );
+				$editor_role->add_cap( 'god_seo_use_content_ai' );
+				$editor_role->add_cap( 'god_seo_manage_redirections' );
+			}
+			update_option( 'god_seo_roles_seeded', 1, false );
 		}
 	}
 }

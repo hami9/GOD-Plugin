@@ -286,7 +286,7 @@ class God_Seo_Schema {
 				if ( is_array( $faqs ) && ! empty( $faqs ) && God_Seo_Helper::is_post_publicly_readable( $post, false ) ) {
 					$faq_entities = array();
 					foreach ( $faqs as $f ) {
-						if ( ! empty( $f['question'] ) && ! empty( $f['answer'] ) ) {
+						if ( is_array( $f ) && ! empty( $f['question'] ) && ! empty( $f['answer'] ) ) {
 							$faq_entities[] = array(
 								'@type'          => 'Question',
 								'name'           => wp_strip_all_tags( $f['question'] ),
@@ -326,7 +326,10 @@ class God_Seo_Schema {
 				$global_templates = get_option( 'god_seo_schema_templates', array() );
 				if ( is_array( $global_templates ) ) {
 					foreach ( $global_templates as $gt ) {
-						$cond = isset( $gt['condition'] ) ? $gt['condition'] : '';
+						if ( ! is_array( $gt ) ) {
+							continue;
+						}
+						$cond  = isset( $gt['condition'] ) ? $gt['condition'] : '';
 						$match = ( 'entire_site' === $cond )
 							|| ( 'all_products' === $cond && 'product' === $post->post_type )
 							|| ( 'all_posts' === $cond && 'post' === $post->post_type )
@@ -477,7 +480,7 @@ class God_Seo_Schema {
 	 * @return array|null
 	 */
 	private function build_extra_schema_node( $post, $extra_item ) {
-		if ( empty( $extra_item['id'] ) ) {
+		if ( ! is_array( $extra_item ) || empty( $extra_item['id'] ) ) {
 			return null;
 		}
 		$catalog = self::get_schema_catalog();
@@ -622,9 +625,23 @@ class God_Seo_Schema {
 			}
 		}
 
+		if ( count( $items ) < 2 ) {
+			return null;
+		}
+
+		$bc_url = home_url( '/' );
+		if ( is_singular() ) {
+			$bc_url = (string) get_permalink();
+		} elseif ( is_category() || is_tag() || is_tax() ) {
+			$q_link = get_term_link( get_queried_object() );
+			if ( ! is_wp_error( $q_link ) ) {
+				$bc_url = (string) $q_link;
+			}
+		}
+
 		return array(
 			'@type'           => 'BreadcrumbList',
-			'@id'             => ( is_singular() ? get_permalink() : home_url( '/' ) ) . '#breadcrumb',
+			'@id'             => $bc_url . '#breadcrumb',
 			'itemListElement' => $items,
 		);
 	}

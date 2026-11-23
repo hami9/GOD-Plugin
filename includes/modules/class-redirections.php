@@ -83,7 +83,7 @@ class God_Seo_Redirections {
 			return;
 		}
 
-		$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
+		$raw_uri = isset( $_SERVER['REQUEST_URI'] ) ? (string) preg_replace( '/[\x00-\x1F\x7F]/', '', (string) wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
 		$path    = wp_parse_url( $raw_uri, PHP_URL_PATH );
 		if ( empty( $path ) ) {
 			return;
@@ -129,10 +129,11 @@ class God_Seo_Redirections {
 					$matched = true;
 				}
 			} elseif ( 'regex' === $match_type ) {
-				$delim_pattern = '#' . str_replace( '#', '\#', $source ) . '#i';
-				if ( @preg_match( $delim_pattern, $clean_path ) ) {
+				$delim_pattern = '#' . preg_replace( '/(?<!\\\\)#/', '\\#', $source ) . '#i';
+				if ( 1 === @preg_match( $delim_pattern, $clean_path ) ) {
 					$matched    = true;
-					$final_dest = @preg_replace( $delim_pattern, $target, $clean_path );
+					$replaced   = @preg_replace( $delim_pattern, $target, $clean_path );
+					$final_dest = is_string( $replaced ) ? $replaced : $target;
 				}
 			}
 
@@ -219,16 +220,18 @@ class God_Seo_Redirections {
 	public static function create_redirect( $source_url, $target_url, $header_code = 301, $match_type = 'exact' ) {
 		global $wpdb;
 		$table       = $wpdb->prefix . 'god_seo_redirections';
-		$clean_src   = sanitize_text_field( $source_url );
+		$clean_src   = trim( wp_strip_all_tags( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', (string) $source_url ) ) );
 		$clean_match = sanitize_key( $match_type );
 		$clean_code  = (int) $header_code;
 		$clean_dest  = ( 410 === $clean_code || 451 === $clean_code ) ? '' : esc_url_raw( $target_url );
 
-		// Prevent A <-> B redirect loops if a reverse redirect exists.
+		// Prevent A <-> B redirect loops only for same-host exact internal destinations.
 		if ( ! empty( $clean_dest ) ) {
+			$home_host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+			$dest_host = strtolower( (string) wp_parse_url( $clean_dest, PHP_URL_HOST ) );
 			$dest_path = wp_parse_url( $clean_dest, PHP_URL_PATH );
-			if ( ! empty( $dest_path ) ) {
-				$wpdb->delete( $table, array( 'source_url' => $dest_path ), array( '%s' ) );
+			if ( ( '' === $dest_host || $dest_host === $home_host ) && ! empty( $dest_path ) ) {
+				$wpdb->delete( $table, array( 'source_url' => $dest_path, 'match_type' => 'exact' ), array( '%s', '%s' ) );
 			}
 		}
 

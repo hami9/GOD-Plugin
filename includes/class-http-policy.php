@@ -343,12 +343,27 @@ class God_Seo_Http_Policy {
 			}
 			$code = (int) wp_remote_retrieve_response_code( $resp );
 			$loc  = wp_remote_retrieve_header( $resp, 'location' );
-			if ( $follow && $code >= 300 && $code < 400 && $loc ) {
+			if ( $follow && in_array( $code, array( 301, 302, 303, 307, 308 ), true ) && $loc ) {
 				$next   = WP_Http::make_absolute_url( is_array( $loc ) ? end( $loc ) : $loc, $current );
 				$hops[] = array(
 					'url'    => $current,
 					'status' => $code,
 				);
+				$cur_p  = wp_parse_url( $current );
+				$nxt_p  = wp_parse_url( $next );
+				$cur_o  = strtolower( ( isset( $cur_p['scheme'] ) ? $cur_p['scheme'] : '' ) . '://' . ( isset( $cur_p['host'] ) ? $cur_p['host'] : '' ) . ':' . ( isset( $cur_p['port'] ) ? $cur_p['port'] : '' ) );
+				$nxt_o  = strtolower( ( isset( $nxt_p['scheme'] ) ? $nxt_p['scheme'] : '' ) . '://' . ( isset( $nxt_p['host'] ) ? $nxt_p['host'] : '' ) . ':' . ( isset( $nxt_p['port'] ) ? $nxt_p['port'] : '' ) );
+				if ( $cur_o !== $nxt_o && ! empty( $args['headers'] ) && is_array( $args['headers'] ) ) {
+					foreach ( array_keys( $args['headers'] ) as $hk ) {
+						if ( in_array( strtolower( (string) $hk ), array( 'authorization', 'cookie' ), true ) ) {
+							unset( $args['headers'][ $hk ] );
+						}
+					}
+				}
+				if ( in_array( $code, array( 301, 302, 303 ), true ) && ( empty( $args['method'] ) || 'HEAD' !== strtoupper( (string) $args['method'] ) ) ) {
+					$args['method'] = 'GET';
+					unset( $args['body'] );
+				}
 				$current = $next;
 				continue;
 			}

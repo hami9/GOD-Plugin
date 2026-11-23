@@ -58,7 +58,7 @@ class God_Seo_Rest_Api {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'handle_ai_visibility_scan' ),
-				'permission_callback' => array( $this, 'can_use_ai' ),
+				'permission_callback' => array( $this, 'can_view_ai_visibility' ),
 			)
 		);
 
@@ -88,7 +88,7 @@ class God_Seo_Rest_Api {
 			array(
 				'methods'             => 'POST',
 				'callback'            => array( $this, 'handle_redirections' ),
-				'permission_callback' => array( $this, 'can_manage' ),
+				'permission_callback' => array( $this, 'can_manage_redirections' ),
 			)
 		);
 
@@ -153,12 +153,30 @@ class God_Seo_Rest_Api {
 	}
 
 	/**
-	 * Permission check for AI and editor endpoints.
+	 * Permission check for AI and editor endpoints (respects Role Manager capabilities).
 	 *
 	 * @return bool
 	 */
 	public function can_use_ai() {
-		return current_user_can( 'edit_posts' ) || current_user_can( 'god_seo_use_content_ai' );
+		return current_user_can( 'manage_options' ) || current_user_can( 'god_seo_use_content_ai' );
+	}
+
+	/**
+	 * Permission check for AI Visibility scanning endpoint.
+	 *
+	 * @return bool
+	 */
+	public function can_view_ai_visibility() {
+		return current_user_can( 'manage_options' ) || current_user_can( 'god_seo_view_ai_visibility' );
+	}
+
+	/**
+	 * Permission check for redirection and 404 routes.
+	 *
+	 * @return bool
+	 */
+	public function can_manage_redirections() {
+		return current_user_can( 'manage_options' ) || current_user_can( 'god_seo_manage_redirections' ) || current_user_can( 'god_seo_manage_404' );
 	}
 
 	/**
@@ -225,7 +243,12 @@ class God_Seo_Rest_Api {
 			}
 
 			if ( 'god_seo_ai' === $group && 'base_url' === $clean_k ) {
-				$url = esc_url_raw( is_array( $v ) ? '' : trim( (string) $v ) );
+				$raw_url = is_array( $v ) ? '' : trim( (string) $v );
+				if ( '' === $raw_url ) {
+					$current['base_url'] = '';
+					continue;
+				}
+				$url = esc_url_raw( $raw_url );
 				if ( '' === $url ) {
 					continue;
 				}
@@ -243,7 +266,16 @@ class God_Seo_Rest_Api {
 			}
 
 			if ( is_array( $v ) ) {
-				$current[ $clean_k ] = array_map( 'sanitize_text_field', $v );
+				$clean_arr = array();
+				foreach ( $v as $sub_k => $sub_v ) {
+					$sk = is_int( $sub_k ) ? $sub_k : sanitize_key( (string) $sub_k );
+					if ( is_array( $sub_v ) ) {
+						$clean_arr[ $sk ] = array_map( 'sanitize_text_field', array_map( 'strval', $sub_v ) );
+					} else {
+						$clean_arr[ $sk ] = sanitize_text_field( (string) $sub_v );
+					}
+				}
+				$current[ $clean_k ] = $clean_arr;
 			} else {
 				$current[ $clean_k ] = sanitize_textarea_field( (string) $v );
 			}
@@ -255,7 +287,9 @@ class God_Seo_Rest_Api {
 		} else {
 			update_option( $group, $current );
 		}
-		flush_rewrite_rules();
+		if ( in_array( $group, array( 'god_seo_options', 'god_seo_sitemap', 'god_seo_llms' ), true ) ) {
+			flush_rewrite_rules();
+		}
 
 		if ( class_exists( 'God_Seo_Integrations' ) && God_Seo_Helper::get_opt( 'god_seo_options', 'wp_rocket_auto_purge', 1 ) ) {
 			God_Seo_Integrations::purge_wp_rocket_cache();
@@ -301,7 +335,11 @@ class God_Seo_Rest_Api {
 			}
 		}
 
-		return rest_ensure_response( god_seo()->ai->check_credit( $api_key, $base_url ) );
+		$res = god_seo()->ai->check_credit( $api_key, $base_url );
+		if ( ! current_user_can( 'manage_options' ) && is_array( $res ) ) {
+			$res['credit'] = null;
+		}
+		return rest_ensure_response( $res );
 	}
 
 	/**
@@ -410,21 +448,34 @@ class God_Seo_Rest_Api {
 		$sub_action = sanitize_key( (string) $request->get_param( 'sub_action' ) );
 		$table      = $wpdb->prefix . 'god_seo_redirections';
 
-		if ( 'delete' === $sub_action ) {
-			$id = (int) $request->get_param( 'id' );
-			$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
-			return rest_ensure_response( array( 'success' => true, 'message' => 'ریدایرکت حذف شد.' ) );
-		}
-
 		if ( 'clear_404' === $sub_action ) {
+			if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'god_seo_manage_404' ) ) {
+				return new WP_Error( 'god_seo_forbidden', 'دسترسی کافی برای پاکسازی لاگ ۴۰۴ ندارید.', array( 'status' => 403 ) );
+			}
 			$t404 = $wpdb->prefix . 'god_seo_404_logs';
 			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$wpdb->query( "TRUNCATE TABLE {$t404}" );
 			return rest_ensure_response( array( 'success' => true, 'message' => 'تمام لاگ‌های خطای ۴۰۴ پاکسازی شد.' ) );
 		}
 
-		$source = sanitize_text_field( (string) $request->get_param( 'source_url' ) );
-		$target = esc_url_raw( (string) $request->get_param( 'target_url' ), array( 'http', 'https' ) );
+		if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'god_seo_manage_redirections' ) ) {
+			return new WP_Error( 'god_seo_forbidden', 'دسترسی کافی برای مدیریت تغییر مسیرها ندارید.', array( 'status' => 403 ) );
+		}
+
+		if ( 'delete' === $sub_action ) {
+			$id = (int) $request->get_param( 'id' );
+			$wpdb->delete( $table, array( 'id' => $id ), array( '%d' ) );
+			if ( method_exists( 'God_Seo_Redirections', 'flush_rules_cache' ) ) {
+				God_Seo_Redirections::flush_rules_cache();
+			} elseif ( method_exists( 'God_Seo_Redirections', 'invalidate_cache' ) ) {
+				God_Seo_Redirections::invalidate_cache();
+			}
+			return rest_ensure_response( array( 'success' => true, 'message' => 'ریدایرکت حذف شد.' ) );
+		}
+
+		$raw_src = (string) $request->get_param( 'source_url' );
+		$source  = trim( wp_strip_all_tags( (string) preg_replace( '/[\x00-\x1F\x7F]/', '', $raw_src ) ) );
+		$target  = esc_url_raw( (string) $request->get_param( 'target_url' ), array( 'http', 'https' ) );
 		$code   = (int) $request->get_param( 'header_code' );
 		$match  = sanitize_key( (string) $request->get_param( 'match_type' ) );
 		if ( ! in_array( $code, array( 301, 302, 307, 308, 410, 451 ), true ) ) {

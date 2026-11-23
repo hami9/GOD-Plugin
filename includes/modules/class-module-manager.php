@@ -365,8 +365,8 @@ class God_Seo_Module_Manager {
 			}
 		}
 
-		// Always boot PRO extensions (Taxonomy SEO, Quick Edit, Bulk Actions, CSV, Status) and Integrations.
-		if ( class_exists( 'God_Seo_Pro_Extensions' ) ) {
+		// Boot PRO extensions (when active) and Integrations.
+		if ( $this->is_active( 'pro-extensions' ) && class_exists( 'God_Seo_Pro_Extensions' ) ) {
 			$this->instances['pro-extensions'] = new God_Seo_Pro_Extensions();
 		}
 		if ( class_exists( 'God_Seo_Integrations' ) ) {

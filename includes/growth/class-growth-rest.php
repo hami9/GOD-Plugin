@@ -388,7 +388,7 @@ class God_Seo_Growth_Rest {
 				'message' => 'ماژول نمایه‌سازی فوری فعال نیست.',
 			);
 		}
-		$report = God_Seo_Growth_Data::cached( 'report_index', array( 'God_Seo_Growth_Audits', 'report_index_coverage' ), false, 6 * HOUR_IN_SECONDS );
+		$report = God_Seo_Growth_Data::cached( 'report_index_' . God_Seo_Growth_Data::$range, array( 'God_Seo_Growth_Audits', 'report_index_coverage' ), false, 6 * HOUR_IN_SECONDS );
 		$urls   = array();
 		foreach ( $report['sections'] as $sec ) {
 			if ( 'table' === $sec['type'] ) {
@@ -405,10 +405,12 @@ class God_Seo_Growth_Rest {
 				'message' => 'URL در خطری برای ارسال وجود ندارد.',
 			);
 		}
-		$res = God_Seo_Instant_Indexing::submit_urls( array_slice( $urls, 0, 100 ), true );
+		$batch = array_slice( $urls, 0, 100 );
+		$res   = God_Seo_Instant_Indexing::submit_urls( $batch, true );
+		$ok    = is_array( $res ) && ! empty( $res['success'] );
 		return array(
-			'ok'      => true,
-			'message' => count( $urls ) . ' URL به IndexNow (بینگ، یاندکس و…) ارسال شد.' . ( is_array( $res ) && isset( $res['message'] ) ? ' ' . $res['message'] : '' ),
+			'ok'      => $ok,
+			'message' => ( $ok ? count( $batch ) . ' URL به IndexNow ارسال شد.' : 'ارسال به IndexNow ناموفق بود.' ) . ( is_array( $res ) && isset( $res['message'] ) ? ' ' . $res['message'] : '' ),
 		);
 	}
 
@@ -419,6 +421,13 @@ class God_Seo_Growth_Rest {
 	 * @return array
 	 */
 	private function geo_scan( $prompt ) {
+		$prompt = trim( sanitize_text_field( (string) $prompt ) );
+		if ( '' === $prompt ) {
+			return array(
+				'ok'      => false,
+				'message' => 'لطفاً عبارت یا سوال جستجو را وارد کنید.',
+			);
+		}
 		$ai = god_seo()->ai->get_settings();
 		if ( ! God_Seo_Growth_Ai::enabled() ) {
 			return array(
@@ -433,11 +442,14 @@ class God_Seo_Growth_Rest {
 				'message' => 'ماژول دیده‌شدن در هوش مصنوعی غیرفعال است.',
 			);
 		}
-		$rec = $mod->run_visibility_scan( sanitize_text_field( $prompt ), ! empty( $ai['analysis_model'] ) ? $ai['analysis_model'] : 'gpt-4o-mini', 'IR' );
+		$rec = $mod->run_visibility_scan( $prompt, ! empty( $ai['analysis_model'] ) ? $ai['analysis_model'] : 'gpt-4o-mini', 'IR' );
 		God_Seo_Growth_Data::flush_cache();
+		$live_ok = ! empty( $rec['live_api'] );
 		return array(
-			'ok'      => true,
-			'message' => 'امتیاز دیده‌شدن: ' . $rec['visibility_score'] . ' — ' . ( $rec['mentioned'] ? 'برند منشن شد' : 'برند منشن نشد' ) . ( $rec['competitors_found'] ? ' — رقبا: ' . $rec['competitors_found'] : '' ),
+			'ok'      => $live_ok,
+			'message' => $live_ok
+				? ( 'امتیاز دیده‌شدن: ' . $rec['visibility_score'] . ' — ' . ( $rec['mentioned'] ? 'برند منشن شد' : 'برند منشن نشد' ) . ( $rec['competitors_found'] ? ' — رقبا: ' . $rec['competitors_found'] : '' ) )
+				: 'ارتباط زنده با سرور هوش مصنوعی برقرار نشد و اسکن در داشبورد ثبت نشد.',
 			'output'  => isset( $rec['response_transcript'] ) ? $rec['response_transcript'] : '',
 		);
 	}

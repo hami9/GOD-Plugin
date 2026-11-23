@@ -306,10 +306,10 @@ class God_Seo_Security_Loader {
 			}
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification
-		if ( ! empty( $_COOKIE[ self::RECOVERY_COOKIE ] ) ) {
+		if ( ! empty( $_COOKIE[ self::RECOVERY_COOKIE ] ) && is_string( $_COOKIE[ self::RECOVERY_COOKIE ] ) ) {
 			$stored = (string) get_option( self::RECOVERY_OPTION, '' );
 			// Recovery cookie validates against the transient-backed HMAC issued by activate_recovery_session().
-			$cookie_val = sanitize_text_field( wp_unslash( (string) $_COOKIE[ self::RECOVERY_COOKIE ] ) );
+			$cookie_val = sanitize_text_field( wp_unslash( $_COOKIE[ self::RECOVERY_COOKIE ] ) );
 			if ( '' !== $stored && '' !== $cookie_val ) {
 				$active_sig = (string) get_transient( 'god_sec_recovery_pass_sig' );
 				if ( '' !== $active_sig && hash_equals( $active_sig, $cookie_val ) ) {

@@ -94,15 +94,18 @@ class God_Seo_Security_Firewall {
 			if ( 'POST' === $method && ! empty( $_POST ) && ! is_user_logged_in() ) { // phpcs:ignore
 				$post_raw = substr( wp_json_encode( wp_unslash( $_POST ) ), 0, 8192 ); // phpcs:ignore
 			}
-			$ctx = array(
+			$req_path = (string) wp_parse_url( preg_replace( '#^/+#', '/', $uri ), PHP_URL_PATH );
+			$script   = isset( $_SERVER['SCRIPT_NAME'] ) ? basename( (string) wp_unslash( $_SERVER['SCRIPT_NAME'] ) ) : ''; // phpcs:ignore
+			$ctx      = array(
 				'ip'            => God_Seo_Security_Loader::client_ip(),
 				'uri'           => $uri,
+				'path'          => $req_path,
 				'query'         => $query,
 				'method'        => $method,
 				'ua'            => $ua,
 				'post_raw'      => (string) $post_raw,
 				'is_admin_path' => is_admin() && ! wp_doing_ajax(),
-				'is_login_path' => false !== stripos( $uri, 'wp-login.php' ),
+				'is_login_path' => ( 'wp-login.php' === $script || 1 === preg_match( '#^/wp-login\.php(?:/|$)#i', $req_path ) ),
 				'is_user_admin' => current_user_can( 'manage_options' ),
 				'is_editor'     => current_user_can( 'edit_posts' ),
 				'safe_mode'     => God_Seo_Security_Loader::is_safe_mode(),
@@ -113,9 +116,14 @@ class God_Seo_Security_Firewall {
 			return array( 'allow' => true, 'code' => 'safe_mode' );
 		}
 
-		$s     = God_Seo_Security_Data::settings();
-		$rules = God_Seo_Security_Data::active_rules();
-		$ip    = isset( $ctx['ip'] ) ? (string) $ctx['ip'] : '';
+		$s        = God_Seo_Security_Data::settings();
+		$rules    = God_Seo_Security_Data::active_rules();
+		$ip       = isset( $ctx['ip'] ) ? (string) $ctx['ip'] : '';
+		$raw_uri  = isset( $ctx['uri'] ) ? (string) $ctx['uri'] : '/';
+		$req_path = isset( $ctx['path'] ) ? (string) $ctx['path'] : (string) wp_parse_url( preg_replace( '#^/+#', '/', $raw_uri ), PHP_URL_PATH );
+		if ( '' === $req_path ) {
+			$req_path = '/';
+		}
 
 		// 1. Whitelist always wins over bans/WAF.
 		$whitelisted = false;
@@ -147,8 +155,14 @@ class God_Seo_Security_Firewall {
 			}
 		}
 
-		// 3. Admin / Login IP Allowlist Lock (only active when at least 1 allow rule exists to prevent lockout).
-		if ( ! empty( $s['admin_ip_allowlist_only'] ) && ! empty( $rules['allow'] ) && ( ! empty( $ctx['is_admin_path'] ) || ! empty( $ctx['is_login_path'] ) ) ) {
+		// 3. Admin / Login / Custom Login / Staff Portal IP Allowlist Lock (only active when >= 1 allow rule exists).
+		$custom_slug   = ! empty( $s['hide_wp_login'] ) && ! empty( $s['custom_login_slug'] ) ? trim( (string) $s['custom_login_slug'], '/' ) : '';
+		$staff_prefix  = trim( (string) $s['staff_portal_prefix'], '/' ) ?: 'god-staff';
+		$trimmed_path  = trim( $req_path, '/' );
+		$is_auth_route = ! empty( $ctx['is_admin_path'] ) || ! empty( $ctx['is_login_path'] )
+			|| ( '' !== $custom_slug && $trimmed_path === $custom_slug )
+			|| ( '' !== $staff_prefix && ( $trimmed_path === $staff_prefix || 0 === strpos( $trimmed_path, $staff_prefix . '/' ) ) );
+		if ( ! empty( $s['admin_ip_allowlist_only'] ) && ! empty( $rules['allow'] ) && $is_auth_route ) {
 			return array(
 				'allow'    => false,
 				'status'   => 403,
@@ -160,10 +174,13 @@ class God_Seo_Security_Firewall {
 
 		// 4. Panic Lockdown Mode (blocks unauthenticated write requests / XML-RPC / sensitive mutations while admins keep working).
 		if ( ! empty( $s['panic_lockdown'] ) && empty( $ctx['is_user_admin'] ) ) {
-			$method = isset( $ctx['method'] ) ? strtoupper( $ctx['method'] ) : 'GET';
-			$uri    = isset( $ctx['uri'] ) ? (string) $ctx['uri'] : '';
-			$is_log = ! empty( $ctx['is_login_path'] );
-			if ( $is_log || ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && false === strpos( $uri, 'god_seo_collect' ) ) ) {
+			$method          = isset( $ctx['method'] ) ? strtoupper( $ctx['method'] ) : 'GET';
+			$is_log          = ! empty( $ctx['is_login_path'] );
+			$is_collect_rest = (bool) preg_match( '#/(?:wp-json/)?god-seo/v1/growth/collect/?$#i', $req_path );
+			// phpcs:ignore WordPress.Security.NonceVerification
+			$ajax_action     = ( wp_doing_ajax() && isset( $_REQUEST['action'] ) && is_string( $_REQUEST['action'] ) ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
+			$is_collect_req  = $is_collect_rest || ( wp_doing_ajax() && 'god_seo_collect' === $ajax_action );
+			if ( $is_log || ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && ! $is_collect_req ) ) {
 				return array(
 					'allow'    => false,
 					'status'   => 503,
@@ -193,10 +210,12 @@ class God_Seo_Security_Firewall {
 	 * @return array
 	 */
 	public static function detect_waf_threat( $ctx, $s ) {
-		$uri   = rawurldecode( (string) ( isset( $ctx['uri'] ) ? $ctx['uri'] : '' ) );
-		$query = urldecode( (string) ( isset( $ctx['query'] ) ? $ctx['query'] : '' ) );
-		$ua    = (string) ( isset( $ctx['ua'] ) ? $ctx['ua'] : '' );
-		$path  = (string) wp_parse_url( $uri, PHP_URL_PATH );
+		$uri      = rawurldecode( (string) ( isset( $ctx['uri'] ) ? $ctx['uri'] : '' ) );
+		$uri_norm = (string) preg_replace( '#^/+#', '/', $uri );
+		$query    = urldecode( (string) ( isset( $ctx['query'] ) ? $ctx['query'] : '' ) );
+		$ua       = (string) ( isset( $ctx['ua'] ) ? $ctx['ua'] : '' );
+		$parsed   = wp_parse_url( $uri_norm, PHP_URL_PATH );
+		$path     = is_string( $parsed ) && '' !== $parsed ? $parsed : (string) strtok( $uri_norm, '?' );
 
 		if ( ! empty( $s['waf_block_probes'] ) ) {
 			$probe_patterns = array(
@@ -360,6 +379,7 @@ class God_Seo_Security_Firewall {
 		$banned = false;
 		if ( $score >= $threshold ) {
 			God_Seo_Security_Data::add_rule( 'block', $ip, 'مسدودسازی خودکار مشکوک (' . $score . ' امتیاز): ' . $reason, 'waf', 60 );
+			delete_transient( $key );
 			$banned = true;
 		}
 		return array(

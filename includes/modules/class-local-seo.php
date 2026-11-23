@@ -66,6 +66,7 @@ class God_Seo_Local_Seo {
 	 */
 	public static function build_organization_node() {
 		$local = get_option( 'god_seo_local', array() );
+		$local = is_array( $local ) ? $local : array();
 		$type  = ! empty( $local['business_type'] ) ? $local['business_type'] : 'LocalBusiness';
 		$name  = ! empty( $local['business_name'] ) ? $local['business_name'] : get_bloginfo( 'name' );
 
@@ -158,14 +159,25 @@ class God_Seo_Local_Seo {
 	 */
 	public function render_contact_shortcode() {
 		$local = get_option( 'god_seo_local', array() );
+		$local = is_array( $local ) ? $local : array();
 		$name  = ! empty( $local['business_name'] ) ? $local['business_name'] : get_bloginfo( 'name' );
+		$addr  = implode(
+			'، ',
+			array_filter(
+				array(
+					isset( $local['province'] ) ? trim( (string) $local['province'] ) : '',
+					isset( $local['city'] ) ? trim( (string) $local['city'] ) : '',
+					isset( $local['street_address'] ) ? trim( (string) $local['street_address'] ) : '',
+				)
+			)
+		);
 
 		ob_start();
 		?>
 		<div class="god-seo-local-card" dir="rtl" style="padding:20px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;line-height:1.8;">
 			<h3 style="margin-top:0;"><?php echo esc_html( $name ); ?></h3>
-			<?php if ( ! empty( $local['street_address'] ) ) : ?>
-				<div><strong>آدرس:</strong> <?php echo esc_html( $local['province'] . '، ' . $local['city'] . '، ' . $local['street_address'] ); ?></div>
+			<?php if ( '' !== $addr ) : ?>
+				<div><strong>آدرس:</strong> <?php echo esc_html( $addr ); ?></div>
 			<?php endif; ?>
 			<?php if ( ! empty( $local['phone'] ) ) : ?>
 				<div><strong>تلفن تماس:</strong> <a href="tel:<?php echo esc_attr( $local['phone'] ); ?>"><?php echo esc_html( $local['phone'] ); ?></a></div>

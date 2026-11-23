@@ -276,7 +276,7 @@ class God_Seo_Growth_Tracker {
 	 * @return string
 	 */
 	private static function token( $v, $max ) {
-		return substr( preg_replace( '/[^\p{L}\p{N}.\-_\/: ]/u', '', (string) $v ), 0, $max );
+		return mb_substr( (string) preg_replace( '/[^\p{L}\p{N}.\-_\/: ]/u', '', (string) $v ), 0, (int) $max, 'UTF-8' );
 	}
 
 	/**
@@ -332,7 +332,7 @@ class God_Seo_Growth_Tracker {
 				$row['u']  = empty( $d['u'] ) ? 0 : 1;
 				$row['ns'] = empty( $d['ns'] ) ? 0 : 1;
 				if ( ! empty( $d['ub'] ) && is_string( $d['ub'] ) && '/' === $d['ub'][0] ) {
-					$row['ub'] = substr( preg_replace( '/[\x00-\x20\x7F<>"\'\\\\]/', '', $d['ub'] ), 0, 190 );
+					$row['ub'] = mb_substr( (string) preg_replace( '/[\x00-\x20\x7F<>"\'\\\\]/', '', $d['ub'] ), 0, 190, 'UTF-8' );
 				}
 				foreach ( array( 'br' => 16, 'os' => 16, 'lg' => 5, 'tz' => 40, 'uc' => 60, 'rh' => 60 ) as $k => $max ) {
 					if ( ! empty( $d[ $k ] ) ) {
@@ -540,7 +540,7 @@ class God_Seo_Growth_Tracker {
 				't'   => 'g',
 				'day' => current_time( 'Y-m-d' ),
 				'ts'  => time(),
-				'p'   => substr( $path, 0, 190 ),
+				'p'   => mb_substr( (string) $path, 0, 190, 'UTF-8' ),
 				'd'   => wp_is_mobile() ? 'm' : 'd',
 				'c'   => 'direct',
 				's'   => '',
@@ -965,12 +965,16 @@ class God_Seo_Growth_Tracker {
 		$cur = get_option( 'god_seo_growth_live', array() );
 		$cur = is_array( $cur ) ? $cur : array();
 		foreach ( $live as $sid => $a ) {
-			if ( $a[0] >= $cut && ( ! isset( $cur[ $sid ] ) || $a[0] >= $cur[ $sid ][0] ) ) {
+			if ( ! is_array( $a ) || ! isset( $a[0] ) ) {
+				continue;
+			}
+			$cur_ts = ( isset( $cur[ $sid ] ) && is_array( $cur[ $sid ] ) && isset( $cur[ $sid ][0] ) ) ? (int) $cur[ $sid ][0] : 0;
+			if ( (int) $a[0] >= $cut && ( ! isset( $cur[ $sid ] ) || (int) $a[0] >= $cur_ts ) ) {
 				$cur[ $sid ] = $a;
 			}
 		}
 		foreach ( $cur as $sid => $a ) {
-			if ( ! is_array( $a ) || $a[0] < $cut ) {
+			if ( ! is_array( $a ) || ! isset( $a[0] ) || (int) $a[0] < $cut ) {
 				unset( $cur[ $sid ] );
 			}
 		}
@@ -978,7 +982,7 @@ class God_Seo_Growth_Tracker {
 			uasort(
 				$cur,
 				function ( $x, $y ) {
-					return $y[0] - $x[0];
+					return (int) $y[0] - (int) $x[0];
 				}
 			);
 			$cur = array_slice( $cur, 0, self::LIVE_MAX, true );
@@ -1056,7 +1060,7 @@ class God_Seo_Growth_Tracker {
 			return;
 		}
 		$settings = God_Seo_Growth_Data::settings();
-		if ( ! empty( $settings['stats_cookieless'] ) || empty( $_COOKIE['god_seo_src'] ) ) {
+		if ( ! empty( $settings['stats_cookieless'] ) || empty( $_COOKIE['god_seo_src'] ) || ! is_string( $_COOKIE['god_seo_src'] ) ) {
 			return;
 		}
 		$parts = explode( '|', sanitize_text_field( rawurldecode( wp_unslash( $_COOKIE['god_seo_src'] ) ) ) ); // phpcs:ignore
@@ -1065,7 +1069,7 @@ class God_Seo_Growth_Tracker {
 		}
 		$order->update_meta_data( '_god_seo_channel', sanitize_key( $parts[0] ) );
 		$order->update_meta_data( '_god_seo_source', substr( sanitize_key( $parts[1] ), 0, 24 ) );
-		$order->update_meta_data( '_god_seo_landing', substr( $parts[2], 0, 190 ) );
+		$order->update_meta_data( '_god_seo_landing', mb_substr( (string) $parts[2], 0, 190, 'UTF-8' ) );
 		$order->save_meta_data();
 	}
 
