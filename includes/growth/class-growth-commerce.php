@@ -180,7 +180,7 @@ class God_Seo_Growth_Commerce {
 
 		if ( class_exists( '\Automattic\WooCommerce\Utilities\OrderUtil' ) ) {
 			$hpos = \Automattic\WooCommerce\Utilities\OrderUtil::custom_orders_table_usage_is_enabled();
-			$c[]  = God_Seo_Growth_Report::check( $hpos ? 'pass' : 'warn', 'HPOS (ذخیره‌سازی سفارش با کارایی بالا)', $hpos ? 'فعال' : 'غیرفعال', 'HPOS سرعت پنل و کوئری سفارش‌ها را بهتر می‌کند (تب سرعت را ببینید).', $P( 'medium', array( 'CX' ) ) );
+			$c[]  = God_Seo_Growth_Report::check( $hpos ? 'pass' : 'warn', 'HPOS (ذخیره‌سازی سفارش با کارایی بالا)', $hpos ? 'فعال' : 'غیرفعال', 'HPOS سرعت پنل و کوئری سفارش‌ها را بهتر می‌کند (تب سرعت را ببینید).', array( 'priority' => 'medium', 'tags' => array( 'CX' ), 'tab' => 'speed' ) );
 		}
 		$r->checks( 'سلامت سئو فروشگاه', $c );
 

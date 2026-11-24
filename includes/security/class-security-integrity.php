@@ -229,8 +229,11 @@ class God_Seo_Security_Integrity {
 		$clean = ( '__MISSING__' === $prev ) ? '' : preg_replace( '/# BEGIN god-security-uploads.*?# END god-security-uploads\s*/s', '', $prev );
 		$next  = rtrim( $clean ) . ( '' !== trim( $clean ) ? "\n\n" : '' ) . $rule . "\n";
 
+		if ( file_exists( $hta ) && ! is_writable( $hta ) ) {
+			@chmod( $hta, 0644 ); // phpcs:ignore
+		}
 		if ( false === @file_put_contents( $hta, $next ) ) { // phpcs:ignore
-			return array( 'ok' => false, 'message' => 'خطا در نوشتن فایل .htaccess در پوشه آپلودها.' );
+			return array( 'ok' => false, 'message' => 'خطا در نوشتن فایل .htaccess در پوشه آپلودها (سطح دسترسی فایل یا پوشه uploads را بررسی کنید).' );
 		}
 
 		God_Seo_Security_Data::log_event( 'uploads_hardened', 'low', 'قانون مسدودسازی اجرای PHP در پوشه uploads اعمال و نسخه پشتیبان ذخیره شد.' );

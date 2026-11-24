@@ -25,7 +25,7 @@
 	const allowed = (item) => aiOn || !item.ai; // AI is an optional layer: hide AI-only buttons when it's off.
 
 	function download(file) {
-		const blob = new Blob([file.content], { type: 'text/csv;charset=utf-8' });
+		const blob = new Blob([file.content], { type: file.mime || 'text/csv;charset=utf-8' });
 		const a = h('a', { href: URL.createObjectURL(blob), download: file.filename });
 		document.body.appendChild(a);
 		a.click();
@@ -69,16 +69,62 @@
 	}
 
 	async function api(path, opts, params) {
-		const res = await fetch(endpoint(path, params), Object.assign({
-			credentials: 'same-origin',
-			headers: { 'X-WP-Nonce': cfg.nonce, 'Content-Type': 'application/json' }
-		}, opts || {}));
-		let data = null;
-		try { data = await res.json(); } catch (e) { /* non-JSON */ }
-		if (!res.ok) {
+		try {
+			const res = await fetch(endpoint(path, params), Object.assign({
+				credentials: 'same-origin',
+				headers: { 'X-WP-Nonce': cfg.nonce, 'Content-Type': 'application/json' }
+			}, opts || {}));
+			let data = null;
+			try { data = await res.json(); } catch (e) { /* non-JSON */ }
+			if (res.ok && data !== null) {
+				return data;
+			}
+			// Fallback to admin-ajax.php if host WAF/ModSecurity/rewrite blocks REST endpoint.
+			if (cfg.ajax) {
+				return await apiAjaxFallback(path, opts, params, (data && data.message) || ('HTTP ' + res.status));
+			}
 			throw new Error((data && data.message) || ('HTTP ' + res.status));
+		} catch (netErr) {
+			if (cfg.ajax) {
+				return await apiAjaxFallback(path, opts, params, netErr.message);
+			}
+			throw netErr;
 		}
-		return data;
+	}
+
+	async function apiAjaxFallback(path, opts, params, primaryErr) {
+		if (path === 'action') {
+			const fd = new URLSearchParams();
+			fd.set('action', 'god_seo_growth_action');
+			fd.set('nonce', cfg.nonce);
+			fd.set('payload', (opts && opts.body) || '{}');
+			const r = await fetch(cfg.ajax, { method: 'POST', credentials: 'same-origin', body: fd });
+			const d = await r.json().catch(() => null);
+			if (r.ok && d && typeof d === 'object') return d;
+			throw new Error((d && d.data && d.data.message) || primaryErr);
+		}
+		if (path.startsWith('report/')) {
+			const u = new URL(cfg.ajax, window.location.href);
+			u.searchParams.set('action', 'god_seo_growth_report');
+			u.searchParams.set('nonce', cfg.nonce);
+			u.searchParams.set('report_id', decodeURIComponent(path.slice(7)));
+			Object.keys(params || {}).forEach((k) => u.searchParams.set(k, params[k]));
+			const r = await fetch(u.toString(), { credentials: 'same-origin' });
+			const d = await r.json().catch(() => null);
+			if (r.ok && d && typeof d === 'object' && !d.data) return d;
+			throw new Error((d && d.data && d.data.message) || primaryErr);
+		}
+		throw new Error(primaryErr);
+	}
+
+	function showInlineStatus(msg, isBad) {
+		let box = document.getElementById('gsg-inline-status');
+		if (!box) {
+			box = h('div', { id: 'gsg-inline-status', class: 'gsg-note', role: 'status' });
+			main.prepend(box);
+		}
+		box.className = 'gsg-note gsg-inline-status ' + (isBad ? 'is-bad' : 'is-good');
+		box.replaceChildren(h('p', { text: msg }));
 	}
 
 	function showOutput(title, text) {
@@ -92,13 +138,16 @@
 		try {
 			const payload = Object.assign({ range: range }, args || {});
 			const res = await api('action', { method: 'POST', body: JSON.stringify({ action: action, args: payload }) });
-			toast(res.message || (res.ok ? 'انجام شد.' : 'ناموفق'), !res.ok);
-			if (res.download) { download(res.download); return res; }
+			const msg = res.message || (res.ok ? 'انجام شد.' : 'ناموفق');
+			toast(msg, !res.ok);
+			if (res.download) { download(res.download); showInlineStatus(msg, false); return res; }
 			if (res.output) showOutput(res.message, res.output);
 			if (res.ok && (res.refresh || !res.output)) await load(current, true);
+			showInlineStatus(msg, !res.ok);
 			return res;
 		} catch (e) {
 			toast('خطا: ' + e.message, true);
+			showInlineStatus('خطا در اجرای عملیات: ' + e.message, true);
 		} finally {
 			if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); }
 		}

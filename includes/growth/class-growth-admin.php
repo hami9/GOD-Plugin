@@ -167,6 +167,7 @@ class God_Seo_Growth_Admin {
 			'GodSeoGrowth',
 			array(
 				'rest'  => esc_url_raw( rest_url( 'god-seo/v1/growth/' ) ),
+				'ajax'  => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
 				'nonce' => wp_create_nonce( 'wp_rest' ),
 				'ai'     => God_Seo_Growth_Ai::enabled(),
 				'logos'  => array(

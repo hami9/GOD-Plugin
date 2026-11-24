@@ -559,7 +559,7 @@ class God_Seo_Growth_Content {
 		}
 		$n = count( (array) $images );
 		$c = array();
-		$c[] = God_Seo_Growth_Report::check( $no_alt / max( 1, $n ) < 0.1 ? 'pass' : 'warn', 'متن جایگزین (Alt)', $no_alt . ' از ' . $n . ' تصویر Alt ندارند.', 'از دکمه «Alt خودکار» (سریع) یا «Alt هوشمند با AI» استفاده کنید.', array( 'priority' => 'high' ) );
+		$c[] = God_Seo_Growth_Report::check( $no_alt / max( 1, $n ) < 0.1 ? 'pass' : 'warn', 'متن جایگزین (Alt)', $no_alt . ' از ' . $n . ' تصویر Alt ندارند.', 'از دکمه «Alt خودکار» (سریع) یا «Alt هوشمند با AI» استفاده کنید.', $no_alt ? array( 'priority' => 'high', 'action' => array( 'label' => 'Alt خودکار (سریع)', 'action' => 'fill_alt' ) ) : array( 'priority' => 'high' ) );
 		$c[] = God_Seo_Growth_Report::check( $heavy / max( 1, $n ) < 0.1 ? 'pass' : 'fail', 'حجم تصاویر', $heavy . ' تصویر بالای ۳۰۰KB.', 'قبل از آپلود فشرده کنید؛ بنر حداکثر ۲۰۰KB و تصویر محصول حداکثر ۱۰۰KB.', array( 'priority' => 'very_high', 'tags' => array( 'UI', 'LCP' ) ) );
 		$c[] = God_Seo_Growth_Report::check( 0 === $huge ? 'pass' : 'warn', 'ابعاد بیش از حد', $huge . ' تصویر عرض بیش از ۲۵۶۰px دارند.', 'تصاویر را حداکثر ۱۹۲۰px (بنر) و ۱۲۰۰px (محصول) آپلود کنید.', array( 'priority' => 'medium' ) );
 		$c[] = God_Seo_Growth_Report::check( $no_webp / max( 1, $n ) < 0.3 ? 'pass' : 'warn', 'فرمت مدرن (WebP/AVIF)', $no_webp . ' تصویر JPG/PNG نسخه WebP ندارند.', 'با افزونه تبدیل WebP یا CDN تصویر، نسخه WebP بسازید (GOD Rocket جایگزینی خودکار را انجام می‌دهد).', array( 'priority' => 'high' ) );

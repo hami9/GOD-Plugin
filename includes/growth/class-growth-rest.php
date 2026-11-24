@@ -61,6 +61,67 @@ class God_Seo_Growth_Rest {
 	 */
 	public function __construct() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
+		add_action( 'wp_ajax_god_seo_growth_action', array( $this, 'ajax_action' ) );
+		add_action( 'wp_ajax_god_seo_growth_report', array( $this, 'ajax_report' ) );
+	}
+
+	/**
+	 * Fallback admin-ajax handler when host WAF/ModSecurity blocks REST POST /growth/action.
+	 */
+	public function ajax_action() {
+		check_ajax_referer( 'wp_rest', 'nonce' );
+		if ( ! $this->can() ) {
+			wp_send_json_error( array( 'message' => 'دسترسی کافی ندارید.' ), 403 );
+		}
+		$raw  = isset( $_POST['payload'] ) ? (string) wp_unslash( $_POST['payload'] ) : ''; // phpcs:ignore
+		$body = json_decode( $raw, true );
+		if ( ! is_array( $body ) ) {
+			$body = array(
+				'action' => isset( $_POST['action_key'] ) ? sanitize_key( wp_unslash( $_POST['action_key'] ) ) : '', // phpcs:ignore
+				'args'   => array(),
+			);
+		}
+		$action = sanitize_key( (string) ( $body['action'] ?? '' ) );
+		$args   = isset( $body['args'] ) && is_array( $body['args'] ) ? $body['args'] : array();
+		God_Seo_Growth_Loader::maybe_upgrade();
+		try {
+			$res = $this->dispatch( $action, $args );
+		} catch ( Throwable $e ) {
+			$res = array( 'ok' => false, 'message' => 'خطا: ' . $e->getMessage() );
+		}
+		wp_send_json( $res );
+	}
+
+	/**
+	 * Fallback admin-ajax handler when host WAF/cache blocks REST GET /growth/report/*.
+	 */
+	public function ajax_report() {
+		check_ajax_referer( 'wp_rest', 'nonce' );
+		if ( ! $this->can() ) {
+			wp_send_json_error( array( 'message' => 'دسترسی کافی ندارید.' ), 403 );
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification
+		$id      = isset( $_GET['report_id'] ) ? sanitize_key( wp_unslash( $_GET['report_id'] ) ) : '';
+		$reports = self::reports();
+		if ( ! isset( $reports[ $id ] ) ) {
+			wp_send_json_error( array( 'message' => 'گزارش ناشناخته' ), 404 );
+		}
+		God_Seo_Growth_Loader::maybe_upgrade();
+		list( $cb, $ttl ) = $reports[ $id ];
+		// phpcs:ignore WordPress.Security.NonceVerification
+		$refresh = ! empty( $_GET['refresh'] );
+		// phpcs:ignore WordPress.Security.NonceVerification
+		$range = isset( $_GET['range'] ) ? (int) $_GET['range'] : 30;
+		if ( in_array( $range, array( 1, 7, 30, 90 ), true ) ) {
+			God_Seo_Growth_Data::$range = $range;
+		}
+		try {
+			$data = $ttl > 0 ? God_Seo_Growth_Data::cached( 'report_' . $id . '_' . God_Seo_Growth_Data::$range, $cb, $refresh, $ttl ) : call_user_func( $cb );
+			$data['cached_ttl'] = $ttl;
+			wp_send_json( $data );
+		} catch ( Throwable $e ) {
+			wp_send_json_error( array( 'message' => 'خطا در ساخت گزارش: ' . $e->getMessage() ), 500 );
+		}
 	}
 
 	/**

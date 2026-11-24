@@ -193,7 +193,7 @@ class God_Seo_Growth_Speed_Doctor {
 		if ( $home_res ) {
 			$hit = isset( $home_res['headers']['x-god-rocket-cache'] ) && 'HIT' === strtoupper( $home_res['headers']['x-god-rocket-cache'] );
 			$cdn = isset( $home_res['headers']['cf-cache-status'] ) && 'HIT' === strtoupper( $home_res['headers']['cf-cache-status'] );
-			$c[] = God_Seo_Growth_Report::check( $hit || $cdn ? 'pass' : ( $cache_on ? 'warn' : 'fail' ), 'آزمون HIT کش صفحه اصلی', $hit || $cdn ? 'درخواست دوم از کش سرو شد (HIT).' : 'درخواست دوم از کش سرو نشد (MISS). اگر صفحه پارامتر/کوکی خاص دارد یا تازه پاک شده، دوباره تست کنید.', 'مسیرهای استثنا و کوکی‌های استثنا را بررسی و پیش‌بارگذاری کش را اجرا کنید.', $P( 'very_high', array( 'UI' ) ) );
+			$c[] = God_Seo_Growth_Report::check( $hit || $cdn ? 'pass' : ( $cache_on ? 'warn' : 'fail' ), 'آزمون HIT کش صفحه اصلی', $hit || $cdn ? 'درخواست دوم از کش سرو شد (HIT).' : 'درخواست دوم از کش سرو نشد (MISS). اگر صفحه پارامتر/کوکی خاص دارد یا تازه پاک شده، دوباره تست کنید.', 'مسیرهای استثنا و کوکی‌های استثنا را بررسی و پیش‌بارگذاری کش را اجرا کنید.', array_merge( $P( 'very_high', array( 'UI' ) ), $hit || $cdn ? array() : array( 'action' => array( 'label' => 'پاکسازی و تست کش', 'action' => 'speed_fix', 'args' => array( 'fix' => 'purge_cache' ) ) ) ) );
 		}
 		if ( function_exists( 'wc_get_page_permalink' ) ) {
 			$ex      = (string) ( isset( $speed['exclude_cache_uris'] ) ? $speed['exclude_cache_uris'] : '' );
@@ -785,6 +785,16 @@ class God_Seo_Growth_Speed_Doctor {
 				$saved['enable_page_cache'] = 1;
 				$msg                        = 'کش صفحه GOD Rocket فعال شد.';
 				break;
+			case 'purge_cache':
+				if ( class_exists( 'God_Seo_Speed_Engine' ) ) {
+					God_Seo_Speed_Engine::purge_all();
+				}
+				God_Seo_Growth_Data::flush_cache();
+				return array(
+					'ok'      => true,
+					'refresh' => true,
+					'message' => 'کش صفحه و گزارش سرعت پاکسازی و بازآزمایی شد.',
+				);
 			case 'wc_exclusions':
 				if ( ! function_exists( 'wc_get_page_permalink' ) ) {
 					return array(
