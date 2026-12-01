@@ -253,6 +253,10 @@ class God_Seo_Security_Integrity {
 		$uploads = wp_upload_dir();
 		$dir     = ! empty( $uploads['basedir'] ) ? $uploads['basedir'] : ( WP_CONTENT_DIR . '/uploads' );
 		$hta     = trailingslashit( $dir ) . '.htaccess';
+		if ( file_exists( $hta ) && ! is_writable( $hta ) ) {
+			@chmod( $hta, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+			clearstatcache( true, $hta );
+		}
 
 		if ( '__MISSING__' === $bak ) {
 			if ( file_exists( $hta ) && ! @unlink( $hta ) ) { // phpcs:ignore

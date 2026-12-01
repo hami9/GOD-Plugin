@@ -53,7 +53,7 @@ class God_Seo_Security_Reports {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$staff_active = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$links_tbl} WHERE status = 'active'" );
 		$threats_24h  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$ev_tbl} WHERE severity IN ('high','critical') AND created_at >= %s", gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
-		$recent_ev    = $wpdb->get_results( "SELECT id, event_type, severity, ip, username, reason, created_at FROM {$ev_tbl} ORDER BY id DESC LIMIT 15", ARRAY_A );
+		$recent_ev    = $wpdb->get_results( "SELECT id, event_type, severity, ip, username, method, uri, reason, created_at FROM {$ev_tbl} ORDER BY id DESC LIMIT 20", ARRAY_A );
 		// phpcs:enable
 
 		$r = new God_Seo_Growth_Report(
@@ -186,20 +186,25 @@ class God_Seo_Security_Reports {
 		foreach ( (array) $recent_ev as $ev ) {
 			$tone      = in_array( $ev['severity'], array( 'high', 'critical' ), true ) ? 'bad' : ( 'medium' === $ev['severity'] ? 'warn' : 'neutral' );
 			$sev_label = isset( $sev_labels[ $ev['severity'] ] ) ? $sev_labels[ $ev['severity'] ] : $ev['severity'];
+			$req_path  = trim( ( isset( $ev['method'] ) ? $ev['method'] . ' ' : '' ) . ( isset( $ev['uri'] ) ? $ev['uri'] : '' ) );
 			$ev_rows[] = array(
 				'time'   => $ev['created_at'],
 				'type'   => $ev['event_type'],
 				'sev'    => God_Seo_Growth_Report::badge( $sev_label, $tone ),
 				'ip'     => $ev['ip'] ?: '—',
+				'uri'    => '' !== $req_path ? mb_substr( $req_path, 0, 72, 'UTF-8' ) : '—',
 				'user'   => $ev['username'] ?: '—',
 				'reason' => $ev['reason'],
+				'_args'  => array( 'ip' => $ev['ip'], 'note' => $ev['reason'] ),
 			);
 		}
 		$r->table(
 			'آخرین رخدادهای امنیتی ثبت‌شده',
-			array( 'time' => 'زمان (UTC)', 'type' => 'نوع', 'sev' => 'سطح', 'ip' => 'IP', 'user' => 'کاربر', 'reason' => 'توضیح' ),
+			array( 'time' => 'زمان (UTC)', 'type' => 'نوع', 'sev' => 'سطح', 'ip' => 'IP', 'uri' => 'مسیر درخواستی', 'user' => 'کاربر', 'reason' => 'توضیح' ),
 			$ev_rows,
-			'هنوز رویداد امنیتی ثبت نشده است.'
+			'هنوز رویداد امنیتی ثبت نشده است.',
+			'',
+			array( array( 'label' => 'مسدود دائم', 'action' => 'sec_ban_event_ip', 'confirm' => 'این IP به‌صورت دائمی مسدود شود؟' ) )
 		);
 
 		return $r->to_array();
@@ -218,7 +223,7 @@ class God_Seo_Security_Reports {
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$fails_24 = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$ev_tbl} WHERE event_type IN ('login_fail','lockout','honey_user','brute_honeypot') AND created_at >= %s", gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
 		$ok_24    = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$ev_tbl} WHERE event_type IN ('login_ok','staff_link') AND created_at >= %s", gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
-		$events   = $wpdb->get_results( "SELECT id, event_type, severity, ip, username, reason, created_at FROM {$ev_tbl} WHERE event_type IN ('login_fail','login_ok','lockout','honey_user','brute_honeypot','hidden_login_hit') ORDER BY id DESC LIMIT 30", ARRAY_A );
+		$events   = $wpdb->get_results( "SELECT id, event_type, severity, ip, username, reason, created_at FROM {$ev_tbl} WHERE event_type IN ('login_fail','login_ok','login_new_ip','lockout','honey_user','brute_honeypot','hidden_login_hit') ORDER BY id DESC LIMIT 30", ARRAY_A );
 		// phpcs:enable
 
 		$sessions   = God_Seo_Security_Login::active_sessions_summary();
@@ -544,8 +549,17 @@ class God_Seo_Security_Reports {
 		$s     = God_Seo_Security_Data::settings();
 		$rules = God_Seo_Security_Data::active_rules( true );
 		$ev_t  = $wpdb->prefix . 'god_seo_security_events';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$waf_ev = $wpdb->get_results( "SELECT id, event_type, severity, ip, uri, reason, created_at FROM {$ev_t} WHERE event_type NOT IN ('login_ok','staff_link_created','route_baseline') ORDER BY id DESC LIMIT 35", ARRAY_A );
+		$since = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$waf_ev  = $wpdb->get_results( "SELECT id, event_type, severity, ip, method, uri, reason, created_at FROM {$ev_t} WHERE event_type NOT IN ('login_ok','staff_link_created','route_baseline') ORDER BY id DESC LIMIT 40", ARRAY_A );
+		$top_ips = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ip, COUNT(*) AS hits, GROUP_CONCAT(DISTINCT event_type ORDER BY event_type SEPARATOR ', ') AS types, MAX(created_at) AS last_seen, MAX(id) AS last_id FROM {$ev_t} WHERE ip <> '' AND severity IN ('medium','high','critical') AND created_at >= %s GROUP BY ip ORDER BY hits DESC, last_id DESC LIMIT 15",
+				$since
+			),
+			ARRAY_A
+		);
+		// phpcs:enable
 
 		$r = new God_Seo_Growth_Report(
 			'آی‌پی‌های مشکوک، لیست سیاه/سفید و فایروال وب (WAF)',
@@ -633,13 +647,62 @@ class God_Seo_Security_Reports {
 			'ذخیره تنظیمات فایروال و پروکسی'
 		);
 
+		// Aggregated Top Threat IPs in the last 24 hours for crisp radar monitoring.
+		$top_rows = array();
+		foreach ( (array) $top_ips as $ti ) {
+			$tip        = (string) $ti['ip'];
+			$is_blocked = false;
+			$is_allowed = false;
+			foreach ( $rules['block'] as $br ) {
+				if ( God_Seo_Security_Firewall::ip_in_cidr( $tip, $br['ip_cidr'] ) ) {
+					$is_blocked = true;
+					break;
+				}
+			}
+			foreach ( $rules['allow'] as $ar ) {
+				if ( God_Seo_Security_Firewall::ip_in_cidr( $tip, $ar['ip_cidr'] ) ) {
+					$is_allowed = true;
+					break;
+				}
+			}
+			$last_uri = '';
+			if ( ! empty( $ti['last_id'] ) ) {
+				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$last_uri = (string) $wpdb->get_var( $wpdb->prepare( "SELECT uri FROM {$ev_t} WHERE id = %d", (int) $ti['last_id'] ) );
+			}
+			$state_badge = $is_allowed
+				? God_Seo_Growth_Report::badge( 'لیست سفید', 'good' )
+				: ( $is_blocked ? God_Seo_Growth_Report::badge( 'مسدود فعال', 'bad' ) : God_Seo_Growth_Report::badge( 'تحت رصد', 'warn' ) );
+			$top_rows[]  = array(
+				'ip'        => $tip,
+				'hits'      => (int) $ti['hits'],
+				'types'     => mb_substr( (string) $ti['types'], 0, 60, 'UTF-8' ),
+				'last_uri'  => '' !== $last_uri ? mb_substr( $last_uri, 0, 60, 'UTF-8' ) : '—',
+				'last_seen' => $ti['last_seen'],
+				'state'     => $state_badge,
+				'_args'     => array( 'ip' => $tip, 'note' => 'رصد مهاجم پرتکرار ۲۴ ساعته (' . (int) $ti['hits'] . ' رخداد): ' . $ti['types'] ),
+			);
+		}
+		$r->table(
+			'رادار رصد آی‌پی‌های مهاجم و پرتکرار (۲۴ ساعت اخیر)',
+			array( 'ip' => 'IP مهاجم', 'hits' => 'تعداد رخداد', 'types' => 'نوع تهدیدها', 'last_uri' => 'آخرین مسیر', 'last_seen' => 'آخرین مشاهده (UTC)', 'state' => 'وضعیت' ),
+			$top_rows,
+			'در ۲۴ ساعت گذشته هیچ IP مشکوک یا مهاجمی ثبت نشده است.',
+			'آی‌پی‌های پرتکرار بر اساس شدت متوسط به بالا تجمیع می‌شوند تا الگوهای اسکن و حمله فوری دیده شوند.',
+			array(
+				array( 'label' => 'مسدود دائم', 'action' => 'sec_ban_event_ip', 'confirm' => 'این IP به‌صورت دائمی مسدود شود؟' ),
+				array( 'label' => 'لیست سفید', 'action' => 'sec_allow_event_ip' ),
+			)
+		);
+
 		$ev_rows = array();
 		foreach ( (array) $waf_ev as $ev ) {
+			$req_path  = trim( ( isset( $ev['method'] ) ? $ev['method'] . ' ' : '' ) . ( isset( $ev['uri'] ) ? $ev['uri'] : '' ) );
 			$ev_rows[] = array(
 				'time'   => $ev['created_at'],
 				'type'   => $ev['event_type'],
 				'ip'     => $ev['ip'] ?: '—',
-				'uri'    => $ev['uri'] ?: '—',
+				'uri'    => '' !== $req_path ? mb_substr( $req_path, 0, 72, 'UTF-8' ) : '—',
 				'reason' => $ev['reason'],
 				'_args'  => array( 'ip' => $ev['ip'], 'note' => $ev['reason'] ),
 			);
@@ -922,7 +985,7 @@ class God_Seo_Security_Reports {
 		$scanned = is_array( $scan ) && isset( $scan['scanned'] ) ? (int) $scan['scanned'] : 0;
 		$mal     = is_array( $scan ) && isset( $scan['findings'] ) ? (array) $scan['findings'] : array();
 
-		$audit_types = "'user_created','role_changed','user_deleted','plugin_activated','plugin_deactivated','theme_switched','option_critical','password_reset_req','totp_enabled','totp_disabled','totp_backup_used','totp_fail','malware_found','recovery_invalid','flood_404'";
+		$audit_types = "'user_created','role_changed','user_deleted','plugin_activated','plugin_deactivated','plugin_installed','theme_switched','theme_installed','option_critical','password_reset_req','admin_account_changed','app_password_created','login_new_ip','totp_enabled','totp_disabled','totp_backup_used','totp_fail','malware_found','integrity_alert','htaccess_updated','db_prefix_changed','uploads_hardened','panic_lockdown','recovery_invalid','flood_404'";
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$act_24h   = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$ev_tbl} WHERE event_type IN ({$audit_types}) AND created_at >= %s", gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS ) ) );
 		$act_rows  = $wpdb->get_results( "SELECT created_at, event_type, severity, username, ip, reason FROM {$ev_tbl} WHERE event_type IN ({$audit_types}) ORDER BY id DESC LIMIT 40", ARRAY_A );

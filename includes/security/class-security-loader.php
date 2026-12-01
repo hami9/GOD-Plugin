@@ -135,10 +135,29 @@ class God_Seo_Security_Loader {
 	}
 
 	/**
-	 * Daily security housekeeping: prune old logs, expired bans & baseline diff refresh.
+	 * Daily security housekeeping: prune old logs, expired bans & automated integrity watchdog.
 	 */
 	public static function run_daily() {
 		God_Seo_Security_Data::prune();
+
+		if ( ! self::is_module_enabled() ) {
+			return;
+		}
+		$integrity = God_Seo_Security_Integrity::scan_integrity();
+		$issues    = array();
+		if ( ! empty( $integrity['rogue_uploads_php'] ) ) {
+			$issues[] = sprintf( '%d فایل PHP مشکوک در uploads (%s)', count( $integrity['rogue_uploads_php'] ), implode( ', ', array_slice( $integrity['rogue_uploads_php'], 0, 5 ) ) );
+		}
+		if ( ! empty( $integrity['has_baseline'] ) && ( ! empty( $integrity['modified_files'] ) || ! empty( $integrity['added_files'] ) ) ) {
+			$issues[] = sprintf( '%d فایل تغییر‌یافته و %d فایل جدید نسبت به امضای SHA-256', count( $integrity['modified_files'] ), count( $integrity['added_files'] ) );
+		}
+		if ( ! empty( $issues ) ) {
+			$msg = 'پایش روزانه یکپارچگی هشدار ثبت کرد: ' . implode( ' | ', $issues );
+			God_Seo_Security_Data::log_event( 'integrity_alert', 'critical', $msg, array( 'ip' => '127.0.0.1', 'uri' => 'cron:daily' ) );
+			if ( class_exists( 'God_Seo_Security_Monitor' ) ) {
+				God_Seo_Security_Monitor::maybe_send_alert( 'integrity_alert', 'critical', $msg, array( 'ip' => '127.0.0.1' ) );
+			}
+		}
 	}
 
 	/**

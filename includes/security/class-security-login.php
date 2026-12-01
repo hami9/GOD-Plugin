@@ -231,6 +231,26 @@ class God_Seo_Security_Login {
 				'meta'     => array( 'roles' => (array) $user->roles ),
 			)
 		);
+
+		// Detect privileged admin/shop_manager login from an unseen IP (non-blocking audit + optional alert).
+		if ( '' !== $ip && $user instanceof WP_User && ( user_can( $user, 'manage_options' ) || user_can( $user, 'manage_woocommerce' ) ) ) {
+			$ip_h      = God_Seo_Security_Loader::ip_hash( $ip );
+			$known_ips = get_user_meta( $user->ID, '_god_sec_known_ips', true );
+			$known_ips = is_array( $known_ips ) ? array_values( array_filter( array_map( 'strval', $known_ips ) ) ) : array();
+			if ( ! empty( $known_ips ) && ! in_array( $ip_h, $known_ips, true ) ) {
+				$disp_ip = God_Seo_Security_Loader::format_ip_for_log( $ip );
+				$msg     = sprintf( 'ورود حساب مدیر (%s) از IP جدید ثبت شد: %s', $user_login, $disp_ip );
+				God_Seo_Security_Data::log_event( 'login_new_ip', 'medium', $msg, array( 'ip' => $ip, 'username' => $user_login ) );
+				if ( class_exists( 'God_Seo_Security_Monitor' ) ) {
+					God_Seo_Security_Monitor::maybe_send_alert( 'login_new_ip_' . $user->ID, 'medium', $msg, array( 'ip' => $ip ) );
+				}
+			}
+			if ( ! in_array( $ip_h, $known_ips, true ) ) {
+				$known_ips[] = $ip_h;
+				$known_ips   = array_slice( $known_ips, -5 );
+				update_user_meta( $user->ID, '_god_sec_known_ips', $known_ips );
+			}
+		}
 	}
 
 	/**

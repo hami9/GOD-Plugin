@@ -21,11 +21,16 @@ class God_Seo_Security_Monitor {
 		if ( ! empty( $s['activity_audit_enabled'] ) ) {
 			add_action( 'user_register', array( __CLASS__, 'on_user_register' ), 10, 1 );
 			add_action( 'set_user_role', array( __CLASS__, 'on_set_user_role' ), 10, 3 );
+			add_action( 'add_user_role', array( __CLASS__, 'on_add_user_role' ), 10, 2 );
 			add_action( 'delete_user', array( __CLASS__, 'on_delete_user' ), 10, 1 );
 			add_action( 'activated_plugin', array( __CLASS__, 'on_activated_plugin' ), 10, 1 );
 			add_action( 'deactivated_plugin', array( __CLASS__, 'on_deactivated_plugin' ), 10, 1 );
 			add_action( 'switch_theme', array( __CLASS__, 'on_switch_theme' ), 10, 1 );
 			add_action( 'retrieve_password', array( __CLASS__, 'on_retrieve_password' ), 10, 1 );
+			add_action( 'upgrader_process_complete', array( __CLASS__, 'on_upgrader_complete' ), 10, 2 );
+			add_action( 'wp_create_application_password', array( __CLASS__, 'on_app_password_created' ), 10, 4 );
+			add_action( 'after_password_reset', array( __CLASS__, 'on_password_reset' ), 10, 1 );
+			add_action( 'profile_update', array( __CLASS__, 'on_profile_update' ), 10, 2 );
 
 			foreach ( array( 'admin_email', 'default_role', 'users_can_register', 'siteurl', 'home' ) as $opt ) {
 				add_action(
@@ -98,6 +103,114 @@ class God_Seo_Security_Monitor {
 		God_Seo_Security_Data::log_event( 'role_changed', $sev, $msg, array( 'username' => $u ? $u->user_login : '' ) );
 		if ( 'critical' === $sev ) {
 			self::maybe_send_alert( 'role_changed', 'critical', $msg );
+		}
+	}
+
+	/**
+	 * Record secondary role addition (catches `$user->add_role('administrator')` which skips `set_user_role`).
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $role    Added role.
+	 */
+	public static function on_add_user_role( $user_id, $role ) {
+		$u   = get_user_by( 'id', (int) $user_id );
+		$sev = ( 'administrator' === $role ) ? 'critical' : 'medium';
+		$msg = sprintf( 'نقش جدید به کاربر %s اضافه شد: %s', $u ? $u->user_login : '#' . $user_id, sanitize_key( (string) $role ) );
+		God_Seo_Security_Data::log_event( 'role_changed', $sev, $msg, array( 'username' => $u ? $u->user_login : '' ) );
+		if ( 'critical' === $sev ) {
+			self::maybe_send_alert( 'role_changed', 'critical', $msg );
+		}
+	}
+
+	/**
+	 * Audit plugin or theme installations and updates via WordPress Upgrader.
+	 *
+	 * @param mixed $upgrader WP_Upgrader instance.
+	 * @param array $options  Action/type/plugins/themes payload.
+	 */
+	public static function on_upgrader_complete( $upgrader, $options ) {
+		if ( ! is_array( $options ) || empty( $options['type'] ) ) {
+			return;
+		}
+		$type   = (string) $options['type'];
+		$action = isset( $options['action'] ) ? (string) $options['action'] : 'update';
+		if ( ! in_array( $type, array( 'plugin', 'theme' ), true ) || ! in_array( $action, array( 'install', 'update' ), true ) ) {
+			return;
+		}
+		$actor  = wp_get_current_user();
+		$uname  = ( $actor && $actor->ID ) ? $actor->user_login : '';
+		$items  = array();
+		if ( 'plugin' === $type && ! empty( $options['plugins'] ) && is_array( $options['plugins'] ) ) {
+			$items = array_slice( array_map( 'sanitize_text_field', $options['plugins'] ), 0, 5 );
+		} elseif ( 'theme' === $type && ! empty( $options['themes'] ) && is_array( $options['themes'] ) ) {
+			$items = array_slice( array_map( 'sanitize_text_field', $options['themes'] ), 0, 5 );
+		}
+		$sev   = ( 'install' === $action ) ? 'high' : 'low';
+		$etype = ( 'plugin' === $type ) ? 'plugin_installed' : 'theme_installed';
+		$label = ( 'plugin' === $type ? 'افزونه' : 'قالب' ) . ( 'install' === $action ? ' نصب شد' : ' به‌روزرسانی شد' );
+		$msg   = $label . ( ! empty( $items ) ? ': ' . implode( ', ', $items ) : '' );
+		God_Seo_Security_Data::log_event( $etype, $sev, $msg, array( 'username' => $uname ) );
+	}
+
+	/**
+	 * Audit WordPress Application Password creation (high-risk stealth persistence vector).
+	 *
+	 * @param int    $user_id  Target user ID.
+	 * @param array  $new_item Created item metadata.
+	 * @param string $password Plaintext password (never logged).
+	 * @param array  $args     Creation args.
+	 */
+	public static function on_app_password_created( $user_id, $new_item, $password, $args ) {
+		$u    = get_user_by( 'id', (int) $user_id );
+		$name = is_array( $new_item ) && ! empty( $new_item['name'] ) ? sanitize_text_field( (string) $new_item['name'] ) : 'unnamed';
+		$msg  = sprintf( 'رمز اپلیکیشن (Application Password) جدید ساخته شد برای %s (%s)', $u ? $u->user_login : '#' . $user_id, $name );
+		God_Seo_Security_Data::log_event( 'app_password_created', 'high', $msg, array( 'username' => $u ? $u->user_login : '' ) );
+		self::maybe_send_alert( 'app_password_created', 'high', $msg );
+	}
+
+	/**
+	 * Audit completed password resets, escalating severity for privileged accounts.
+	 *
+	 * @param WP_User $user Reset target user.
+	 */
+	public static function on_password_reset( $user ) {
+		if ( ! ( $user instanceof WP_User ) ) {
+			return;
+		}
+		$priv = user_can( $user, 'manage_options' ) || user_can( $user, 'manage_woocommerce' );
+		$sev  = $priv ? 'high' : 'medium';
+		$msg  = sprintf( 'رمز عبور حساب %s از طریق بازیابی تغییر کرد.', $user->user_login );
+		God_Seo_Security_Data::log_event( 'admin_account_changed', $sev, $msg, array( 'username' => $user->user_login ) );
+		if ( $priv ) {
+			self::maybe_send_alert( 'admin_account_changed', 'high', $msg );
+		}
+	}
+
+	/**
+	 * Audit privileged account email or password modifications cleanly.
+	 *
+	 * @param int     $user_id       Updated user ID.
+	 * @param WP_User $old_user_data Prior user object.
+	 */
+	public static function on_profile_update( $user_id, $old_user_data ) {
+		$new_u = get_user_by( 'id', (int) $user_id );
+		if ( ! ( $new_u instanceof WP_User ) || ! ( $old_user_data instanceof WP_User ) ) {
+			return;
+		}
+		if ( ! user_can( $new_u, 'manage_options' ) && ! user_can( $new_u, 'manage_woocommerce' ) ) {
+			return;
+		}
+		$changes = array();
+		if ( (string) $old_user_data->user_email !== (string) $new_u->user_email ) {
+			$changes[] = 'ایمیل (' . sanitize_email( $new_u->user_email ) . ')';
+		}
+		if ( (string) $old_user_data->user_pass !== (string) $new_u->user_pass ) {
+			$changes[] = 'رمز عبور';
+		}
+		if ( ! empty( $changes ) ) {
+			$msg = sprintf( 'اطلاعات حساس حساب مدیر %s تغییر کرد: %s', $new_u->user_login, implode( ' و ', $changes ) );
+			God_Seo_Security_Data::log_event( 'admin_account_changed', 'high', $msg, array( 'username' => $new_u->user_login ) );
+			self::maybe_send_alert( 'admin_account_changed', 'high', $msg );
 		}
 	}
 
@@ -291,9 +404,15 @@ class God_Seo_Security_Monitor {
 		$banned = false;
 		if ( $count >= $limit ) {
 			delete_transient( $key );
-			God_Seo_Security_Data::add_rule( 'block', $ip, 'محدودیت نرخ ۴۰۴ (اسکنر مسیر: ' . $count . ' خطای ۴۰۴)', 'flood_404', 30 );
-			God_Seo_Security_Data::log_event( 'flood_404', 'high', 'حمله اسکن مسیر ۴۰۴ شناسایی و IP به مدت ۳۰ دقیقه مسدود شد (' . $count . ' خطا).', array( 'ip' => $ip ) );
-			self::maybe_send_alert( 'flood_404', 'high', 'مسدودسازی IP به دلیل اسکن انبوه صفحات ۴۰۴', array( 'ip' => $ip ) );
+			$esc_key = 'god_sec_404_esc_' . God_Seo_Security_Loader::ip_hash( $ip );
+			$strikes = (int) get_transient( $esc_key ) + 1;
+			$ladder  = array( 1 => 30, 2 => 120, 3 => 480 );
+			$mins    = isset( $ladder[ $strikes ] ) ? $ladder[ $strikes ] : 1440;
+			set_transient( $esc_key, $strikes, 7 * DAY_IN_SECONDS );
+
+			God_Seo_Security_Data::add_rule( 'block', $ip, sprintf( 'محدودیت نرخ ۴۰۴ (اسکنر مسیر: %d خطای ۴۰۴ | سابقه #%d | %d دقیقه)', $count, $strikes, $mins ), 'flood_404', $mins );
+			God_Seo_Security_Data::log_event( 'flood_404', $strikes >= 2 ? 'critical' : 'high', sprintf( 'حمله اسکن مسیر ۴۰۴ شناسایی و IP به مدت %d دقیقه مسدود شد (%d خطا).', $mins, $count ), array( 'ip' => $ip ) );
+			self::maybe_send_alert( 'flood_404', 'high', sprintf( 'مسدودسازی IP به مدت %d دقیقه به دلیل اسکن انبوه صفحات ۴۰۴', $mins ), array( 'ip' => $ip ) );
 			$banned = true;
 		}
 		return array( 'count' => $count, 'banned' => $banned, 'skipped' => false );
@@ -356,6 +475,30 @@ class God_Seo_Security_Monitor {
 				'severity' => 'critical',
 				'rx'       => '/\b(?:shell_exec|passthru|system|proc_open|popen)\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)\b/i',
 				'label'    => 'اجرای مستقیم دستور سیستمی از ورودی کاربر',
+			),
+			array(
+				'rule'     => 'dynamic_superglobal_call',
+				'severity' => 'critical',
+				'rx'       => '/(?:\$_(?:GET|POST|REQUEST|COOKIE)\s*\[[^\]]+\]\s*\(|\bcall_user_func(?:_array)?\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)\b)/i',
+				'label'    => 'فراخوانی داینامیک تابع از ورودی کاربر (Webshell Call)',
+			),
+			array(
+				'rule'     => 'file_write_superglobal',
+				'severity' => 'critical',
+				'rx'       => '/\bfile_put_contents\s*\([^;]{0,120}\.php[\'"][^;]{0,120}(?:\$_(?:POST|GET|REQUEST)|php:\/\/input)/i',
+				'label'    => 'نوشتن فایل PHP از ورودی مستقیم HTTP (Dropper)',
+			),
+			array(
+				'rule'     => 'create_function_obfuscated',
+				'severity' => 'critical',
+				'rx'       => '/\bcreate_function\s*\([^;]{0,160}(?:base64_decode|gzinflate|str_rot13|\$_(?:POST|GET|REQUEST))/i',
+				'label'    => 'بک‌دور create_function کدگذاری‌شده',
+			),
+			array(
+				'rule'     => 'chr_concat_eval',
+				'severity' => 'high',
+				'rx'       => '/\beval\s*\(\s*(?:chr\s*\(\s*\d+\s*\)\s*\.){4,}/i',
+				'label'    => 'اجرای eval با سرهم‌بندی کاراکتری chr()',
 			),
 		);
 		if ( $in_uploads ) {
@@ -453,6 +596,27 @@ class God_Seo_Security_Monitor {
 			}
 		}
 
+		// Also scan root ABSPATH/*.php files (non-recursive) to catch dropped webshells in webroot.
+		$root_php = @glob( trailingslashit( ABSPATH ) . '*.php' ); // phpcs:ignore
+		if ( is_array( $root_php ) ) {
+			foreach ( $root_php as $rp ) {
+				if ( $scanned >= $max_files + 40 || count( $findings ) >= 50 ) {
+					break;
+				}
+				$base = basename( $rp );
+				if ( 'wp-config.php' === $base || ! is_file( $rp ) || ! is_readable( $rp ) || filesize( $rp ) > 512 * 1024 ) {
+					continue;
+				}
+				$scanned++;
+				$raw = (string) @file_get_contents( $rp ); // phpcs:ignore
+				if ( '' !== $raw ) {
+					foreach ( self::scan_file_content( $raw, $base, false ) as $h ) {
+						$findings[] = $h;
+					}
+				}
+			}
+		}
+
 		$result = array(
 			'scanned'  => $scanned,
 			'findings' => $findings,
@@ -524,7 +688,13 @@ class God_Seo_Security_Monitor {
 			'detail' => $default_admin ? 'کاربر با نام کاربری admin در سایت وجود دارد (توصیه می‌شود نام کاربری اختصاصی بسازید).' : 'نام کاربری پیش‌فرض admin یافت نشد.',
 		);
 
-		global $wpdb;
+		$debug_display = defined( 'WP_DEBUG' ) && WP_DEBUG && defined( 'WP_DEBUG_DISPLAY' ) && WP_DEBUG_DISPLAY;
+		$checks[]      = array(
+			'status' => $debug_display ? 'warn' : 'pass',
+			'title'  => 'نمایش عمومی خطاهای PHP (WP_DEBUG_DISPLAY)',
+			'detail' => $debug_display ? 'WP_DEBUG_DISPLAY روشن است و خطاهای مسیر سرور ممکن است به بازدیدکنندگان نمایش داده شود.' : 'نمایش عمومی خطاهای PHP خاموش است.',
+		);
+
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$matched_nick = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->users} WHERE LOWER(user_login) = LOWER(display_name) AND user_login <> ''" );
 		$checks[]     = array(
@@ -599,9 +769,9 @@ class God_Seo_Security_Monitor {
 		God_Seo_Security_Data::ensure_tables();
 		$tbl  = $wpdb->prefix . 'god_seo_security_events';
 		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, event_type, severity, ip, username, method, uri, reason, created_at FROM {$tbl} ORDER BY id DESC LIMIT %d", max( 1, min( 5000, (int) $limit ) ) ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, event_type, severity, ip, username, method, uri, user_agent, reason, created_at FROM {$tbl} ORDER BY id DESC LIMIT %d", max( 1, min( 5000, (int) $limit ) ) ), ARRAY_A );
 
-		$lines   = array( 'id,event_type,severity,ip,username,method,uri,reason,created_at' );
+		$lines   = array( 'id,event_type,severity,ip,username,method,uri,user_agent,reason,created_at' );
 		foreach ( (array) $rows as $r ) {
 			$lines[] = implode(
 				',',
@@ -613,6 +783,7 @@ class God_Seo_Security_Monitor {
 					self::csv_cell( $r['username'] ),
 					self::csv_cell( $r['method'] ),
 					self::csv_cell( $r['uri'] ),
+					self::csv_cell( isset( $r['user_agent'] ) ? $r['user_agent'] : '' ),
 					self::csv_cell( $r['reason'] ),
 					self::csv_cell( $r['created_at'] ),
 				)

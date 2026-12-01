@@ -28,9 +28,8 @@ class God_Seo_Security_Hardening_Pro {
 		// 1. Multi-provider CAPTCHA across WP & WooCommerce forms.
 		self::boot_captcha_hooks( $s );
 
-		// 2. User enumeration protection (?author=N + oEmbed author leak).
+		// 2. User enumeration protection (oEmbed author leak; ?author=N is enforced with threat scoring in God_Seo_Security_Firewall).
 		if ( ! empty( $s['disable_user_enumeration'] ) ) {
-			add_action( 'parse_request', array( __CLASS__, 'block_user_enumeration_query' ), 1 );
 			add_filter( 'oembed_response_data', array( __CLASS__, 'strip_oembed_author' ), 10, 4 );
 		}
 
@@ -621,10 +620,10 @@ class God_Seo_Security_Hardening_Pro {
 			$lines[] = '  RewriteCond %{QUERY_STRING} (eval\(|base64_|union.*select|concat.*\(|GLOBALS\[|_REQUEST\[) [NC]';
 			$lines[] = '  RewriteRule .* - [F,L]';
 			$lines[] = '  # 6G Dangerous HTTP Methods';
-			$lines[] = '  RewriteCond %{REQUEST_METHOD} ^(TRACE|DELETE|TRACK) [NC]';
+			$lines[] = '  RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK|DEBUG) [NC]';
 			$lines[] = '  RewriteRule .* - [F,L]';
 			$lines[] = '  # 6G Sensitive File Probes';
-			$lines[] = '  RewriteCond %{REQUEST_URI} (\.env|\.git|\.svn|\.sql|\.bak|phpinfo\.php)$ [NC]';
+			$lines[] = '  RewriteCond %{REQUEST_URI} (\.env|\.git|\.svn|\.aws|\.sql|\.bak|\.save|wp-config\.php~|phpinfo\.php|debug\.log)$ [NC]';
 			$lines[] = '  RewriteRule .* - [F,L]';
 			$lines[] = '</IfModule>';
 		}
@@ -654,6 +653,10 @@ class God_Seo_Security_Hardening_Pro {
 	 */
 	public static function apply_root_htaccess() {
 		$path = ABSPATH . '.htaccess';
+		if ( file_exists( $path ) && ! is_writable( $path ) ) {
+			@chmod( $path, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+			clearstatcache( true, $path );
+		}
 		if ( file_exists( $path ) && ! is_writable( $path ) ) {
 			return array( 'ok' => false, 'message' => 'فایل .htaccess قابل نوشتن نیست (سطح دسترسی را بررسی کنید).' );
 		}
@@ -698,6 +701,10 @@ class God_Seo_Security_Hardening_Pro {
 	 */
 	public static function restore_root_htaccess() {
 		$path   = ABSPATH . '.htaccess';
+		if ( file_exists( $path ) && ! is_writable( $path ) ) {
+			@chmod( $path, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+			clearstatcache( true, $path );
+		}
 		$backup = get_option( self::HTACCESS_BACKUP, null );
 		if ( null !== $backup ) {
 			$ok = class_exists( 'God_Seo_Rocket_Optimizer' )

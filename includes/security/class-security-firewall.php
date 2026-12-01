@@ -210,18 +210,37 @@ class God_Seo_Security_Firewall {
 	 * @return array
 	 */
 	public static function detect_waf_threat( $ctx, $s ) {
-		$uri      = rawurldecode( (string) ( isset( $ctx['uri'] ) ? $ctx['uri'] : '' ) );
+		$raw_uri  = (string) ( isset( $ctx['uri'] ) ? $ctx['uri'] : '' );
+		$uri      = rawurldecode( rawurldecode( $raw_uri ) );
 		$uri_norm = (string) preg_replace( '#^/+#', '/', $uri );
-		$query    = urldecode( (string) ( isset( $ctx['query'] ) ? $ctx['query'] : '' ) );
+		$raw_q    = (string) ( isset( $ctx['query'] ) ? $ctx['query'] : '' );
+		$query    = urldecode( urldecode( $raw_q ) );
 		$ua       = (string) ( isset( $ctx['ua'] ) ? $ctx['ua'] : '' );
 		$parsed   = wp_parse_url( $uri_norm, PHP_URL_PATH );
 		$path     = is_string( $parsed ) && '' !== $parsed ? $parsed : (string) strtok( $uri_norm, '?' );
 
-		if ( ! empty( $s['waf_block_probes'] ) ) {
+		// Exempt standard ACME / Let's Encrypt verification paths cleanly.
+		$is_well_known = ( 0 === stripos( $path, '/.well-known/' ) );
+
+		if ( ! empty( $s['waf_block_probes'] ) && ! $is_well_known ) {
+			// Direct execution attempt on PHP/PHTML/PHAR script inside wp-content/uploads/ (protects Nginx & Apache alike).
+			if ( preg_match( '#/wp-content/uploads/.*\.ph(?:p[0-9]?|tml|ar)(?:/|$)#i', $path ) ) {
+				return array(
+					'allow'        => false,
+					'status'       => 403,
+					'code'         => 'waf_uploads_php',
+					'severity'     => 'critical',
+					'score_weight' => 4,
+					'reason'       => 'تلاش برای اجرای مستقیم فایل PHP در پوشه آپلودها: ' . mb_substr( $path, 0, 80, 'UTF-8' ),
+				);
+			}
+
 			$probe_patterns = array(
-				'/(?:^|\/)\.(?:env|git|svn|hg|DS_Store|htpasswd|htaccess)(?:\/|$|\.)/i',
-				'/(?:wp-config\.php(?:~|\.bak|\.old|\.orig|\.swp|\.txt)|phpinfo\.php|eval-stdin\.php)/i',
-				'/\.(?:sql|tar\.gz|tgz|bak|dump)$/i',
+				'/(?:^|\/)\.(?:env|git|svn|hg|aws|docker|npmrc|pypirc|netrc|DS_Store|htpasswd|htaccess)(?:\/|$|\.)/i',
+				'/(?:^|\/)(?:\.composer\/auth\.json|\.config\/gh\/hosts\.yml|docker-compose\.ya?ml|firebase-adminsdk\.json|serviceAccountKey\.json|service-account\.json|appsettings(?:\.[a-z0-9_-]+)?\.json|app\/etc\/env\.php|storage\/logs\/laravel\.log|actuator\/(?:env|heapdump|threaddump|sessions|configprops)|_profiler\/phpinfo)(?:\/|$)/i',
+				'/(?:^|\/)[a-z0-9_.-]+\.env(?:\.[a-z0-9_-]+)?$/i',
+				'/(?:wp-config(?:\.php)?(?:~|\.bak|\.old|\.orig|\.swp|\.swo|\.save|\.txt|\.dist)|wp-content\/debug\.log|phpinfo\.php|\/info\.php$|eval-stdin\.php)/i',
+				'/\.(?:sql|sql\.gz|tar\.gz|tgz|bak|dump|swp|save)$/i',
 			);
 			foreach ( $probe_patterns as $rx ) {
 				if ( preg_match( $rx, $path ) || preg_match( $rx, $query ) ) {
@@ -238,16 +257,16 @@ class God_Seo_Security_Firewall {
 		}
 
 		if ( ! empty( $s['waf_block_sqli_xss'] ) ) {
-			// Path traversal & dangerous PHP stream wrappers.
-			$traversal = '/(?:\.\.\/|\.\.\\\\|\/etc\/passwd|php:\/\/(?:input|filter)|data:\/\/text\/|expect:\/\/)/i';
-			if ( preg_match( $traversal, $uri ) || preg_match( $traversal, $query ) ) {
+			// Path traversal, null-byte injection, Log4Shell JNDI & dangerous PHP stream wrappers.
+			$traversal = '/(?:\.\.\/|\.\.\\\\|%00|\x00|\/etc\/passwd|\/proc\/self\/environ|php:\/\/(?:input|filter)|data:\/\/text\/|expect:\/\/|\$\{jndi:)/i';
+			if ( preg_match( $traversal, $uri ) || preg_match( $traversal, $query ) || preg_match( $traversal, $raw_uri ) || preg_match( $traversal, $raw_q ) ) {
 				return array(
 					'allow'        => false,
 					'status'       => 403,
 					'code'         => 'waf_traversal',
 					'severity'     => 'critical',
 					'score_weight' => 4,
-					'reason'       => 'حمله Path Traversal / Wrapper LFI در مسیر یا پارامتر شناسایی و مسدود شد.',
+					'reason'       => 'حمله Path Traversal / LFI / Wrapper در مسیر یا پارامتر شناسایی و مسدود شد.',
 				);
 			}
 
@@ -255,7 +274,7 @@ class God_Seo_Security_Firewall {
 			$target_qs = $query;
 			if ( '' !== $target_qs ) {
 				$sqli_xss = array(
-					'/(?:\bunion\b[\s\/\*]+\ball\b[\s\/\*]+\bselect\b|\binformation_schema\b|\bbenchmark\s*\(|\bsleep\s*\(\s*\d+\s*\)|\/\*!50000)/i',
+					'/(?:\bunion\b[\s\/\*]+\ball\b[\s\/\*]+\bselect\b|\binformation_schema\b|\bbenchmark\s*\(|\bsleep\s*\(\s*\d+\s*\)|\bpg_sleep\s*\(|\bwaitfor\s+delay\b|\bload_file\s*\(|\binto\s+(?:out|dump)file\b|\b(?:extractvalue|updatexml)\s*\(|\/\*!50000)/i',
 					'/(?:<\s*script\b[^>]*>|\bon(?:error|load|mouseover|focus)\s*=|javascript\s*:(?:alert|eval|document|fetch))/i',
 				);
 				foreach ( $sqli_xss as $rx ) {
@@ -291,7 +310,7 @@ class God_Seo_Security_Firewall {
 
 		// Bad vulnerability scanner user-agents (verified SEO/AI crawlers excluded).
 		if ( ! empty( $s['seo_block_scanners'] ) && '' !== $ua ) {
-			if ( preg_match( '/\b(sqlmap|nikto|wpscan|acunetix|nessus|masscan|havij|dirbuster|gobuster|nuclei|zgrab)\b/i', $ua ) ) {
+			if ( preg_match( '/\b(sqlmap|nikto|wpscan|acunetix|nessus|masscan|havij|dirbuster|gobuster|nuclei|zgrab|feroxbuster|ffuf|jaeles|dalfox|commix|hydra|medusa|openvas|netsparker|burpsuite|w3af|arachni|skipfish|whatweb|metasploit|leakix)\b/i', $ua ) ) {
 				return array(
 					'allow'        => false,
 					'status'       => 403,
@@ -374,16 +393,30 @@ class God_Seo_Security_Firewall {
 
 		$decision = self::evaluate_request();
 		if ( ! $decision['allow'] ) {
-			$ip = God_Seo_Security_Loader::client_ip();
+			$ip   = God_Seo_Security_Loader::client_ip();
+			$code = isset( $decision['code'] ) ? $decision['code'] : 'waf_block';
 			if ( ! empty( $decision['rule_id'] ) ) {
 				God_Seo_Security_Data::hit_rule( (int) $decision['rule_id'] );
 			}
-			God_Seo_Security_Data::log_event(
-				isset( $decision['code'] ) ? $decision['code'] : 'waf_block',
-				isset( $decision['severity'] ) ? $decision['severity'] : 'high',
-				isset( $decision['reason'] ) ? $decision['reason'] : 'درخواست مشکوک توسط دیوار آتش مسدود شد.',
-				array( 'ip' => $ip )
-			);
+
+			$should_log = true;
+			$reason_txt = isset( $decision['reason'] ) ? $decision['reason'] : 'درخواست مشکوک توسط دیوار آتش مسدود شد.';
+			if ( 'ip_blocked' === $code && '' !== $ip ) {
+				$throttle   = self::check_blocked_log_throttle( $ip );
+				$should_log = $throttle['log'];
+				if ( $should_log && $throttle['suppressed'] > 0 ) {
+					$reason_txt .= sprintf( ' (+%d تلاش تکراری مسدودشده)', (int) $throttle['suppressed'] );
+				}
+			}
+
+			if ( $should_log ) {
+				God_Seo_Security_Data::log_event(
+					$code,
+					isset( $decision['severity'] ) ? $decision['severity'] : 'high',
+					$reason_txt,
+					array( 'ip' => $ip )
+				);
+			}
 			if ( ! empty( $decision['score_weight'] ) && '' !== $ip ) {
 				self::record_suspicious_hit( $ip, (int) $decision['score_weight'], $decision['reason'] );
 			}
@@ -396,12 +429,47 @@ class God_Seo_Security_Firewall {
 	}
 
 	/**
-	 * Track suspicious IP threat score and auto-ban cleanly once threshold is reached.
+	 * Throttle duplicate `ip_blocked` event rows per IP to at most 1 row per 60 seconds
+	 * while tracking suppressed hit counts cleanly (rule `hits` counter always increments).
+	 *
+	 * @param string $ip Client IP.
+	 * @return array{log:bool,suppressed:int}
+	 */
+	public static function check_blocked_log_throttle( $ip ) {
+		$ip = trim( (string) $ip );
+		if ( '' === $ip ) {
+			return array( 'log' => true, 'suppressed' => 0 );
+		}
+		$hash  = God_Seo_Security_Loader::ip_hash( $ip );
+		$key   = 'god_sec_blklog_' . $hash;
+		$state = get_transient( $key );
+		$now   = time();
+
+		if ( is_array( $state ) && isset( $state['logged_at'] ) && ( $now - (int) $state['logged_at'] ) < 60 ) {
+			$state['suppressed'] = isset( $state['suppressed'] ) ? ( (int) $state['suppressed'] + 1 ) : 1;
+			set_transient( $key, $state, 5 * MINUTE_IN_SECONDS );
+			return array( 'log' => false, 'suppressed' => (int) $state['suppressed'] );
+		}
+
+		$prev_suppressed = ( is_array( $state ) && ! empty( $state['suppressed'] ) ) ? (int) $state['suppressed'] : 0;
+		set_transient(
+			$key,
+			array(
+				'logged_at'  => $now,
+				'suppressed' => 0,
+			),
+			5 * MINUTE_IN_SECONDS
+		);
+		return array( 'log' => true, 'suppressed' => $prev_suppressed );
+	}
+
+	/**
+	 * Track suspicious IP threat score and auto-ban with progressive strike escalation.
 	 *
 	 * @param string $ip     Client IP.
 	 * @param int    $weight Threat points to add.
 	 * @param string $reason Last trigger reason.
-	 * @return array{score:int,banned:bool}
+	 * @return array{score:int,banned:bool,duration_mins?:int,strikes?:int}
 	 */
 	public static function record_suspicious_hit( $ip, $weight, $reason = '' ) {
 		$ip = trim( (string) $ip );
@@ -415,19 +483,34 @@ class God_Seo_Security_Firewall {
 		}
 		$s         = God_Seo_Security_Data::settings();
 		$threshold = max( 2, (int) $s['waf_auto_ban_score'] );
-		$key       = 'god_sec_score_' . God_Seo_Security_Loader::ip_hash( $ip );
+		$hash      = God_Seo_Security_Loader::ip_hash( $ip );
+		$key       = 'god_sec_score_' . $hash;
 		$score     = (int) get_transient( $key ) + max( 1, (int) $weight );
 		set_transient( $key, $score, HOUR_IN_SECONDS );
 
-		$banned = false;
+		$banned        = false;
+		$duration_mins = 0;
+		$strikes       = 0;
 		if ( $score >= $threshold ) {
-			God_Seo_Security_Data::add_rule( 'block', $ip, 'مسدودسازی خودکار مشکوک (' . $score . ' امتیاز): ' . $reason, 'waf', 60 );
+			$esc_key       = 'god_sec_waf_esc_' . $hash;
+			$strikes       = (int) get_transient( $esc_key ) + 1;
+			$ladder        = array( 1 => 60, 2 => 360, 3 => 1440 );
+			$duration_mins = isset( $ladder[ $strikes ] ) ? $ladder[ $strikes ] : 10080;
+			set_transient( $esc_key, $strikes, 7 * DAY_IN_SECONDS );
+
+			$note = sprintf( 'مسدودسازی خودکار مشکوک (%d امتیاز | سابقه #%d | %d دقیقه): %s', $score, $strikes, $duration_mins, $reason );
+			God_Seo_Security_Data::add_rule( 'block', $ip, $note, 'waf', $duration_mins );
 			delete_transient( $key );
+			if ( class_exists( 'God_Seo_Security_Monitor' ) ) {
+				God_Seo_Security_Monitor::maybe_send_alert( 'waf_autoban', $strikes >= 2 ? 'critical' : 'high', $note, array( 'ip' => $ip ) );
+			}
 			$banned = true;
 		}
 		return array(
-			'score'  => $score,
-			'banned' => $banned,
+			'score'         => $score,
+			'banned'        => $banned,
+			'duration_mins' => $duration_mins,
+			'strikes'       => $strikes,
 		);
 	}
 
@@ -589,7 +672,11 @@ class God_Seo_Security_Firewall {
 		// 1. Protect /wp/v2/users against anonymous enumeration.
 		if ( ! empty( $s['seo_block_rest_users'] ) && ! is_user_logged_in() ) {
 			if ( 0 === strpos( $route, '/wp/v2/users' ) ) {
-				God_Seo_Security_Data::log_event( 'rest_enum_block', 'medium', 'درخواست ناشناس به مسیر کاربران REST API (/wp/v2/users) مسدود شد.' );
+				$ip = God_Seo_Security_Loader::client_ip();
+				God_Seo_Security_Data::log_event( 'rest_enum_block', 'medium', 'درخواست ناشناس به مسیر کاربران REST API (/wp/v2/users) مسدود شد.', array( 'ip' => $ip, 'uri' => $route ) );
+				if ( '' !== $ip ) {
+					self::record_suspicious_hit( $ip, 2, 'REST API Users Enumeration' );
+				}
 				return new WP_Error( 'god_sec_rest_forbidden', 'دسترسی عمومی به لیست کاربران مسدود است.', array( 'status' => 401 ) );
 			}
 		}
