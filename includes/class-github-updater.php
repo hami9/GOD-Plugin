@@ -666,9 +666,9 @@ class God_Seo_Github_Updater {
 			array( 'priority' => 'high' )
 		);
 		$checks[] = God_Seo_Growth_Report::check(
-			is_writable( GOD_SEO_PATH ) ? 'pass' : 'warn',
+			wp_is_writable( GOD_SEO_PATH ) ? 'pass' : 'warn',
 			'دسترسی نوشتن پوشه افزونه (' . dirname( GOD_SEO_BASENAME ) . ')',
-			is_writable( GOD_SEO_PATH ) ? 'پوشه افزونه قابل نوشتن است و بروزرسانی یک‌کلیکی وردپرس بدون نیاز به FTP انجام می‌شود.' : 'پوشه افزونه مستقیم قابل نوشتن نیست؛ وردپرس هنگام بروزرسانی اطلاعات FTP/SSH می‌پرسد.',
+			wp_is_writable( GOD_SEO_PATH ) ? 'پوشه افزونه قابل نوشتن است و بروزرسانی یک‌کلیکی وردپرس بدون نیاز به FTP انجام می‌شود.' : 'پوشه افزونه مستقیم قابل نوشتن نیست؛ وردپرس هنگام بروزرسانی اطلاعات FTP/SSH می‌پرسد.',
 			'در صورت نیاز مالکیت پوشه wp-content/plugins/' . dirname( GOD_SEO_BASENAME ) . ' را بررسی کنید.',
 			array( 'priority' => 'medium' )
 		);

@@ -594,11 +594,11 @@ class God_Seo_Speed_Engine {
 		$tmp = $dir . '.' . wp_generate_password( 12, false ) . '.tmp';
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_read_file_put_contents
 		if ( false === @file_put_contents( $tmp, $html ) ) {
-			@unlink( $tmp );
+			wp_delete_file( $tmp );
 			return false;
 		}
-		if ( ! @rename( $tmp, $file ) ) {
-			@unlink( $tmp );
+		if ( ! @rename( $tmp, $file ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename
+			wp_delete_file( $tmp );
 			return false;
 		}
 		return true;
@@ -1538,8 +1538,11 @@ class God_Seo_Speed_Engine {
 				(array) glob( $dir . 'users/*/' . $hash . '-*.html' )
 			);
 			foreach ( $files as $file ) {
-				if ( is_file( $file ) && @unlink( $file ) ) {
-					$deleted++;
+				if ( is_file( $file ) ) {
+					wp_delete_file( $file );
+					if ( ! file_exists( $file ) ) {
+						$deleted++;
+					}
 				}
 			}
 		}
@@ -1572,7 +1575,7 @@ class God_Seo_Speed_Engine {
 			flock( $fh, LOCK_UN );
 		}
 		fclose( $fh );
-		@unlink( $file );
+		wp_delete_file( $file );
 		// phpcs:enable
 		return $deleted;
 	}
@@ -1599,11 +1602,14 @@ class God_Seo_Speed_Engine {
 	public static function purge_all() {
 		$deleted = 0;
 		foreach ( (array) glob( self::cache_base_dir() . '*.pages' ) as $idx ) {
-			@unlink( $idx );
+			wp_delete_file( $idx );
 		}
 		foreach ( self::cache_files() as $file ) {
-			if ( is_file( $file ) && @unlink( $file ) ) {
-				$deleted++;
+			if ( is_file( $file ) ) {
+				wp_delete_file( $file );
+				if ( ! file_exists( $file ) ) {
+					$deleted++;
+				}
 			}
 		}
 

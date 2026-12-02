@@ -48,7 +48,7 @@ class God_Seo_Rocket_Optimizer {
 		if ( $deny_all && ! file_exists( $dir . '.htaccess' ) ) {
 			@file_put_contents( $dir . '.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n" ); // phpcs:ignore
 		}
-		return is_dir( $dir ) && is_writable( $dir );
+		return is_dir( $dir ) && wp_is_writable( $dir );
 	}
 
 	/**
@@ -129,10 +129,10 @@ class God_Seo_Rocket_Optimizer {
 			'cache_dir'             => $base_dir,
 			'host'                  => $host,
 			'separate_mobile_cache' => ! empty( $settings['separate_mobile_cache'] ) ? 1 : 0,
-			'lifespan_sec'          => max( 1, (int) $settings['cache_lifespan_hours'] ) * HOUR_IN_SECONDS,
-			'exclude_uris'          => array_values( array_filter( array_map( 'trim', explode( "\n", (string) $settings['exclude_cache_uris'] ) ) ) ),
-			'exclude_cookies'       => array_values( array_filter( array_map( 'trim', explode( "\n", (string) $settings['exclude_cache_cookies'] ) ) ) ),
-			'exclude_user_agents'   => array_values( array_filter( array_map( 'trim', explode( "\n", (string) $settings['exclude_user_agents'] ) ) ) ),
+			'lifespan_sec'          => max( 1, (int) ( $settings['cache_lifespan_hours'] ?? 10 ) ) * HOUR_IN_SECONDS,
+			'exclude_uris'          => array_values( array_filter( array_map( 'trim', explode( "\n", (string) ( $settings['exclude_cache_uris'] ?? '' ) ) ) ) ),
+			'exclude_cookies'       => array_values( array_filter( array_map( 'trim', explode( "\n", (string) ( $settings['exclude_cache_cookies'] ?? '' ) ) ) ) ),
+			'exclude_user_agents'   => array_values( array_filter( array_map( 'trim', explode( "\n", (string) ( $settings['exclude_user_agents'] ?? '' ) ) ) ) ),
 			'cache_query_strings'   => array_values( array_filter( array_map( 'trim', explode( "\n", (string) ( $settings['cache_query_strings'] ?? '' ) ) ) ) ),
 		);
 		// Add active security slugs so login / staff portals are never early-cached.
@@ -181,7 +181,7 @@ class God_Seo_Rocket_Optimizer {
 		if ( ! file_exists( $config ) && file_exists( dirname( ABSPATH ) . '/wp-config.php' ) ) {
 			$config = dirname( ABSPATH ) . '/wp-config.php';
 		}
-		if ( ! is_file( $config ) || ! is_writable( $config ) ) {
+		if ( ! is_file( $config ) || ! wp_is_writable( $config ) ) {
 			return false;
 		}
 		$raw = (string) @file_get_contents( $config ); // phpcs:ignore

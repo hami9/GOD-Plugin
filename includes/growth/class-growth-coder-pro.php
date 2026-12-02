@@ -465,9 +465,15 @@ class God_Seo_Growth_Coder_Pro {
 			echo "<script>!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','{$mid}');fbq('track','PageView');</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 		if ( '' !== $p['ga4_pixel_id'] ) {
-			$gid = esc_js( $p['ga4_pixel_id'] );
-			echo '<script async src="' . esc_url( 'https://www.googletagmanager.com/gtag/js?id=' . rawurlencode( $p['ga4_pixel_id'] ) ) . '"></script>' . "\n";
-			echo "<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{$gid}');</script>\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			$gtag_url = add_query_arg( 'id', rawurlencode( $p['ga4_pixel_id'] ), 'https://www.googletagmanager.com/gtag/js' );
+			wp_enqueue_script( 'god-coder-ga4', $gtag_url, array(), null, false ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
+			if ( function_exists( 'wp_script_add_data' ) ) {
+				wp_script_add_data( 'god-coder-ga4', 'strategy', 'async' );
+			}
+			wp_add_inline_script(
+				'god-coder-ga4',
+				"window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config'," . wp_json_encode( $p['ga4_pixel_id'] ) . ');'
+			);
 		}
 		if ( '' !== $p['tiktok_pixel_id'] ) {
 			$tid = esc_js( $p['tiktok_pixel_id'] );

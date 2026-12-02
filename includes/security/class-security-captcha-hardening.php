@@ -157,18 +157,12 @@ class God_Seo_Security_Hardening_Pro {
 		if ( 'turnstile' === $provider ) {
 			wp_enqueue_script( 'god-sec-turnstile', 'https://challenges.cloudflare.com/turnstile/v0/api.js', array(), null, true ); // phpcs:ignore
 			echo '<div class="god-sec-captcha-wrap" style="margin:10px 0;"><div class="cf-turnstile" data-sitekey="' . esc_attr( $s['turnstile_site_key'] ) . '" data-language="fa"></div></div>';
-			if ( did_action( 'login_head' ) || 'login' === $context || 'register' === $context || 'lostpassword' === $context ) {
-				echo '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'; // phpcs:ignore
-			}
 			return;
 		}
 
 		if ( 'recaptcha' === $provider ) {
 			wp_enqueue_script( 'god-sec-recaptcha', 'https://www.google.com/recaptcha/api.js?hl=fa', array(), null, true ); // phpcs:ignore
 			echo '<div class="god-sec-captcha-wrap" style="margin:10px 0;"><div class="g-recaptcha" data-sitekey="' . esc_attr( $s['recaptcha_site_key'] ) . '"></div></div>';
-			if ( did_action( 'login_head' ) || 'login' === $context || 'register' === $context || 'lostpassword' === $context ) {
-				echo '<script src="https://www.google.com/recaptcha/api.js?hl=fa" async defer></script>'; // phpcs:ignore
-			}
 		}
 	}
 
@@ -653,14 +647,14 @@ class God_Seo_Security_Hardening_Pro {
 	 */
 	public static function apply_root_htaccess() {
 		$path = ABSPATH . '.htaccess';
-		if ( file_exists( $path ) && ! is_writable( $path ) ) {
+		if ( file_exists( $path ) && ! wp_is_writable( $path ) ) {
 			@chmod( $path, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			clearstatcache( true, $path );
 		}
-		if ( file_exists( $path ) && ! is_writable( $path ) ) {
+		if ( file_exists( $path ) && ! wp_is_writable( $path ) ) {
 			return array( 'ok' => false, 'message' => 'فایل .htaccess قابل نوشتن نیست (سطح دسترسی را بررسی کنید).' );
 		}
-		if ( ! file_exists( $path ) && ! is_writable( ABSPATH ) ) {
+		if ( ! file_exists( $path ) && ! wp_is_writable( ABSPATH ) ) {
 			return array( 'ok' => false, 'message' => 'ریشه سایت برای ساخت فایل .htaccess قابل نوشتن نیست.' );
 		}
 
@@ -701,7 +695,7 @@ class God_Seo_Security_Hardening_Pro {
 	 */
 	public static function restore_root_htaccess() {
 		$path   = ABSPATH . '.htaccess';
-		if ( file_exists( $path ) && ! is_writable( $path ) ) {
+		if ( file_exists( $path ) && ! wp_is_writable( $path ) ) {
 			@chmod( $path, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			clearstatcache( true, $path );
 		}
@@ -889,7 +883,7 @@ class God_Seo_Security_Hardening_Pro {
 			return array( 'ok' => false, 'message' => 'پیشوند جدید با پیشوند فعلی یکسان است.' );
 		}
 		$wp_config = ABSPATH . 'wp-config.php';
-		if ( ! file_exists( $wp_config ) || ! is_writable( $wp_config ) ) {
+		if ( ! file_exists( $wp_config ) || ! wp_is_writable( $wp_config ) ) {
 			return array( 'ok' => false, 'message' => 'فایل wp-config.php یافت نشد یا قابل نوشتن نیست؛ برای جلوگیری از خطای سایت تغییر پیشوند لغو شد.' );
 		}
 		$cfg = (string) @file_get_contents( $wp_config ); // phpcs:ignore

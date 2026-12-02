@@ -196,7 +196,7 @@ class God_Seo_Security_Integrity {
 	public static function apply_uploads_protection() {
 		$uploads = wp_upload_dir();
 		$dir     = ! empty( $uploads['basedir'] ) ? $uploads['basedir'] : ( WP_CONTENT_DIR . '/uploads' );
-		if ( ! wp_mkdir_p( $dir ) || ! is_writable( $dir ) ) {
+		if ( ! wp_mkdir_p( $dir ) || ! wp_is_writable( $dir ) ) {
 			return array( 'ok' => false, 'message' => 'پوشه uploads قابل نوشتن نیست.' );
 		}
 
@@ -229,8 +229,8 @@ class God_Seo_Security_Integrity {
 		$clean = ( '__MISSING__' === $prev ) ? '' : preg_replace( '/# BEGIN god-security-uploads.*?# END god-security-uploads\s*/s', '', $prev );
 		$next  = rtrim( $clean ) . ( '' !== trim( $clean ) ? "\n\n" : '' ) . $rule . "\n";
 
-		if ( file_exists( $hta ) && ! is_writable( $hta ) ) {
-			@chmod( $hta, 0644 ); // phpcs:ignore
+		if ( file_exists( $hta ) && ! wp_is_writable( $hta ) ) {
+			@chmod( $hta, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 		}
 		if ( false === @file_put_contents( $hta, $next ) ) { // phpcs:ignore
 			return array( 'ok' => false, 'message' => 'خطا در نوشتن فایل .htaccess در پوشه آپلودها (سطح دسترسی فایل یا پوشه uploads را بررسی کنید).' );
@@ -253,14 +253,17 @@ class God_Seo_Security_Integrity {
 		$uploads = wp_upload_dir();
 		$dir     = ! empty( $uploads['basedir'] ) ? $uploads['basedir'] : ( WP_CONTENT_DIR . '/uploads' );
 		$hta     = trailingslashit( $dir ) . '.htaccess';
-		if ( file_exists( $hta ) && ! is_writable( $hta ) ) {
+		if ( file_exists( $hta ) && ! wp_is_writable( $hta ) ) {
 			@chmod( $hta, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			clearstatcache( true, $hta );
 		}
 
 		if ( '__MISSING__' === $bak ) {
-			if ( file_exists( $hta ) && ! @unlink( $hta ) ) { // phpcs:ignore
-				return array( 'ok' => false, 'message' => 'امکان حذف فایل .htaccess ساخته شده نبود.' );
+			if ( file_exists( $hta ) ) {
+				wp_delete_file( $hta );
+				if ( file_exists( $hta ) ) {
+					return array( 'ok' => false, 'message' => 'امکان حذف فایل .htaccess ساخته شده نبود.' );
+				}
 			}
 		} else {
 			if ( false === @file_put_contents( $hta, (string) $bak ) ) { // phpcs:ignore

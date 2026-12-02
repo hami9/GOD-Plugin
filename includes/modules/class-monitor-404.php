@@ -46,12 +46,14 @@ class God_Seo_Monitor_404 {
 		global $wpdb;
 		$table = $wpdb->prefix . 'god_seo_404_logs';
 
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$existing = $wpdb->get_row(
-			$wpdb->prepare( "SELECT id, hits FROM {$table} WHERE uri = %s LIMIT 1", $uri ),
+			$wpdb->prepare( "SELECT id, hits FROM {$wpdb->prefix}god_seo_404_logs WHERE uri = %s LIMIT 1", $uri ),
 			ARRAY_A
 		);
 
 		if ( $existing ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->update(
 				$table,
 				array(
@@ -63,6 +65,7 @@ class God_Seo_Monitor_404 {
 				array( 'id' => (int) $existing['id'] )
 			);
 		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 			$wpdb->insert(
 				$table,
 				array(
@@ -78,13 +81,13 @@ class God_Seo_Monitor_404 {
 
 			// Cap 404 logs table at 1000 rows and drop rows older than the retention window (default 90 days).
 			if ( 1 === wp_rand( 1, 20 ) ) {
-				self::prune_old( $table );
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" );
+				self::prune_old();
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+				$total = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}god_seo_404_logs" );
 				if ( $total > 1000 ) {
 					$excess = $total - 1000;
-					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					$wpdb->query( $wpdb->prepare( "DELETE FROM {$table} ORDER BY accessed_at ASC LIMIT %d", $excess ) );
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+					$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}god_seo_404_logs ORDER BY accessed_at ASC LIMIT %d", $excess ) );
 				}
 			}
 		}
@@ -93,19 +96,16 @@ class God_Seo_Monitor_404 {
 	/**
 	 * Time-based retention for the 404 log (IP hashes, referrers, user agents).
 	 *
-	 * @param string $table Table name.
+	 * @param string $table Unused legacy parameter kept for backward compatibility.
 	 * @return int|false Rows deleted.
 	 */
 	public static function prune_old( $table = '' ) {
 		global $wpdb;
-		if ( '' === $table ) {
-			$table = $wpdb->prefix . 'god_seo_404_logs';
-		}
 		$days = (int) apply_filters( 'god_seo_404_retention_days', 90 );
 		if ( $days < 1 ) {
 			return 0;
 		}
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		return $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE accessed_at < %s", gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		return $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}god_seo_404_logs WHERE accessed_at < %s", gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ) );
 	}
 }
