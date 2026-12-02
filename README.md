@@ -12,12 +12,13 @@
 
 GOD Plugins brings GOD SEO, GOD Rocket, GOD Coder, GOD Security and GOD Statistics into one WordPress suite. GOD Sync is upcoming. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![Version](https://img.shields.io/badge/version-2.7.2-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.7.2.5-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
 ![PHP](https://img.shields.io/badge/PHP-7.4+-777bb4.svg)
 ![Release](https://img.shields.io/github/v/release/hami9/GOD-Plugin?color=green)
+![GitHub Downloads](https://img.shields.io/github/downloads/hami9/GOD-Plugin/total?color=0ea5e9)
 
 ---
 
@@ -180,13 +181,14 @@ SEO reports are grouped in the **GOD SEO** workspace. Speed, snippets, security 
 
 ---
 
-## Install
+## Install & Automatic Updates
 
 1. Download [`god-seo.zip`](https://github.com/hami9/GOD-Plugin/releases/latest) from the [Releases](https://github.com/hami9/GOD-Plugin/releases) page.
 2. In your WordPress dashboard, navigate to **Plugins > Add New > Upload Plugin**.
 3. Select `god-seo.zip`, click **Install Now**, and then **Activate Plugin**.
-4. Open **GOD Plugins** and choose GOD SEO, GOD Rocket, GOD Coder, GOD Security or GOD Statistics. Each product has its own grouped navigation. Use `Ctrl/Cmd+K` to open a specific tool.
-5. In GOD SEO, open the strategy report and follow the *Foundation → Growth → Operation* checklist. Everything works without an AI key; add an AvalAI key later if you want the optional AI layer.
+4. **1-Click GitHub Auto-Updates (v2.7.2.5+):** After initial installation, you never need to upload ZIP files manually again. Open **GOD Plugins → بروزرسانی خودکار (GitHub)** (`admin.php?page=god-seo-updates`) or the standard WordPress **Plugins** page to update directly from official GitHub Releases with **automatic SHA-256 checksum verification**, folder normalization, and automatic GOD Security baseline refresh.
+5. Open **GOD Plugins** and choose GOD SEO, GOD Rocket, GOD Coder, GOD Security or GOD Statistics. Each product has its own grouped navigation. Use `Ctrl/Cmd+K` to open a specific tool.
+6. In GOD SEO, open the strategy report and follow the *Foundation → Growth → Operation* checklist. Everything works without an AI key; add an AvalAI key later if you want the optional AI layer.
 
 **Requirements:** WordPress 6.0+, PHP 7.4+ (8.2+ recommended), WP-Cron or a real server cron (GOD Statistics aggregates every 5 minutes). WooCommerce is optional.
 
@@ -232,14 +234,14 @@ bash tests/run-tests.sh rocket     # only files whose name contains "rocket"
 KEEP=1 bash tests/run-tests.sh     # keep the stack running (http://localhost:8089)
 ```
 
-Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.2` (output in `dist/`).
+Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.2.5` (output in `dist/`).
 
-#### Latest test results (v2.7.2, 2026-12-01)
+#### Latest test results (v2.7.2.5, 2026-12-02)
 
 | Check | Environment | Result |
 | --- | --- | --- |
 | PHP syntax lint | PHP 7.4.33 and PHP 8.3.36 (Docker CLI) | No syntax errors |
-| WordPress integration suite (`tests/integration/*`, 151 tests incl. new v2.7.2 security hardening test) | WordPress on PHP 8.3 + MariaDB 10.11 | **151 passed, 0 failed**; `debug.log` clean |
+| WordPress integration suite (`tests/integration/*`, 152 tests incl. new `test-98-github-updater.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **152 passed, 0 failed**; `debug.log` clean |
 | Live admin UI (`tests/browser/test-admin-ui.js`, v2.7.0 baseline) | Playwright 1.62.0 + Chromium, headless | **7 / 7 scenarios passed** |
 
 The browser run covers: five product workspaces and SEO navigation, focus links / keyboard search / Back button, legacy routes and the Rocket settings form, GEO links and anchors, related-product widgets, Statistics and the tool directory, and every core tool with RTL layout at **375, 768 and 1280 px** without horizontal overflow or JS page errors.
@@ -283,7 +285,16 @@ Use standard and Persian dynamic tags in titles and meta descriptions:
   - AvalAI (`api.avalai.ir`) for the optional AI layer.
   - Google Search Console API and PageSpeed Insights API if you add credentials.
   - IndexNow when you submit URLs. IndexNow notifies participating search engines; it does not guarantee indexing (Google does not use IndexNow).
+  - GitHub Releases API (`api.github.com`) for self-hosted 1-click updates and SHA-256 package verification (disabled automatically when `GOD_SEO_WPORG_BUILD` is defined for WordPress.org builds).
 - Uninstalling with *delete data on uninstall* enabled removes all plugin tables and options.
+
+---
+
+## Contributing & Support
+
+- **Bug reports & feature requests:** Open an issue on [GitHub Issues](https://github.com/hami9/GOD-Plugin/issues).
+- **Security disclosures:** Please report security vulnerabilities privately via GitHub Security Advisories or [hami9.ir](https://hami9.ir/).
+- **Pull requests:** Run `bash tests/run-tests.sh` before submitting to verify PHP 7.4–8.4 syntax lint and all WordPress integration tests pass cleanly.
 
 ---
 

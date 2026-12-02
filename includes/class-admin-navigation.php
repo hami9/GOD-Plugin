@@ -25,7 +25,7 @@ class God_Seo_Admin_Navigation {
 
 	/** Product ownership is shared by menus, links, headers and the browser. */
 	public static function workspace_for( $view, $focus = '' ) {
-		if ( in_array( $view, array( 'modules', 'wizard', 'system', 'growth:settings' ), true ) ) {
+		if ( in_array( $view, array( 'modules', 'wizard', 'system', 'growth:settings', 'growth:updates' ), true ) ) {
 			return 'plugins';
 		}
 		if ( in_array( $view, array( 'speed', 'growth:speed', 'growth:assets' ), true ) ) {
@@ -99,6 +99,7 @@ class God_Seo_Admin_Navigation {
 			'god-seo-snippets' => array( 'growth:snippets', '' ),
 			'god-statistics' => array( 'growth:statistics', '' ),
 			'god-security' => array( 'growth:security', '' ),
+			'god-seo-updates' => array( 'growth:updates', '' ),
 		);
 		$route = isset( $routes[ $page ] ) ? $routes[ $page ] : $routes['god-seo'];
 		if ( '' !== $tab ) {

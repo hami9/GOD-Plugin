@@ -277,7 +277,8 @@
 		} else if (f.type === 'file') {
 			input = h('input', { id: id, type: 'file', name: f.name, accept: f.accept || '' });
 		} else {
-			input = h('input', { id: id, type: f.type === 'number' ? 'number' : 'text', name: f.name, value: f.value === undefined || f.value === null ? '' : f.value, placeholder: f.placeholder || '', dir: f.dir || (f.name === 'url' || f.name === 'source_url' || f.name === 'target_url' ? 'ltr' : 'auto') });
+			const inputType = f.type === 'number' ? 'number' : (f.type === 'password' ? 'password' : 'text');
+			input = h('input', { id: id, type: inputType, name: f.name, value: f.value === undefined || f.value === null ? '' : f.value, placeholder: f.placeholder || '', autocomplete: f.type === 'password' ? 'new-password' : null, dir: f.dir || (f.name === 'url' || f.name === 'source_url' || f.name === 'target_url' ? 'ltr' : 'auto') });
 			if (f.name === 'url' && prefillUrl) { input.value = prefillUrl; }
 		}
 		return h('div', { class: 'gsg-field' + (f.type === 'code' || f.type === 'textarea' ? ' is-wide' : '') }, [
@@ -333,15 +334,23 @@
 	function renderActions(sec) {
 		const buttons = sec.buttons.filter(allowed);
 		if (!buttons.length) return null;
-		return h('div', { class: 'gsg-actions' }, buttons.map((b) => h('button', {
-			type: 'button',
-			class: 'gsg-btn' + (b.primary ? ' gsg-btn-primary' : '') + (b.ai ? ' is-ai' : ''),
-			text: b.label,
-			onclick: (e) => {
-				if (b.confirm && !window.confirm(b.confirm)) return;
-				runAction(b.action, b.args || {}, e.currentTarget);
+		return h('div', { class: 'gsg-actions' }, buttons.map((b) => {
+			const cls = 'gsg-btn' + (b.primary ? ' gsg-btn-primary' : '') + (b.ai ? ' is-ai' : '');
+			if (b.url) {
+				const attrs = { href: b.url, class: cls, text: b.label };
+				if (b.target) { attrs.target = b.target; attrs.rel = 'noopener noreferrer'; }
+				return h('a', attrs);
 			}
-		})));
+			return h('button', {
+				type: 'button',
+				class: cls,
+				text: b.label,
+				onclick: (e) => {
+					if (b.confirm && !window.confirm(b.confirm)) return;
+					runAction(b.action, b.args || {}, e.currentTarget);
+				}
+			});
+		}));
 	}
 
 	function section(sec) {

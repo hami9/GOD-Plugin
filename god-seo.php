@@ -3,11 +3,12 @@
  * Plugin Name:       GOD Plugins – SEO, Rocket, Coder, Security & Statistics
  * Plugin URI:        https://hami9.ir/
  * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO، شتاب‌دهنده سرعت GOD Rocket، آمارگیر GOD Statistics، قطعه کد GOD Coder و سپر امنیتی GOD Security — توسعه توسط hami (hami9.ir).
- * Version:           2.7.2
+ * Version:           2.7.2.5
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
  * Author URI:        https://hami9.ir/
+ * Update URI:        https://github.com/hami9/GOD-Plugin
  * Text Domain:       god-seo
  * Domain Path:       /languages
  * License:           GPL v2 or later
@@ -18,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.7.2' );
+define( 'GOD_SEO_VERSION', '2.7.2.5' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );
@@ -109,6 +110,10 @@ final class God_Seo_Main {
 		God_Seo_Growth_Loader::init();
 		require_once GOD_SEO_PATH . 'includes/security/class-security-loader.php';
 		God_Seo_Security_Loader::init();
+		if ( ! defined( 'GOD_SEO_WPORG_BUILD' ) || ! GOD_SEO_WPORG_BUILD ) {
+			require_once GOD_SEO_PATH . 'includes/class-github-updater.php';
+			God_Seo_Github_Updater::boot();
+		}
 	}
 
 	/**
@@ -206,6 +211,9 @@ final class God_Seo_Main {
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-security' ) ) . '" style="font-weight:700;color:#167443;">' . esc_html__( 'امنیت GOD Security', 'god-seo' ) . '</a>',
 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-ai' ) ) . '">' . esc_html__( 'هوش مصنوعی AvalAI', 'god-seo' ) . '</a>',
 		);
+		if ( ! defined( 'GOD_SEO_WPORG_BUILD' ) || ! GOD_SEO_WPORG_BUILD ) {
+			array_splice( $custom, 4, 0, array( '<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-updates' ) ) . '" style="font-weight:700;color:#0284c7;">' . esc_html__( 'بروزرسانی (GitHub)', 'god-seo' ) . '</a>' ) );
+		}
 		return array_merge( $custom, $links );
 	}
 }

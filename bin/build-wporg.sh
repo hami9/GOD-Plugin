@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Build a clean WordPress.org Plugin Directory submission ZIP (`dist/god-seo-wporg.zip`):
+#  - Strips third-party GitHub self-updater (`includes/class-github-updater.php`) & `Update URI:` header
+#  - Enables `GOD_SEO_WPORG_BUILD` and `GOD_SEO_DISABLE_PHP_SNIPPETS` (WordPress.org Guidelines #4/#8)
+#  - Keeps `readme.txt` and `LICENSE`, removes `README.md` and dev/test files
+# Usage: bash bin/build-wporg.sh [ref]
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+REF="${1:-HEAD}"
+SLUG="god-seo"
+OUT="dist"
+
+git rev-parse --verify "$REF^{commit}" >/dev/null
+mkdir -p "$OUT"
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir -p "$tmp/$SLUG"
+git archive --format=tar "$REF" | tar -x -C "$tmp/$SLUG"
+
+# Remove GitHub updater & non-wp.org readme cleanly.
+rm -f "$tmp/$SLUG/includes/class-github-updater.php" "$tmp/$SLUG/README.md"
+
+PY_BIN="python3"
+if ! command -v "$PY_BIN" >/dev/null 2>&1; then
+  PY_BIN="python"
+fi
+
+# Strip Update URI header & inject WordPress.org compliance constants into god-seo.php.
+"$PY_BIN" - "$tmp/$SLUG/god-seo.php" <<'PY'
+import re, sys
+p = sys.argv[1]
+src = open(p, "r", encoding="utf-8").read()
+src = re.sub(r"^\s*\*\s*Update URI:.*\r?\n", "", src, flags=re.MULTILINE)
+marker = "define( 'GOD_SEO_VERSION',"
+inject = (
+    "if ( ! defined( 'GOD_SEO_WPORG_BUILD' ) ) {\n"
+    "\tdefine( 'GOD_SEO_WPORG_BUILD', true );\n"
+    "}\n"
+    "if ( ! defined( 'GOD_SEO_DISABLE_PHP_SNIPPETS' ) ) {\n"
+    "\tdefine( 'GOD_SEO_DISABLE_PHP_SNIPPETS', true );\n"
+    "}\n"
+)
+assert marker in src, "GOD_SEO_VERSION marker missing"
+src = src.replace(marker, inject + marker, 1)
+open(p, "w", encoding="utf-8", newline="\n").write(src)
+PY
+
+# Package cleanly into dist/god-seo-wporg.zip.
+rm -f "$OUT/god-seo-wporg.zip" "$OUT/god-seo-wporg.zip.sha256"
+"$PY_BIN" - "$tmp" "$SLUG" "$OUT/god-seo-wporg.zip" <<'PY'
+import os, sys, zipfile
+root, slug, dest = sys.argv[1], sys.argv[2], sys.argv[3]
+base = os.path.join(root, slug)
+with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames.sort()
+        filenames.sort()
+        for fn in filenames:
+            full = os.path.join(dirpath, fn)
+            rel = os.path.relpath(full, root).replace("\\", "/")
+            zf.write(full, rel)
+PY
+
+( cd "$OUT" && sha256sum god-seo-wporg.zip > god-seo-wporg.zip.sha256 )
+echo "Built $OUT/god-seo-wporg.zip (WordPress.org clean package from $(git rev-parse --short "$REF"))"
+cat "$OUT/god-seo-wporg.zip.sha256"

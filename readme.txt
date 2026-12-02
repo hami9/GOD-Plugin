@@ -1,0 +1,86 @@
+=== GOD Plugins – SEO, Rocket, Security & Statistics ===
+Contributors: hami9
+Tags: seo, cache, security, analytics, woocommerce
+Requires at least: 6.0
+Tested up to: 6.7
+Requires PHP: 7.4
+Stable tag: 2.7.2.5
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+All-in-one WordPress suite combining SEO, Schema, Disk Page Cache, Firewall & 2FA Security, Privacy-First Analytics, and Code Snippets.
+
+== Description ==
+
+**GOD Plugins** brings five integrated WordPress products into a single lightweight, RTL-first, WooCommerce HPOS-ready suite:
+
+* **GOD SEO** — Titles & Meta with live SERP preview, JSON-LD Schema templates, paginated XML / News / Video sitemaps, 301/302/410 Redirections, 404 Monitor, Link Genius internal link auditor, Taxonomy SEO (primary categories & brands), `/llms.txt` export, optional AvalAI content copilot, and Growth Hub diagnostics.
+* **GOD Rocket** — Full-page disk HTML cache with mobile & WooCommerce exclusions, CSS/JS minification & combination, Remove Unused CSS (RUCSS), Critical Path CSS (CPCSS), Delay/Defer JS, Image/Iframe/Background LazyLoad, LCP `fetchpriority="high"`, local Google Fonts, Speculation Rules API, Asset Manager, and Speed Doctor.
+* **GOD Security** — Web Application Firewall (WAF) with 6G rules & real-world secret/probe protection, progressive auto-ban escalation, IPv4/IPv6 CIDR allow/blocklists, 24h Top Threat IPs radar, RFC 6238 TOTP Two-Factor Authentication (2FA), anti-brute-force lockout & CAPTCHA (Math / Turnstile / reCAPTCHA), HTTP security headers (CSP/HSTS/COOP/CORP), dedicated scoped Staff Portals, SHA-256 plugin file integrity monitoring, uploads `.htaccess` PHP execution guard, heuristic malware/webshell scanner, REST/AJAX route auditor, and admin activity audit logs.
+* **GOD Statistics** — Privacy-first, cookieless-capable first-party analytics with buffered file collection (zero full WP boot per beacon), real-user Core Web Vitals (LCP, INP, CLS, TTFB, FCP), AI search referral tracking, custom goals, WooCommerce organic revenue attribution, and CSV export.
+* **GOD Coder** — Managed HTML/CSS/JS/Text/Universal snippet manager with conditional display rules, WooCommerce insertion locations, revisions, Test Mode, and automatic error recovery.
+
+Built with native RTL Persian & English support, WooCommerce HPOS compatibility, and zero bundled third-party bloat.
+
+= External Services =
+
+All external integrations are **opt-in** and only send requests when explicitly configured or triggered by an administrator:
+
+* **AvalAI API** (`https://api.avalai.ir`) — Optional AI assistant for title/meta suggestions, content briefs, and AI visibility probes. Sends only the prompt/content snippet you submit. [Terms](https://avalai.ir/terms) | [Privacy](https://avalai.ir/privacy)
+* **Google Search Console, GA4 & PageSpeed Insights APIs** (`https://www.googleapis.com`) — Optional OAuth2 / Service-Account sync for search analytics and mobile speed audits. [Terms](https://policies.google.com/terms) | [Privacy](https://policies.google.com/privacy)
+* **IndexNow** (`https://api.indexnow.org`) — Optional URL submission to participating search engines when you publish or manually submit URLs. [Terms](https://www.indexnow.org/terms)
+* **Cloudflare Turnstile / Google reCAPTCHA** (`https://challenges.cloudflare.com`, `https://www.google.com/recaptcha`) — Optional anti-bot CAPTCHA verification on login, registration, comment, and checkout forms when enabled with your own site/secret keys.
+* **Cloudflare API** (`https://api.cloudflare.com`) — Optional cache purge when you configure your Cloudflare Zone ID and API token in GOD Rocket.
+* **GitHub Releases API** (`https://api.github.com`) — Used only in self-hosted GitHub distributions for 1-click updates with SHA-256 verification; disabled automatically in WordPress.org builds (`GOD_SEO_WPORG_BUILD`).
+
+== Installation ==
+
+1. Upload the plugin ZIP via **Plugins > Add New > Upload Plugin** or extract it into `/wp-content/plugins/god-seo-pro/`.
+2. Activate **GOD Plugins** through the **Plugins** screen in WordPress.
+3. Open **GOD Plugins** from the WordPress admin menu to configure GOD SEO, GOD Rocket, GOD Security, GOD Statistics, and GOD Coder.
+4. For self-hosted GitHub installs, visit **GOD Plugins > Updates (GitHub)** for 1-click updates with SHA-256 verification.
+
+== Frequently Asked Questions ==
+
+= Does GOD Plugins work without an AI API key? =
+Yes. Every SEO, caching, security, and analytics module works 100% locally without any AI key. AvalAI is strictly optional.
+
+= Is it compatible with WooCommerce HPOS? =
+Yes. GOD Plugins declares full WooCommerce High-Performance Order Storage (`custom_order_tables`) compatibility and reads/writes orders strictly via `WC_Order` APIs.
+
+= Will GOD Security lock me out of wp-admin? =
+No. Your current IP is protected against accidental self-ban, every firewall/login lock respects a cryptographically signed emergency recovery URL (`?god_sec_recovery=...`), and defining `GOD_SECURITY_SAFE_MODE` as `true` in `wp-config.php` immediately pauses all firewall restrictions.
+
+= Does GOD Statistics store visitor IP addresses? =
+No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict cookieless mode is included.
+
+== Screenshots ==
+
+1. GOD SEO workspace — titles, schema, sitemaps, and Growth Hub strategy checklist.
+2. GOD Rocket workspace — disk page cache, Core Web Vitals optimization, and Speed Doctor.
+3. GOD Security workspace — WAF, 24h Top Threat IPs radar, 2FA TOTP, and integrity checks.
+4. GOD Statistics workspace — privacy-first traffic, AI search referrals, and WooCommerce revenue.
+5. GOD Coder workspace — managed code snippets with conditional rules and safe recovery.
+
+== Changelog ==
+
+= 2.7.2.5 =
+* Added built-in GitHub Releases Auto-Updater integrated with WordPress native `Plugins -> Update Now`, `plugins_api` changelog modal, automatic folder-name normalization, and SHA-256 checksum verification (`god-seo.zip.sha256`).
+* Added dedicated **Updates (GitHub)** admin screen (`GOD Plugins -> بروزرسانی خودکار (GitHub)`) with 1-click update button, release history table, channel selector (`stable`/`prerelease`), optional GitHub token support, and automatic GOD Security SHA-256 baseline refresh after verified updates.
+* Prepared public plugin package (`readme.txt`, `Update URI`, `GOD_SEO_WPORG_BUILD` guard, clean `.gitattributes` archive exclusions).
+
+= 2.7.2 =
+* Hardened GOD Security WAF against real-world secret/config probes (`/.aws/*`, `*.env`, Firebase/Docker/Laravel/Spring leaks), Nginx-safe direct PHP execution blocking under `wp-content/uploads/`, double-encoded traversal, Log4Shell JNDI, and expanded SQLi/scanner signatures.
+* Added 60-second `ip_blocked` log-flood throttling, progressive strike escalation for WAF and 404 floods, 24h Top Threat IPs radar table, requested URI column in Security Overview, `user_agent` in CSV exports, new-IP admin login anomaly detection, deeper activity audit hooks, 4 new webshell signatures + root PHP scanning, and daily integrity watchdog cron.
+* Fixed `?author=N` hook conflict, removed `DELETE` from 6G `.htaccess` method block, and added `0644` chmod recovery for `.htaccess` writes.
+
+= 2.7.1 =
+* Added automatic `admin-ajax.php` fallback for Growth Hub & Security actions behind restrictive host WAFs, inline status banner, uploads `.htaccess` chmod recovery, and wired remaining check action buttons.
+
+= 2.7.0 =
+* Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
+
+== Upgrade Notice ==
+
+= 2.7.2.5 =
+Adds built-in 1-click GitHub Releases auto-updating with SHA-256 verification and prepares the public plugin directory readme.

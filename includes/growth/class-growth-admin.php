@@ -61,6 +61,7 @@ class God_Seo_Growth_Admin {
 				'snippets' => 'GOD Coder (قطعه کدها)',
 				'ai-usage' => 'هوش مصنوعی و مصرف',
 				'settings' => 'تنظیمات هاب',
+				'updates'  => 'بروزرسانی خودکار (GitHub)',
 			),
 			'امنیت و محافظت (GOD Security)' => array(
 				'security'         => 'مرکز امنیت و ضد خرابی',
@@ -72,6 +73,9 @@ class God_Seo_Growth_Admin {
 				'security-audit'   => 'اسکن بدافزار، فعالیت و هشدار',
 			),
 		);
+		if ( defined( 'GOD_SEO_WPORG_BUILD' ) && GOD_SEO_WPORG_BUILD ) {
+			unset( $nav['ابزار']['updates'] );
+		}
 		if ( ! post_type_exists( 'product' ) ) {
 			unset( $nav['فروشگاه'] );
 			unset( $nav['محتوا و هوش مصنوعی']['content'] );
@@ -91,6 +95,7 @@ class God_Seo_Growth_Admin {
 			'speed'            => 'rocket',
 			'assets'           => 'rocket',
 			'snippets'         => 'coder',
+			'updates'          => 'plugins',
 			'security'         => 'security',
 			'security-login'   => 'security',
 			'security-staff'   => 'security',
@@ -120,6 +125,9 @@ class God_Seo_Growth_Admin {
 		add_submenu_page( 'god-seo', 'GOD Rocket — Speed Doctor', 'GOD Rocket Doctor', 'manage_options', 'god-seo-speed-doctor', $cb, 3 );
 		add_submenu_page( 'god-seo', 'GOD Coder — قطعه کدها', 'GOD Coder', 'manage_options', 'god-seo-snippets', $cb, 4 );
 		add_submenu_page( 'god-seo', 'GOD Security — امنیت و محافظت', 'GOD Security', 'manage_options', 'god-security', $cb, 5 );
+		if ( ! defined( 'GOD_SEO_WPORG_BUILD' ) || ! GOD_SEO_WPORG_BUILD ) {
+			add_submenu_page( 'god-seo', 'GOD Plugins — بروزرسانی خودکار (GitHub)', 'بروزرسانی خودکار', 'manage_options', 'god-seo-updates', $cb, 6 );
+		}
 	}
 
 	/**
@@ -157,7 +165,7 @@ class God_Seo_Growth_Admin {
 	 * @param string $hook Hook suffix.
 	 */
 	public function assets( $hook ) {
-		if ( ! preg_match( '/(god-seo-(growth|speed-doctor|snippets)|god-statistics|god-security)$/', (string) $hook ) ) {
+		if ( ! preg_match( '/(god-seo-(growth|speed-doctor|snippets|updates)|god-statistics|god-security)$/', (string) $hook ) ) {
 			return;
 		}
 		wp_enqueue_style( 'god-seo-growth', GOD_SEO_URL . 'assets/css/growth.css', array(), GOD_SEO_VERSION );
@@ -192,7 +200,7 @@ class God_Seo_Growth_Admin {
 		}
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'god-seo-growth'; // phpcs:ignore WordPress.Security.NonceVerification
 		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
-		$default = 'god-seo-speed-doctor' === $page ? 'speed' : ( 'god-seo-snippets' === $page ? 'snippets' : ( 'god-statistics' === $page ? 'statistics' : ( 'god-security' === $page ? 'security' : 'strategy' ) ) );
+		$default = 'god-seo-speed-doctor' === $page ? 'speed' : ( 'god-seo-snippets' === $page ? 'snippets' : ( 'god-statistics' === $page ? 'statistics' : ( 'god-security' === $page ? 'security' : ( 'god-seo-updates' === $page ? 'updates' : 'strategy' ) ) ) );
 		$tabs    = array_merge( ...array_values( self::nav() ) );
 		if ( ! isset( $tabs[ $tab ] ) ) {
 			$tab = $default;

@@ -18,7 +18,7 @@ class God_Seo_Growth_Rest {
 	 * @return array
 	 */
 	public static function reports() {
-		return array(
+		$list = array(
 			'strategy'       => array( array( 'God_Seo_Growth_Strategy', 'report' ), 900 ),
 			'statistics'     => array( array( 'God_Seo_Growth_Statistics', 'report' ), 300 ),
 			'taxonomy'       => array( array( 'God_Seo_Growth_Taxonomy', 'report' ), HOUR_IN_SECONDS ),
@@ -46,6 +46,7 @@ class God_Seo_Growth_Rest {
 			'assets'         => array( array( 'God_Seo_Growth_Assets', 'report' ), 0 ),
 			'snippets'         => array( array( 'God_Seo_Growth_Snippets', 'report' ), 0 ),
 			'settings'         => array( array( 'God_Seo_Growth_Strategy', 'report_settings' ), 0 ),
+			'updates'          => array( array( 'God_Seo_Github_Updater', 'report' ), 0 ),
 			'security'         => array( array( 'God_Seo_Security_Reports', 'report_overview' ), 0 ),
 			'security-login'   => array( array( 'God_Seo_Security_Reports', 'report_login' ), 0 ),
 			'security-staff'   => array( array( 'God_Seo_Security_Reports', 'report_staff' ), 0 ),
@@ -54,6 +55,10 @@ class God_Seo_Growth_Rest {
 			'security-seo'     => array( array( 'God_Seo_Security_Reports', 'report_seo' ), 0 ),
 			'security-audit'   => array( array( 'God_Seo_Security_Reports', 'report_audit' ), 0 ),
 		);
+		if ( defined( 'GOD_SEO_WPORG_BUILD' ) && GOD_SEO_WPORG_BUILD ) {
+			unset( $list['updates'] );
+		}
+		return $list;
 	}
 
 	/**
@@ -415,6 +420,12 @@ class God_Seo_Growth_Rest {
 			$sec_res = God_Seo_Security_Reports::handle_action( $action, $a );
 			if ( is_array( $sec_res ) ) {
 				return $sec_res;
+			}
+		}
+		if ( 0 === strpos( $action, 'updater_' ) && class_exists( 'God_Seo_Github_Updater' ) ) {
+			$upd_res = God_Seo_Github_Updater::handle_action( $action, $a );
+			if ( is_array( $upd_res ) ) {
+				return $upd_res;
 			}
 		}
 		return array(

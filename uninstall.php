@@ -78,6 +78,7 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
 		'god_seo_security_recovery_hint',
 		'god_seo_security_route_baseline',
 		'god_seo_security_file_baseline',
+		'god_seo_updater',
 		'god_seo_security_htaccess_bak',
 		'god_seo_security_malware_scan',
 	);

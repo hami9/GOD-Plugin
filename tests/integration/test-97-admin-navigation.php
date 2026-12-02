@@ -46,6 +46,7 @@ god_test( 'Navigation: SEO settings and reports belong to one product workspace'
 		'growth:security-seo'     => 'security',
 		'growth:security-audit'   => 'security',
 		'growth:settings'         => 'plugins',
+		'growth:updates'          => 'plugins',
 	);
 	foreach ( God_Seo_Admin_Navigation::tools() as $tool ) {
 		if ( 0 === strpos( $tool['view'], 'growth:' ) ) {
@@ -96,7 +97,7 @@ god_test( 'Navigation: invalid Growth tabs fall back and aliases still open thei
 	god_as_user( 'administrator' );
 	$before = $_GET;
 	try {
-		foreach ( array( 'god-statistics' => 'statistics', 'god-seo-speed-doctor' => 'speed', 'god-seo-snippets' => 'snippets', 'god-seo-growth' => 'strategy' ) as $page => $tab ) {
+		foreach ( array( 'god-statistics' => 'statistics', 'god-seo-speed-doctor' => 'speed', 'god-seo-snippets' => 'snippets', 'god-seo-updates' => 'updates', 'god-seo-growth' => 'strategy' ) as $page => $tab ) {
 			$_GET = array( 'page' => $page, 'tab' => 'unknown-tool' );
 			$html = god_capture( function () { ( new God_Seo_Growth_Admin() )->render(); } );
 			god_assert_contains( 'data-tab="' . $tab . '"', $html );
