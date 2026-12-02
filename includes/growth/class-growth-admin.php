@@ -196,7 +196,7 @@ class God_Seo_Growth_Admin {
 	 */
 	public function render() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'شما اجازه دسترسی به این بخش را ندارید.', 'god-seo' ) );
+			wp_die( esc_html__( 'شما اجازه دسترسی به این بخش را ندارید.', 'god-package' ) );
 		}
 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'god-seo-growth'; // phpcs:ignore WordPress.Security.NonceVerification
 		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification

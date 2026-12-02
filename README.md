@@ -1,4 +1,4 @@
-# GOD Plugins
+# GOD Package
 
 <p align="center">
   <img src="assets/images/brand/god-seo-icon-128.png" alt="GOD SEO" width="72" />
@@ -10,7 +10,7 @@
 
 <p align="center"><b>GOD SEO</b> · <b>GOD Rocket</b> (speed &amp; cache) · <b>GOD Coder</b> (code snippets) · <b>GOD Statistics</b> (analytics) · <b>GOD Security</b> (WAF, anti-corruption &amp; staff portals)</p>
 
-GOD Plugins brings GOD SEO, GOD Rocket, GOD Coder, GOD Security and GOD Statistics into one WordPress suite. GOD Sync is upcoming. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
+**GOD Package** brings GOD SEO, GOD Rocket, GOD Coder, GOD Security and GOD Statistics into one WordPress suite. GOD Sync is upcoming. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
 ![Version](https://img.shields.io/badge/version-2.7.2.5-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)

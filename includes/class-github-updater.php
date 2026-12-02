@@ -384,7 +384,7 @@ class God_Seo_Github_Updater {
 		}
 
 		return (object) array(
-			'name'          => 'GOD Plugins – SEO, Rocket, Coder, Security & Statistics',
+			'name'          => 'GOD Package — SEO, Rocket, Coder, Security & Statistics',
 			'slug'          => $own_slug,
 			'version'       => $latest['version'],
 			'author'        => '<a href="https://hami9.ir/">hami</a>',

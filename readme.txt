@@ -1,4 +1,4 @@
-=== GOD SEO ===
+=== GOD Package ===
 Contributors: hami9
 Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
@@ -12,7 +12,7 @@ All-in-one WordPress suite combining SEO, Schema, Disk Page Cache, Firewall & 2F
 
 == Description ==
 
-**GOD Plugins** brings five integrated WordPress products into a single lightweight, RTL-first, WooCommerce HPOS-ready suite:
+**GOD Package** brings five integrated WordPress products into a single lightweight, RTL-first, WooCommerce HPOS-ready suite:
 
 * **GOD SEO** — Titles & Meta with live SERP preview, JSON-LD Schema templates, paginated XML / News / Video sitemaps, 301/302/410 Redirections, 404 Monitor, Link Genius internal link auditor, Taxonomy SEO (primary categories & brands), `/llms.txt` export, optional AvalAI content copilot, and Growth Hub diagnostics.
 * **GOD Rocket** — Full-page disk HTML cache with mobile & WooCommerce exclusions, CSS/JS minification & combination, Remove Unused CSS (RUCSS), Critical Path CSS (CPCSS), Delay/Defer JS, Image/Iframe/Background LazyLoad, LCP `fetchpriority="high"`, local Google Fonts, Speculation Rules API, Asset Manager, and Speed Doctor.

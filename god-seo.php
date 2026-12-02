@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name:       GOD SEO
+ * Plugin Name:       GOD Package
  * Plugin URI:        https://github.com/hami9/GOD-Plugin
  * Description:       All-in-one RTL-first SEO, Schema, Disk Cache, Firewall & 2FA Security, Privacy-First Analytics, and Code Snippets suite.
  * Version:           2.7.2.5
@@ -9,7 +9,7 @@
  * Author:            hami
  * Author URI:        https://hami9.ir/
  * Update URI:        https://github.com/hami9/GOD-Plugin
- * Text Domain:       god-seo
+ * Text Domain:       god-package
  * Domain Path:       /languages
  * License:           GPLv2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
@@ -205,14 +205,14 @@ final class God_Seo_Main {
 	 */
 	public function plugin_action_links( $links ) {
 		$custom = array(
-			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo' ) ) . '" style="font-weight:700;color:#6366f1;">' . esc_html__( 'داشبورد سئو', 'god-seo' ) . '</a>',
-			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-growth' ) ) . '" style="font-weight:700;color:#059669;">' . esc_html__( 'هاب رشد و تحلیل', 'god-seo' ) . '</a>',
-			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ) . '" style="font-weight:700;color:#f59e0b;">' . esc_html__( 'پکیج سرعت GOD Rocket', 'god-seo' ) . '</a>',
-			'<a href="' . esc_url( admin_url( 'admin.php?page=god-security' ) ) . '" style="font-weight:700;color:#167443;">' . esc_html__( 'امنیت GOD Security', 'god-seo' ) . '</a>',
-			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-ai' ) ) . '">' . esc_html__( 'هوش مصنوعی AvalAI', 'god-seo' ) . '</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo' ) ) . '" style="font-weight:700;color:#6366f1;">' . esc_html__( 'داشبورد سئو', 'god-package' ) . '</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-growth' ) ) . '" style="font-weight:700;color:#059669;">' . esc_html__( 'هاب رشد و تحلیل', 'god-package' ) . '</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ) . '" style="font-weight:700;color:#f59e0b;">' . esc_html__( 'پکیج سرعت GOD Rocket', 'god-package' ) . '</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=god-security' ) ) . '" style="font-weight:700;color:#167443;">' . esc_html__( 'امنیت GOD Security', 'god-package' ) . '</a>',
+			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-ai' ) ) . '">' . esc_html__( 'هوش مصنوعی AvalAI', 'god-package' ) . '</a>',
 		);
 		if ( ! defined( 'GOD_SEO_WPORG_BUILD' ) || ! GOD_SEO_WPORG_BUILD ) {
-			array_splice( $custom, 4, 0, array( '<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-updates' ) ) . '" style="font-weight:700;color:#0284c7;">' . esc_html__( 'بروزرسانی (GitHub)', 'god-seo' ) . '</a>' ) );
+			array_splice( $custom, 4, 0, array( '<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-updates' ) ) . '" style="font-weight:700;color:#0284c7;">' . esc_html__( 'بروزرسانی (GitHub)', 'god-package' ) . '</a>' ) );
 		}
 		return array_merge( $custom, $links );
 	}
