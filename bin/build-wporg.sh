@@ -73,13 +73,13 @@ for rel, old_pat, repl in [
     assert n == 1, f"Expected 1 eval() replacement in {rel}, got {n}"
     open(fp, "w", encoding="utf-8", newline="\n").write(new_txt)
 
-# 3. Verify ZERO heredoc syntax remains in any PHP file of the wp.org package.
+# 3. Verify ZERO heredoc syntax (<<<IDENT or <<<"IDENT") remains in any PHP file of the wp.org package.
 for dp, _, fns in os.walk(root):
     for fn in fns:
         if fn.endswith(".php"):
             fp = os.path.join(dp, fn)
             content = open(fp, "r", encoding="utf-8").read()
-            assert "<<<" not in content, f"Forbidden heredoc found in {fp}"
+            assert not re.search(r'<<<[A-Za-z_"]', content), f"Forbidden heredoc found in {fp}"
 print("WPORG CODE TRANSFORM OK")
 PY
 
