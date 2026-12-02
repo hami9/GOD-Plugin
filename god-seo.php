@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name:       GOD SEO – Speed, Cache, Security & Analytics
+ * Plugin Name:       GOD SEO
  * Plugin URI:        https://github.com/hami9/GOD-Plugin
  * Description:       All-in-one RTL-first SEO, Schema, Disk Cache, Firewall & 2FA Security, Privacy-First Analytics, and Code Snippets suite.
  * Version:           2.7.2.5

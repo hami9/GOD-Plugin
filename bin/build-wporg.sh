@@ -28,10 +28,14 @@ if ! command -v "$PY_BIN" >/dev/null 2>&1; then
   PY_BIN="python"
 fi
 
-# Strip Update URI header & inject WordPress.org compliance constants into god-seo.php.
-"$PY_BIN" - "$tmp/$SLUG/god-seo.php" <<'PY'
-import re, sys
-p = sys.argv[1]
+# Strip Update URI header & inject WordPress.org compliance constants into god-seo.php,
+# and strip dead eval() calls in PHP-snippet runners (PHP snippets are disabled via GOD_SEO_DISABLE_PHP_SNIPPETS).
+"$PY_BIN" - "$tmp/$SLUG" <<'PY'
+import os, re, sys
+root = sys.argv[1]
+
+# 1. god-seo.php
+p = os.path.join(root, "god-seo.php")
 src = open(p, "r", encoding="utf-8").read()
 src = re.sub(r"^\s*\*\s*Update URI:.*\r?\n", "", src, flags=re.MULTILINE)
 marker = "define( 'GOD_SEO_VERSION',"
@@ -46,6 +50,35 @@ inject = (
 assert marker in src, "GOD_SEO_VERSION marker missing"
 src = src.replace(marker, inject + marker, 1)
 open(p, "w", encoding="utf-8", newline="\n").write(src)
+
+# 2. Remove dead eval() calls from PHP-disabled snippet runners for WordPress.org PCP compliance.
+for rel, old_pat, repl in [
+    (
+        "includes/growth/class-growth-coder-pro.php",
+        r"eval\(\s*'?>'\s*\.\s*\$code\s*\);[^\n]*",
+        "echo ''; // PHP execution disabled in WordPress.org build.",
+    ),
+    (
+        "includes/growth/class-growth-snippets.php",
+        r"eval\(\s*\$code\s*\);[^\n]*",
+        "return; // PHP execution disabled in WordPress.org build.",
+    ),
+]:
+    fp = os.path.join(root, rel)
+    txt = open(fp, "r", encoding="utf-8").read()
+    new_txt, n = re.subn(old_pat, repl, txt)
+    assert n == 1, f"Expected 1 eval() replacement in {rel}, got {n}"
+    open(fp, "w", encoding="utf-8", newline="\n").write(new_txt)
+
+# 3. Verify ZERO eval() calls and ZERO heredoc syntax remain in any PHP file of the wp.org package.
+for dp, _, fns in os.walk(root):
+    for fn in fns:
+        if fn.endswith(".php"):
+            fp = os.path.join(dp, fn)
+            content = open(fp, "r", encoding="utf-8").read()
+            assert not re.search(r"(?<![a-zA-Z0-9_>])eval\s*\(", content), f"Forbidden eval() found in {fp}"
+            assert "<<<" not in content, f"Forbidden heredoc found in {fp}"
+print("WPORG CODE SCAN OK: 0 eval(), 0 heredoc")
 PY
 
 # Package cleanly into dist/god-seo-wporg.zip.

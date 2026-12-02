@@ -534,7 +534,7 @@ class God_Seo_Security_Firewall {
 		wp_die(
 			'<div dir="rtl" style="font-family:tahoma,sans-serif;line-height:1.8;"><h2 style="margin-top:0;color:#991b1b;">' . esc_html( $title ) . '</h2><p>' . esc_html( $message ) . '</p></div>',
 			esc_html( $title ),
-			array( 'response' => $status )
+			array( 'response' => absint( $status ) )
 		);
 	}
 

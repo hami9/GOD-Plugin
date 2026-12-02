@@ -781,7 +781,7 @@ class God_Seo_Growth_Tracker {
 			if ( $n <= self::VITALS_PER_KEY ) {
 				$vitals[ $vk ][] = $row;
 			} else {
-				$j = mt_rand( 1, $n );
+				$j = wp_rand( 1, $n );
 				if ( $j <= self::VITALS_PER_KEY ) {
 					$vitals[ $vk ][ $j - 1 ] = $row;
 				}

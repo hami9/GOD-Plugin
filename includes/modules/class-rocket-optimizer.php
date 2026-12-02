@@ -203,113 +203,114 @@ class God_Seo_Rocket_Optimizer {
 	 * @return string
 	 */
 	private static function build_dropin_code( $cfg_file ) {
-		$cfg_export = var_export( $cfg_file, true );
-		return <<<PHP
-<?php
-/* {MARKER} */
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
-(function () {
-	if ( 'cli' === PHP_SAPI || defined( 'DOING_CRON' ) || defined( 'DOING_AJAX' ) ) {
-		return;
-	}
-	\$method = isset( \$_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) \$_SERVER['REQUEST_METHOD'] ) : 'GET';
-	if ( 'GET' !== \$method && 'HEAD' !== \$method ) {
-		return;
-	}
-	\$cfg_path = {$cfg_export};
-	if ( ! is_file( \$cfg_path ) ) {
-		return;
-	}
-	\$cfg = @include \$cfg_path;
-	if ( ! is_array( \$cfg ) || empty( \$cfg['enabled'] ) || empty( \$cfg['cache_dir'] ) ) {
-		return;
-	}
-	\$req_host = isset( \$_SERVER['HTTP_HOST'] ) ? strtolower( preg_replace( '/:\d+\$/', '', (string) \$_SERVER['HTTP_HOST'] ) ) : '';
-	\$req_host = preg_replace( '/[^a-z0-9.\-]/', '', \$req_host );
-	if ( '' === \$req_host || \$req_host !== \$cfg['host'] ) {
-		return;
-	}
-	\$uri = isset( \$_SERVER['REQUEST_URI'] ) ? (string) preg_replace( '/[\x00-\x1F\x7F]/', '', (string) \$_SERVER['REQUEST_URI'] ) : '/';
-	if ( preg_match( '#^/(?:wp-admin|wp-json|wp-login\.php|xmlrpc\.php)#i', \$uri ) || preg_match( '#\.(?:xml|xsl|txt|json|php)\$#i', (string) parse_url( \$uri, PHP_URL_PATH ) ) ) {
-		return;
-	}
-	foreach ( (array) \$cfg['exclude_uris'] as \$ex ) {
-		if ( '' !== \$ex && false !== stripos( \$uri, \$ex ) ) {
-			return;
-		}
-	}
-	if ( ! empty( \$_COOKIE ) ) {
-		\$priv = array( 'wordpress_logged_in_', 'comment_author_', 'wp-postpass_', 'wp_woocommerce_session_', 'woocommerce_cart_hash' );
-		foreach ( array_keys( \$_COOKIE ) as \$cname ) {
-			if ( 'woocommerce_items_in_cart' === \$cname && '0' !== (string) \$_COOKIE[ \$cname ] ) {
-				return;
-			}
-			foreach ( \$priv as \$p ) {
-				if ( 0 === strpos( (string) \$cname, \$p ) ) {
-					return;
-				}
-			}
-			foreach ( (array) \$cfg['exclude_cookies'] as \$rc ) {
-				if ( 'woocommerce_items_in_cart' !== \$rc && '' !== \$rc && false !== stripos( (string) \$cname, \$rc ) ) {
-					return;
-				}
-			}
-		}
-	}
-	\$ua = isset( \$_SERVER['HTTP_USER_AGENT'] ) ? (string) \$_SERVER['HTTP_USER_AGENT'] : '';
-	foreach ( (array) \$cfg['exclude_user_agents'] as \$ru ) {
-		if ( '' !== \$ru && false !== stripos( \$ua, \$ru ) ) {
-			return;
-		}
-	}
-	\$variant = '';
-	if ( ! empty( \$_GET ) ) {
-		\$utm   = array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'ynsrc' );
-		\$allow = array_flip( array_merge( \$utm, (array) ( \$cfg['cache_query_strings'] ?? array() ) ) );
-		\$extra = array();
-		foreach ( \$_GET as \$gk => \$gv ) {
-			if ( ! isset( \$allow[ \$gk ] ) ) {
-				return;
-			}
-			if ( ! in_array( \$gk, \$utm, true ) && is_scalar( \$gv ) ) {
-				\$extra[ 'qs_' . \$gk ] = (string) \$gv;
-			}
-		}
-		if ( ! empty( \$extra ) ) {
-			ksort( \$extra );
-			\$variant = '-' . substr( md5( json_encode( \$extra ) ), 0, 12 );
-		}
-	}
-	\$path = '/' . ltrim( (string) parse_url( \$uri, PHP_URL_PATH ), '/' );
-	\$path = preg_replace_callback( '/%[0-9a-f]{2}/i', function ( \$m ) { return strtoupper( \$m[0] ); }, \$path );
-	\$device = 'desktop';
-	if ( ! empty( \$cfg['separate_mobile_cache'] ) && preg_match( '/Mobile|Android|Silk\/|Kindle|BlackBerry|Opera Mini|Opera Mobi/i', \$ua ) ) {
-		\$device = 'mobile';
-	}
-	\$file = rtrim( \$cfg['cache_dir'], '/' ) . '/' . md5( \$cfg['host'] . '|' . \$path ) . '-' . \$device . \$variant . '.html';
-	if ( ! is_file( \$file ) || ! is_readable( \$file ) ) {
-		return;
-	}
-	\$mtime = @filemtime( \$file );
-	if ( ! \$mtime || ( time() - \$mtime ) > (int) \$cfg['lifespan_sec'] ) {
-		return;
-	}
-	\$html = @file_get_contents( \$file );
-	if ( ! is_string( \$html ) || strlen( \$html ) < 250 || false === stripos( substr( \$html, -2048 ), '</html>' ) ) {
-		return;
-	}
-	if ( ! headers_sent() ) {
-		header( 'X-GOD-Rocket-Cache: EARLY-HIT' );
-		header( 'Content-Type: text/html; charset=UTF-8' );
-	}
-	if ( 'HEAD' !== \$method ) {
-		echo \$html;
-	}
-	exit;
-})();
-PHP;
+		$cfg_export = var_export( $cfg_file, true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
+		$lines      = array(
+			'<?php',
+			'/* {MARKER} */',
+			"if ( ! defined( 'ABSPATH' ) ) {",
+			"\texit;",
+			'}',
+			'(function () {',
+			"\tif ( 'cli' === PHP_SAPI || defined( 'DOING_CRON' ) || defined( 'DOING_AJAX' ) ) {",
+			"\t\treturn;",
+			"\t}",
+			"\t\$method = isset( \$_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) \$_SERVER['REQUEST_METHOD'] ) : 'GET';",
+			"\tif ( 'GET' !== \$method && 'HEAD' !== \$method ) {",
+			"\t\treturn;",
+			"\t}",
+			"\t\$cfg_path = " . $cfg_export . ';',
+			"\tif ( ! is_file( \$cfg_path ) ) {",
+			"\t\treturn;",
+			"\t}",
+			"\t\$cfg = @include \$cfg_path;",
+			"\tif ( ! is_array( \$cfg ) || empty( \$cfg['enabled'] ) || empty( \$cfg['cache_dir'] ) ) {",
+			"\t\treturn;",
+			"\t}",
+			"\t\$req_host = isset( \$_SERVER['HTTP_HOST'] ) ? strtolower( preg_replace( '/:\\d+$/', '', (string) \$_SERVER['HTTP_HOST'] ) ) : '';",
+			"\t\$req_host = preg_replace( '/[^a-z0-9.\\-]/', '', \$req_host );",
+			"\tif ( '' === \$req_host || \$req_host !== \$cfg['host'] ) {",
+			"\t\treturn;",
+			"\t}",
+			"\t\$uri = isset( \$_SERVER['REQUEST_URI'] ) ? (string) preg_replace( '/[\\x00-\\x1F\\x7F]/', '', (string) \$_SERVER['REQUEST_URI'] ) : '/';",
+			"\tif ( preg_match( '#^/(?:wp-admin|wp-json|wp-login\\.php|xmlrpc\\.php)#i', \$uri ) || preg_match( '#\\.(?:xml|xsl|txt|json|php)$#i', (string) parse_url( \$uri, PHP_URL_PATH ) ) ) {",
+			"\t\treturn;",
+			"\t}",
+			"\tforeach ( (array) \$cfg['exclude_uris'] as \$ex ) {",
+			"\t\tif ( '' !== \$ex && false !== stripos( \$uri, \$ex ) ) {",
+			"\t\t\treturn;",
+			"\t\t}",
+			"\t}",
+			"\tif ( ! empty( \$_COOKIE ) ) {",
+			"\t\t\$priv = array( 'wordpress_logged_in_', 'comment_author_', 'wp-postpass_', 'wp_woocommerce_session_', 'woocommerce_cart_hash' );",
+			"\t\tforeach ( array_keys( \$_COOKIE ) as \$cname ) {",
+			"\t\t\tif ( 'woocommerce_items_in_cart' === \$cname && '0' !== (string) \$_COOKIE[ \$cname ] ) {",
+			"\t\t\t\treturn;",
+			"\t\t\t}",
+			"\t\t\tforeach ( \$priv as \$p ) {",
+			"\t\t\t\tif ( 0 === strpos( (string) \$cname, \$p ) ) {",
+			"\t\t\t\t\treturn;",
+			"\t\t\t\t}",
+			"\t\t\t}",
+			"\t\t\tforeach ( (array) \$cfg['exclude_cookies'] as \$rc ) {",
+			"\t\t\t\tif ( 'woocommerce_items_in_cart' !== \$rc && '' !== \$rc && false !== stripos( (string) \$cname, \$rc ) ) {",
+			"\t\t\t\t\treturn;",
+			"\t\t\t\t}",
+			"\t\t\t}",
+			"\t\t}",
+			"\t}",
+			"\t\$ua = isset( \$_SERVER['HTTP_USER_AGENT'] ) ? (string) \$_SERVER['HTTP_USER_AGENT'] : '';",
+			"\tforeach ( (array) \$cfg['exclude_user_agents'] as \$ru ) {",
+			"\t\tif ( '' !== \$ru && false !== stripos( \$ua, \$ru ) ) {",
+			"\t\t\treturn;",
+			"\t\t}",
+			"\t}",
+			"\t\$variant = '';",
+			"\tif ( ! empty( \$_GET ) ) {",
+			"\t\t\$utm   = array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'ynsrc' );",
+			"\t\t\$allow = array_flip( array_merge( \$utm, (array) ( \$cfg['cache_query_strings'] ?? array() ) ) );",
+			"\t\t\$extra = array();",
+			"\t\tforeach ( \$_GET as \$gk => \$gv ) {",
+			"\t\t\tif ( ! isset( \$allow[ \$gk ] ) ) {",
+			"\t\t\t\treturn;",
+			"\t\t\t}",
+			"\t\t\tif ( ! in_array( \$gk, \$utm, true ) && is_scalar( \$gv ) ) {",
+			"\t\t\t\t\$extra[ 'qs_' . \$gk ] = (string) \$gv;",
+			"\t\t\t}",
+			"\t\t}",
+			"\t\tif ( ! empty( \$extra ) ) {",
+			"\t\t\tksort( \$extra );",
+			"\t\t\t\$variant = '-' . substr( md5( json_encode( \$extra ) ), 0, 12 );",
+			"\t\t}",
+			"\t}",
+			"\t\$path = '/' . ltrim( (string) parse_url( \$uri, PHP_URL_PATH ), '/' );",
+			"\t\$path = preg_replace_callback( '/%[0-9a-f]{2}/i', function ( \$m ) { return strtoupper( \$m[0] ); }, \$path );",
+			"\t\$device = 'desktop';",
+			"\tif ( ! empty( \$cfg['separate_mobile_cache'] ) && preg_match( '/Mobile|Android|Silk\\/|Kindle|BlackBerry|Opera Mini|Opera Mobi/i', \$ua ) ) {",
+			"\t\t\$device = 'mobile';",
+			"\t}",
+			"\t\$file = rtrim( \$cfg['cache_dir'], '/' ) . '/' . md5( \$cfg['host'] . '|' . \$path ) . '-' . \$device . \$variant . '.html';",
+			"\tif ( ! is_file( \$file ) || ! is_readable( \$file ) ) {",
+			"\t\treturn;",
+			"\t}",
+			"\t\$mtime = @filemtime( \$file );",
+			"\tif ( ! \$mtime || ( time() - \$mtime ) > (int) \$cfg['lifespan_sec'] ) {",
+			"\t\treturn;",
+			"\t}",
+			"\t\$html = @file_get_contents( \$file );",
+			"\tif ( ! is_string( \$html ) || strlen( \$html ) < 250 || false === stripos( substr( \$html, -2048 ), '</html>' ) ) {",
+			"\t\treturn;",
+			"\t}",
+			"\tif ( ! headers_sent() ) {",
+			"\t\theader( 'X-GOD-Rocket-Cache: EARLY-HIT' );",
+			"\t\theader( 'Content-Type: text/html; charset=UTF-8' );",
+			"\t}",
+			"\tif ( 'HEAD' !== \$method ) {",
+			"\t\techo \$html;",
+			"\t}",
+			"\texit;",
+			'})();',
+		);
+		return implode( "\n", $lines ) . "\n";
 	}
 
 	/**

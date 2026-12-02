@@ -1,8 +1,8 @@
-=== GOD SEO – Speed, Cache, Security & Analytics ===
+=== GOD SEO ===
 Contributors: hami9
 Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
-Tested up to: 6.7
+Tested up to: 7.1
 Requires PHP: 7.4
 Stable tag: 2.7.2.5
 License: GPLv2 or later

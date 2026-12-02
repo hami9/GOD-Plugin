@@ -162,7 +162,7 @@ class God_Seo_Redirections {
 					status_header( $code );
 					nocache_headers();
 					$msg = ( 410 === $code ) ? '۴۱۰ - این محتوا برای همیشه از سایت حذف شده است (410 Gone).' : '۴۵۱ - این محتوا به دلایل قانونی در دسترس نیست (451 Unavailable For Legal Reasons).';
-					wp_die( esc_html( $msg ), esc_html( (string) $code ), array( 'response' => $code ) );
+					wp_die( esc_html( $msg ), esc_html( (string) $code ), array( 'response' => absint( $code ) ) );
 				}
 
 				if ( empty( $final_dest ) ) {

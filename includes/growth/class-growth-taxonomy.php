@@ -599,7 +599,7 @@ class God_Seo_Growth_Taxonomy {
 		if ( '' !== $custom ) {
 			return God_Seo_Helper::replace_vars( str_replace( '%term%', $term->name, $custom ) );
 		}
-		$desc = trim( wp_strip_all_tags( term_description( $term->term_id, $term->taxonomy ) ) );
+		$desc = trim( wp_strip_all_tags( term_description( $term->term_id ) ) );
 		if ( '' !== $desc ) {
 			return mb_substr( preg_replace( '/\s+/u', ' ', $desc ), 0, 158 );
 		}
