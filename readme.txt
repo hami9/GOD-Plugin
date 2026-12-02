@@ -1,4 +1,4 @@
-=== GOD Plugins – SEO, Rocket, Security & Statistics ===
+=== GOD SEO – Speed, Cache, Security & Analytics ===
 Contributors: hami9
 Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0

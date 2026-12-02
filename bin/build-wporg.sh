@@ -65,5 +65,16 @@ with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
 PY
 
 ( cd "$OUT" && sha256sum god-seo-wporg.zip > god-seo-wporg.zip.sha256 )
+# Sanity check: ensure neither Plugin Name nor readme.txt title contains restricted word "plugin".
+"$PY_BIN" - "$tmp/$SLUG/god-seo.php" "$tmp/$SLUG/readme.txt" <<'PY'
+import re, sys
+php_src = open(sys.argv[1], "r", encoding="utf-8").read()
+rm_first = open(sys.argv[2], "r", encoding="utf-8").readline()
+m = re.search(r"Plugin Name:\s*(.+)", php_src)
+assert m, "Plugin Name header missing"
+assert "plugin" not in m.group(1).lower(), f"Restricted word 'plugin' in Plugin Name: {m.group(1)}"
+assert "plugin" not in rm_first.lower(), f"Restricted word 'plugin' in readme.txt title: {rm_first}"
+print("WPORG NAME CHECK OK:", m.group(1).strip())
+PY
 echo "Built $OUT/god-seo-wporg.zip (WordPress.org clean package from $(git rev-parse --short "$REF"))"
 cat "$OUT/god-seo-wporg.zip.sha256"

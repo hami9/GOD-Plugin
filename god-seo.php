@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name:       GOD Plugins – SEO, Rocket, Coder, Security & Statistics
+ * Plugin Name:       GOD SEO – Speed, Cache, Security & Analytics
  * Plugin URI:        https://hami9.ir/
  * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO، شتاب‌دهنده سرعت GOD Rocket، آمارگیر GOD Statistics، قطعه کد GOD Coder و سپر امنیتی GOD Security — توسعه توسط hami (hami9.ir).
  * Version:           2.7.2.5
