@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name:       GOD SEO – Speed, Cache, Security & Analytics
- * Plugin URI:        https://hami9.ir/
- * Description:       پکیج کامل و اوپن‌سورس سئو، هوش مصنوعی AvalAI، موتور GEO، شتاب‌دهنده سرعت GOD Rocket، آمارگیر GOD Statistics، قطعه کد GOD Coder و سپر امنیتی GOD Security — توسعه توسط hami (hami9.ir).
+ * Plugin URI:        https://github.com/hami9/GOD-Plugin
+ * Description:       All-in-one RTL-first SEO, Schema, Disk Cache, Firewall & 2FA Security, Privacy-First Analytics, and Code Snippets suite.
  * Version:           2.7.2.5
  * Requires at least: 6.0
  * Requires PHP:      7.4
@@ -11,7 +11,7 @@
  * Update URI:        https://github.com/hami9/GOD-Plugin
  * Text Domain:       god-seo
  * Domain Path:       /languages
- * License:           GPL v2 or later
+ * License:           GPLv2 or later
  * License URI:       https://www.gnu.org/licenses/gpl-2.0.html
  */
 

@@ -65,16 +65,22 @@ with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
 PY
 
 ( cd "$OUT" && sha256sum god-seo-wporg.zip > god-seo-wporg.zip.sha256 )
-# Sanity check: ensure neither Plugin Name nor readme.txt title contains restricted word "plugin".
-"$PY_BIN" - "$tmp/$SLUG/god-seo.php" "$tmp/$SLUG/readme.txt" <<'PY'
-import re, sys
+# Sanity check: verify WordPress.org header rules (no 'plugin' in name, distinct Plugin/Author URIs, no dotfiles).
+"$PY_BIN" - "$tmp/$SLUG/god-seo.php" "$tmp/$SLUG/readme.txt" "$OUT/god-seo-wporg.zip" <<'PY'
+import re, sys, zipfile
 php_src = open(sys.argv[1], "r", encoding="utf-8").read()
 rm_first = open(sys.argv[2], "r", encoding="utf-8").readline()
 m = re.search(r"Plugin Name:\s*(.+)", php_src)
+pu = re.search(r"Plugin URI:\s*(\S+)", php_src)
+au = re.search(r"Author URI:\s*(\S+)", php_src)
 assert m, "Plugin Name header missing"
 assert "plugin" not in m.group(1).lower(), f"Restricted word 'plugin' in Plugin Name: {m.group(1)}"
 assert "plugin" not in rm_first.lower(), f"Restricted word 'plugin' in readme.txt title: {rm_first}"
-print("WPORG NAME CHECK OK:", m.group(1).strip())
+assert pu and au and pu.group(1).rstrip("/") != au.group(1).rstrip("/"), "Plugin URI and Author URI must differ"
+with zipfile.ZipFile(sys.argv[3], "r") as zf:
+    dots = [n for n in zf.namelist() if any(part.startswith(".") for part in n.split("/"))]
+    assert not dots, f"Hidden dotfiles in ZIP: {dots}"
+print("WPORG HEADER & ZIP CHECK OK:", m.group(1).strip(), "|", pu.group(1), "!=", au.group(1))
 PY
 echo "Built $OUT/god-seo-wporg.zip (WordPress.org clean package from $(git rev-parse --short "$REF"))"
 cat "$OUT/god-seo-wporg.zip.sha256"
