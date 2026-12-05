@@ -757,7 +757,7 @@ index a48613c..c305695 100644
  				'id'          => 'god-security',
  				'title'       => 'GOD Security — امنیت جامع، فایروال، ضد بروت‌فورس و پنل کارکنان',
 diff --git a/includes/modules/class-rocket-optimizer.php b/includes/modules/class-rocket-optimizer.php
-index d630318..130d3bb 100644
+index d630318..a34017a 100644
 --- a/includes/modules/class-rocket-optimizer.php
 +++ b/includes/modules/class-rocket-optimizer.php
 @@ -11,7 +11,6 @@ if ( ! defined( 'ABSPATH' ) ) {
@@ -1119,7 +1119,7 @@ index d630318..130d3bb 100644
  			return $html;
  		}
  		if ( ! self::ensure_dir( self::min_dir(), false ) ) {
-@@ -494,7 +188,6 @@ class God_Seo_Rocket_Optimizer {
+@@ -494,14 +188,14 @@ class God_Seo_Rocket_Optimizer {
  		}
  
  		$ex_css = (string) ( $settings['exclude_css_files'] ?? '' );
@@ -1127,7 +1127,45 @@ index d630318..130d3bb 100644
  
  		if ( $min_css ) {
  			$combined_css_parts = array();
-@@ -564,72 +257,6 @@ class God_Seo_Rocket_Optimizer {
+ 			$combined_tags      = array();
++			$first_href         = '';
+ 			$html               = preg_replace_callback(
+ 				'/<link\b[^>]*rel=(["\'])stylesheet\1[^>]*>/i',
+-				function ( $m ) use ( $ex_css, $comb_css, &$combined_css_parts, &$combined_tags ) {
++				function ( $m ) use ( $ex_css, $comb_css, &$combined_css_parts, &$combined_tags, &$first_href ) {
+ 					$tag = $m[0];
+ 					if ( self::is_excluded( $tag, $ex_css ) || self::is_excluded( $tag, "admin-bar\ndashicons" ) ) {
+ 						return $tag;
+@@ -520,9 +214,16 @@ class God_Seo_Rocket_Optimizer {
+ 					if ( '' === $min ) {
+ 						return $tag;
+ 					}
+-					// Safe CSS combine: only combine unrestricted screen/all sheets lacking integrity/disabled/inline hooks.
+-					$media_ok = ! preg_match( '/media=(["\'])(?!all\1|screen\1)[^"\']+\1/i', $tag );
+-					if ( $comb_css && $media_ok && false === stripos( $tag, 'integrity=' ) ) {
++					// Only combine styles already printed by WordPress for unrestricted media.
++					// Keep the first enqueued tag and its attributes as the bundle's owner.
++					if ( preg_match( '/\s(?:integrity|disabled|on[a-z]+)\s*(?:=|\s|>)/i', $tag ) ) {
++						return $tag;
++					}
++					$media_ok = ! preg_match( '/\smedia=/i', $tag ) || preg_match( '/\smedia=(["\'])all\1/i', $tag );
++					if ( $comb_css && $media_ok && preg_match( '/\sid=(["\'])([^"\']+)-css\1/i', $tag, $id ) && wp_style_is( $id[2], 'done' ) ) {
++						if ( empty( $combined_tags ) ) {
++							$first_href = $hm[0];
++						}
+ 						$combined_css_parts[] = $min;
+ 						$combined_tags[]      = $tag;
+ 						return '<!--GOD_CSS_SLOT_' . ( count( $combined_tags ) - 1 ) . '-->';
+@@ -550,7 +251,7 @@ class God_Seo_Rocket_Optimizer {
+ 				if ( file_exists( $bundle_path ) ) {
+ 					$html = str_replace(
+ 						'<!--GOD_CSS_SLOT_0-->',
+-						'<link rel="stylesheet" id="god-rocket-combined-css" href="' . esc_url( self::min_url() . $bundle_name ) . '" media="all" />',
++						str_replace( $first_href, 'href="' . esc_url( self::min_url() . $bundle_name ) . '"', $combined_tags[0] ),
+ 						$html
+ 					);
+ 					for ( $i = 1; $i < count( $combined_tags ); $i++ ) {
+@@ -564,72 +265,6 @@ class God_Seo_Rocket_Optimizer {
  			}
  		}
  
@@ -1200,7 +1238,7 @@ index d630318..130d3bb 100644
  		return $html;
  	}
  
-@@ -847,163 +474,6 @@ class God_Seo_Rocket_Optimizer {
+@@ -847,163 +482,6 @@ class God_Seo_Rocket_Optimizer {
  		return false;
  	}
  
@@ -1529,7 +1567,7 @@ index 2b35bdf..0660c61 100644
  	 * @return array Summary.
  	 */
 diff --git a/includes/security/class-security-captcha-hardening.php b/includes/security/class-security-captcha-hardening.php
-index ef702be..951af19 100644
+index ef702be..999efad 100644
 --- a/includes/security/class-security-captcha-hardening.php
 +++ b/includes/security/class-security-captcha-hardening.php
 @@ -688,43 +688,6 @@ class God_Seo_Security_Hardening_Pro {
@@ -1576,6 +1614,30 @@ index ef702be..951af19 100644
  	/**
  	 * Remove readme.html, license.txt & wp-config-sample.php when present.
  	 *
+@@ -842,17 +805,15 @@ class God_Seo_Security_Hardening_Pro {
+ 			return array( 'path' => WP_CONTENT_DIR . '/debug.log', 'exists' => false, 'lines' => array() );
+ 		}
+ 		$path = $candidates[0];
+-		$size = (int) @filesize( $path ); // phpcs:ignore
+-		$fh   = @fopen( $path, 'rb' ); // phpcs:ignore
+-		if ( ! $fh ) {
++		// Read only a bounded local tail, including when the log is empty or rotates.
++		$size  = is_readable( $path ) && is_file( $path ) ? filesize( $path ) : false;
++		$chunk = false === $size ? false : file_get_contents( $path, false, null, max( 0, $size - 65536 ), 65536 );
++		if ( false === $chunk ) {
+ 			return array( 'path' => $path, 'exists' => true, 'lines' => array( 'فایل لاگ یافت شد اما قابل خواندن نیست.' ) );
+ 		}
+-		$read_bytes = min( 65536, max( 0, $size ) );
+-		if ( $size > $read_bytes ) {
+-			fseek( $fh, $size - $read_bytes );
++		if ( '' === $chunk ) {
++			return array( 'path' => $path, 'exists' => true, 'lines' => array() );
+ 		}
+-		$chunk = (string) fread( $fh, $read_bytes ); // phpcs:ignore
+-		fclose( $fh );
+ 
+ 		$all = preg_split( '/\r\n|\r|\n/', trim( $chunk ) );
+ 		$all = array_slice( (array) $all, -max( 10, min( 200, (int) $lines ) ) );
 diff --git a/includes/security/class-security-firewall.php b/includes/security/class-security-firewall.php
 index 0e9e34b..ff0cc4c 100644
 --- a/includes/security/class-security-firewall.php
