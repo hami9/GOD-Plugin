@@ -25,7 +25,7 @@ git archive --format=tar "$REF" | tar -x -C "$tmp/$SLUG"
 # Apply the profile from the same committed ref as the archived source.
 # Missing build inputs or conflicting integration changes must fail the build.
 git show "$REF:bin/wporg-profile.patch" > "$tmp/profile.patch"
-( cd "$tmp/$SLUG" && git apply --whitespace=nowarn "$tmp/profile.patch" )
+( cd "$tmp/$SLUG" && GIT_CEILING_DIRECTORIES="$tmp" git apply --whitespace=nowarn "$tmp/profile.patch" )
 rm "$tmp/$SLUG"/{README.md,includes/class-github-updater.php}
 rm "$tmp/$SLUG"/includes/growth/class-growth-{coder-pro,snippets}.php
 rm "$tmp/$SLUG"/assets/images/brand/god-coder-*
@@ -65,7 +65,20 @@ assert "plugin" not in rm_first.lower(), f"Restricted word 'plugin' in readme.tx
 assert pu and au and pu.group(1).rstrip("/") != au.group(1).rstrip("/"), "Plugin URI and Author URI must differ"
 assert td and td.group(1) == slug, f"Text Domain ({td.group(1) if td else None}) != slug ({slug})"
 with zipfile.ZipFile(sys.argv[3], "r") as zf:
-    dots = [n for n in zf.namelist() if any(part.startswith(".") for part in n.split("/"))]
+    names = zf.namelist()
+    assert zf.testzip() is None, "Archive CRC failure"
+    assert "Update URI:" not in php_src, "External update header in directory build"
+    for name in names:
+        assert name.startswith(slug + "/"), f"Unexpected package root: {name}"
+        if name.endswith((".php", ".js", "readme.txt")):
+            body = zf.read(name)
+            for feature in (b"God_Seo_Growth_Snippets", b"God_Seo_Growth_Coder_Pro",
+                            b"God_Seo_Github_Updater", b"god_seo_snippets_runtime",
+                            b"service_worker_js", b"build_dropin_code"):
+                assert feature not in body, f"Excluded feature {feature!r} in {name}"
+        if name.endswith(".php"):
+            assert not re.search(rb'<<<[A-Za-z_"]', body), f"Unexpected heredoc in {name}"
+    dots = [n for n in names if any(part.startswith(".") for part in n.split("/"))]
     assert not dots, f"Hidden dotfiles in ZIP: {dots}"
 print("WPORG HEADER & ZIP CHECK OK:", m.group(1).strip(), "| text-domain:", td.group(1), "|", pu.group(1), "!=", au.group(1))
 PY

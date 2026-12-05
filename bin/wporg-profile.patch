@@ -404,7 +404,7 @@ index c0fc5a6..8509f30 100644
  	}
  }
 diff --git a/includes/class-rest-api.php b/includes/class-rest-api.php
-index 41de568..39c9215 100644
+index 41de568..8842841 100644
 --- a/includes/class-rest-api.php
 +++ b/includes/class-rest-api.php
 @@ -132,16 +132,6 @@ class God_Seo_Rest_Api {
@@ -508,12 +508,14 @@ index 41de568..39c9215 100644
  		if ( 'bulk_ai_meta' === $tool ) {
  			return rest_ensure_response( God_Seo_Pro_Extensions::bulk_generate_missing_meta( 10 ) );
  		}
-@@ -927,6 +875,12 @@ class God_Seo_Rest_Api {
+@@ -927,6 +875,14 @@ class God_Seo_Rest_Api {
  				'god_seo_speed',
  				'god_seo_schema_templates',
  			);
 +			if ( isset( $decoded['god_seo_modules'] ) && is_array( $decoded['god_seo_modules'] ) ) {
-+				$decoded['god_seo_modules'] = array_intersect_key( $decoded['god_seo_modules'], god_seo()->modules->get_all_modules() );
++				$available = god_seo()->modules->get_all_modules();
++				$existing  = (array) get_option( 'god_seo_modules', array() );
++				$decoded['god_seo_modules'] = array_intersect_key( $decoded['god_seo_modules'], $available ) + array_diff_key( $existing, $available );
 +			}
 +			if ( isset( $decoded['god_seo_speed'] ) && is_array( $decoded['god_seo_speed'] ) ) {
 +				$decoded['god_seo_speed'] = array_intersect_key( $decoded['god_seo_speed'], God_Seo_Speed_Engine::directory_settings_keys() );
@@ -1701,7 +1703,7 @@ index 5056a0f..fdc285f 100644
  				$del = God_Seo_Security_Hardening_Pro::delete_wp_meta_files();
  				return array(
 diff --git a/readme.txt b/readme.txt
-index 8b2508b..5ece34c 100644
+index 8b2508b..6192320 100644
 --- a/readme.txt
 +++ b/readme.txt
 @@ -8,17 +8,16 @@ Stable tag: 2.7.2.5
@@ -1725,7 +1727,7 @@ index 8b2508b..5ece34c 100644
  
  Built with native RTL Persian & English support, WooCommerce HPOS compatibility, and zero bundled third-party bloat.
  
-@@ -31,14 +30,12 @@ All external integrations are **opt-in** and only send requests when explicitly
+@@ -31,17 +30,18 @@ All external integrations are **opt-in** and only send requests when explicitly
  * **IndexNow** (`https://api.indexnow.org`) — Optional URL submission to participating search engines when you publish or manually submit URLs. [Terms](https://www.indexnow.org/terms)
  * **Cloudflare Turnstile / Google reCAPTCHA** (`https://challenges.cloudflare.com`, `https://www.google.com/recaptcha`) — Optional anti-bot CAPTCHA verification on login, registration, comment, and checkout forms when enabled with your own site/secret keys.
  * **Cloudflare API** (`https://api.cloudflare.com`) — Optional cache purge when you configure your Cloudflare Zone ID and API token in GOD Rocket.
@@ -1742,7 +1744,13 @@ index 8b2508b..5ece34c 100644
  
  == Frequently Asked Questions ==
  
-@@ -60,14 +57,11 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
++= How do I switch from the full GitHub edition? =
++Deactivate the full edition before activating GOD Package. Existing code records and revisions stay in the database. Clear your site and edge caches after switching so visitors receive newly rendered pages. Previously installed site service workers are managed by the browser.
++
+ = Does GOD Plugins work without an AI API key? =
+ Yes. Every SEO, caching, security, and analytics module works 100% locally without any AI key. AvalAI is strictly optional.
+ 
+@@ -60,14 +60,11 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
  2. GOD Rocket workspace — disk page cache, Core Web Vitals optimization, and Speed Doctor.
  3. GOD Security workspace — WAF, 24h Top Threat IPs radar, 2FA TOTP, and integrity checks.
  4. GOD Statistics workspace — privacy-first traffic, AI search referrals, and WooCommerce revenue.
@@ -1758,7 +1766,7 @@ index 8b2508b..5ece34c 100644
  
  = 2.7.2 =
  * Hardened GOD Security WAF against real-world secret/config probes (`/.aws/*`, `*.env`, Firebase/Docker/Laravel/Spring leaks), Nginx-safe direct PHP execution blocking under `wp-content/uploads/`, double-encoded traversal, Log4Shell JNDI, and expanded SQLi/scanner signatures.
-@@ -77,10 +71,8 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
+@@ -77,10 +74,8 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
  = 2.7.1 =
  * Added automatic `admin-ajax.php` fallback for Growth Hub & Security actions behind restrictive host WAFs, inline status banner, uploads `.htaccess` chmod recovery, and wired remaining check action buttons.
  
