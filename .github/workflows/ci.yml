@@ -51,3 +51,5 @@ jobs:
           fetch-depth: 0
       - name: Build ZIP from source
         run: bash bin/build-zip.sh HEAD
+      - name: Build and verify directory ZIP
+        run: bash bin/build-wporg.sh HEAD
