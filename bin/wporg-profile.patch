@@ -1,0 +1,1794 @@
+diff --git a/assets/js/admin.js b/assets/js/admin.js
+index 67b893c..859014d 100644
+--- a/assets/js/admin.js
++++ b/assets/js/admin.js
+@@ -810,42 +810,6 @@
+ 			});
+ 		}
+ 
+-		const genCpcssBtn = document.getElementById('god-rocket-gen-cpcss-btn');
+-		const revertCpcssBtn = document.getElementById('god-rocket-revert-cpcss-btn');
+-		const cpcssInput = document.getElementById('god-rocket-post-cpcss-input');
+-		const cpcssWrap = document.getElementById('god-rocket-cpcss-editor-wrap');
+-
+-		if (genCpcssBtn && cpcssInput) {
+-			genCpcssBtn.addEventListener('click', async () => {
+-				genCpcssBtn.disabled = true;
+-				genCpcssBtn.textContent = 'در حال استخراج مسیر قطعی CSS...';
+-				try {
+-					const postId = parseInt(genCpcssBtn.getAttribute('data-post-id') || '0', 10);
+-					const res = await apiPost('rocket-cpcss', { post_id: postId });
+-					if (res && res.success && res.css) {
+-						cpcssInput.value = res.css;
+-						if (cpcssWrap) cpcssWrap.style.display = 'block';
+-						if (revertCpcssBtn) revertCpcssBtn.disabled = false;
+-						showToast(res.message || 'مسیر قطعی CSS واقعی این صفحه استخراج شد!');
+-					} else {
+-						showToast((res && res.message) || 'خطا در استخراج CPCSS صفحه.', true);
+-					}
+-				} finally {
+-					genCpcssBtn.disabled = false;
+-					genCpcssBtn.textContent = 'بازسازی مسیر قطعی CSS';
+-				}
+-			});
+-		}
+-
+-		if (revertCpcssBtn && cpcssInput) {
+-			revertCpcssBtn.addEventListener('click', () => {
+-				cpcssInput.value = '';
+-				if (cpcssWrap) cpcssWrap.style.display = 'none';
+-				revertCpcssBtn.disabled = true;
+-				showToast('به CPCSS پیش‌فرض کل سایت بازگردانده شد.');
+-			});
+-		}
+-
+ 		// 1-Click Keyword Research & LSI Suggestions inside Editor
+ 		const runEditorKwResearch = async () => {
+ 			const aiTab = mbWrap.querySelector('[data-tab="ai"]');
+diff --git a/assets/js/growth.js b/assets/js/growth.js
+index a501875..8c186ed 100644
+--- a/assets/js/growth.js
++++ b/assets/js/growth.js
+@@ -255,8 +255,8 @@
+ 		const id = 'gsg-f-' + f.name + '-' + (++tableSeq);
+ 		if (f.type === 'hidden') return h('input', { type: 'hidden', name: f.name, value: f.value || '' });
+ 		let input;
+-		if (f.type === 'textarea' || f.type === 'code') {
+-			input = h('textarea', { id: id, name: f.name, rows: f.type === 'code' ? 12 : 4, placeholder: f.placeholder || '', class: f.type === 'code' ? 'is-code' : '', dir: f.dir || (f.type === 'code' ? 'ltr' : 'auto'), spellcheck: f.type === 'code' ? 'false' : null });
++		if (f.type === 'textarea') {
++			input = h('textarea', { id: id, name: f.name, rows: 4, placeholder: f.placeholder || '', dir: f.dir || 'auto' });
+ 			input.value = f.value || '';
+ 		} else if (f.type === 'select') {
+ 			input = h('select', { id: id, name: f.name }, Object.keys(f.options || {}).map((k) => h('option', { value: k, selected: String(f.value) === k ? true : null, text: f.options[k] })));
+@@ -281,7 +281,7 @@
+ 			input = h('input', { id: id, type: inputType, name: f.name, value: f.value === undefined || f.value === null ? '' : f.value, placeholder: f.placeholder || '', autocomplete: f.type === 'password' ? 'new-password' : null, dir: f.dir || (f.name === 'url' || f.name === 'source_url' || f.name === 'target_url' ? 'ltr' : 'auto') });
+ 			if (f.name === 'url' && prefillUrl) { input.value = prefillUrl; }
+ 		}
+-		return h('div', { class: 'gsg-field' + (f.type === 'code' || f.type === 'textarea' ? ' is-wide' : '') }, [
++		return h('div', { class: 'gsg-field' + (f.type === 'textarea' ? ' is-wide' : '') }, [
+ 			h('label', { for: id, text: f.label || '' }),
+ 			input
+ 		]);
+diff --git a/god-seo.php b/god-seo.php
+index 1380e5f..a6597be 100644
+--- a/god-seo.php
++++ b/god-seo.php
+@@ -2,13 +2,12 @@
+ /**
+  * Plugin Name:       GOD Package
+  * Plugin URI:        https://github.com/hami9/GOD-Plugin
+- * Description:       All-in-one RTL-first SEO, Schema, Disk Cache, Firewall & 2FA Security, Privacy-First Analytics, and Code Snippets suite.
++ * Description:       All-in-one RTL-first SEO, Schema, Disk Cache, Firewall & 2FA Security, and Privacy-First Analytics.
+  * Version:           2.7.2.5
+  * Requires at least: 6.0
+  * Requires PHP:      7.4
+  * Author:            hami
+  * Author URI:        https://hami9.ir/
+- * Update URI:        https://github.com/hami9/GOD-Plugin
+  * Text Domain:       god-package
+  * Domain Path:       /languages
+  * License:           GPLv2 or later
+@@ -110,10 +109,6 @@ final class God_Seo_Main {
+ 		God_Seo_Growth_Loader::init();
+ 		require_once GOD_SEO_PATH . 'includes/security/class-security-loader.php';
+ 		God_Seo_Security_Loader::init();
+-		if ( ! defined( 'GOD_SEO_WPORG_BUILD' ) || ! GOD_SEO_WPORG_BUILD ) {
+-			require_once GOD_SEO_PATH . 'includes/class-github-updater.php';
+-			God_Seo_Github_Updater::boot();
+-		}
+ 	}
+ 
+ 	/**
+@@ -211,9 +206,6 @@ final class God_Seo_Main {
+ 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-security' ) ) . '" style="font-weight:700;color:#167443;">' . esc_html__( 'امنیت GOD Security', 'god-package' ) . '</a>',
+ 			'<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-ai' ) ) . '">' . esc_html__( 'هوش مصنوعی AvalAI', 'god-package' ) . '</a>',
+ 		);
+-		if ( ! defined( 'GOD_SEO_WPORG_BUILD' ) || ! GOD_SEO_WPORG_BUILD ) {
+-			array_splice( $custom, 4, 0, array( '<a href="' . esc_url( admin_url( 'admin.php?page=god-seo-updates' ) ) . '" style="font-weight:700;color:#0284c7;">' . esc_html__( 'بروزرسانی (GitHub)', 'god-package' ) . '</a>' ) );
+-		}
+ 		return array_merge( $custom, $links );
+ 	}
+ }
+diff --git a/includes/class-admin-navigation.php b/includes/class-admin-navigation.php
+index 9941e5a..f538ef6 100644
+--- a/includes/class-admin-navigation.php
++++ b/includes/class-admin-navigation.php
+@@ -11,7 +11,6 @@ class God_Seo_Admin_Navigation {
+ 			'plugins'    => array( 'label' => 'GOD Plugins', 'description' => 'ابزارهای یکپارچه برای مدیریت و رشد سایت', 'width' => 1672, 'height' => 941 ),
+ 			'seo'        => array( 'label' => 'GOD SEO', 'description' => 'سئو، محتوا و رشد در جستجو', 'width' => 835, 'height' => 177 ),
+ 			'rocket'     => array( 'label' => 'GOD Rocket', 'description' => 'سرعت، کش و تجربه بهتر بازدیدکننده', 'width' => 1046, 'height' => 174 ),
+-			'coder'      => array( 'label' => 'GOD Coder', 'description' => 'مدیریت قطعه کدها و سفارشی‌سازی سایت', 'width' => 972, 'height' => 174 ),
+ 			'statistics' => array( 'label' => 'GOD Statistics', 'description' => 'آمار بازدید، رفتار کاربران و عملکرد سایت', 'width' => 1115, 'height' => 174 ),
+ 			'security'   => array( 'label' => 'GOD Security', 'description' => 'امنیت کامل، ضد بروت‌فورس، هدرها و پنل کارکنان', 'width' => 1012, 'height' => 174 ),
+ 			'sync'       => array( 'label' => 'GOD Sync', 'description' => 'در حال آماده‌سازی', 'width' => 1774, 'height' => 887 ),
+@@ -25,15 +24,12 @@ class God_Seo_Admin_Navigation {
+ 
+ 	/** Product ownership is shared by menus, links, headers and the browser. */
+ 	public static function workspace_for( $view, $focus = '' ) {
+-		if ( in_array( $view, array( 'modules', 'wizard', 'system', 'growth:settings', 'growth:updates' ), true ) ) {
++		if ( in_array( $view, array( 'modules', 'wizard', 'system', 'growth:settings' ), true ) ) {
+ 			return 'plugins';
+ 		}
+ 		if ( in_array( $view, array( 'speed', 'growth:speed', 'growth:assets' ), true ) ) {
+ 			return 'rocket';
+ 		}
+-		if ( 'growth:snippets' === $view ) {
+-			return 'coder';
+-		}
+ 		if ( 'growth:statistics' === $view ) {
+ 			return 'statistics';
+ 		}
+@@ -56,7 +52,6 @@ class God_Seo_Admin_Navigation {
+ 			'plugins'    => array( 'GOD Plugins — مدیریت مجموعه', 'god-seo', 'modules', 'edit_posts' ),
+ 			'seo'        => array( 'GOD SEO — سئو و محتوا', $seo_is_admin ? 'god-seo-titles' : 'god-seo-ai', $seo_is_admin ? 'titles' : 'content-ai', 'edit_posts' ),
+ 			'rocket'     => array( 'GOD Rocket — سرعت و کش', 'god-seo-speed', 'speed', 'manage_options' ),
+-			'coder'      => array( 'GOD Coder — قطعه کدها', 'god-seo-snippets', 'growth:snippets', 'manage_options' ),
+ 			'statistics' => array( 'GOD Statistics — آمار بازدید', 'god-statistics', 'growth:statistics', 'manage_options' ),
+ 			'security'   => array( 'GOD Security — امنیت و محافظت', 'god-security', 'growth:security', 'manage_options' ),
+ 		);
+@@ -96,10 +91,8 @@ class God_Seo_Admin_Navigation {
+ 			'god-seo-help' => array( 'content-ai', '' ),
+ 			'god-seo-growth' => array( 'growth:strategy', '' ),
+ 			'god-seo-speed-doctor' => array( 'growth:speed', '' ),
+-			'god-seo-snippets' => array( 'growth:snippets', '' ),
+ 			'god-statistics' => array( 'growth:statistics', '' ),
+ 			'god-security' => array( 'growth:security', '' ),
+-			'god-seo-updates' => array( 'growth:updates', '' ),
+ 		);
+ 		$route = isset( $routes[ $page ] ) ? $routes[ $page ] : $routes['god-seo'];
+ 		if ( '' !== $tab ) {
+@@ -224,22 +217,15 @@ class God_Seo_Admin_Navigation {
+ 			'seo' => array(
+ 				array( 'growth:speed', '', 'GOD Rocket Doctor', 'مشکل‌های سرعت صفحات را بررسی کنید.' ),
+ 				array( 'growth:statistics', '', 'GOD Statistics', 'بازدیدها و مسیر ورود کاربران را ببینید.' ),
+-				array( 'growth:snippets', '', 'GOD Coder', 'کدهای سفارشی مورد نیاز سایت را مدیریت کنید.' ),
+ 			),
+ 			'rocket' => array(
+ 				array( 'growth:page-audit', '', 'بررسی صفحه در GOD SEO', 'محتوا و وضعیت فنی یک صفحه را بررسی کنید.' ),
+-				array( 'growth:snippets', '', 'GOD Coder', 'قطعه کدهای سفارشی مرتبط با سایت را مدیریت کنید.' ),
+ 			),
+ 			'statistics' => array(
+ 				array( 'growth:performance', '', 'عملکرد جستجو در GOD SEO', 'صفحات و ترافیک ارگانیک را بررسی کنید.' ),
+ 				array( 'growth:ctr', '', 'فرصت‌های CTR در GOD SEO', 'فرصت‌های بهبود کلیک در جستجو را پیدا کنید.' ),
+ 			),
+-			'coder' => array(
+-				array( 'growth:assets', '', 'مدیریت فایل‌ها در GOD Rocket', 'بارگذاری فایل‌های JS و CSS را برای صفحات تنظیم کنید.' ),
+-				array( 'growth:security', '', 'GOD Security', 'فایروال، امنیت کدها و ضد خرابی را بررسی کنید.' ),
+-			),
+ 			'security' => array(
+-				array( 'growth:snippets', '', 'GOD Coder', 'قطعه کدهای PHP را با حالت امن مدیریت کنید.' ),
+ 				array( 'growth:architecture', '', 'سئو تکنیکال در GOD SEO', 'ساختار URLها، robots و وضعیت ایندکس را ببینید.' ),
+ 				array( 'speed', 'god-seo-card-speed-cache', 'GOD Rocket', 'پاکسازی کش و تنظیم استثناهای سرعت و کش.' ),
+ 			),
+@@ -322,7 +308,6 @@ class God_Seo_Admin_Navigation {
+ 		$products = array(
+ 			'seo'        => array( 'titles', 'god-seo-card-titles-meta', 'god-seo-titles', 'edit_posts', 'سئو و محتوا' ),
+ 			'rocket'     => array( 'speed', 'god-seo-card-speed-cache', 'god-seo-speed', 'manage_options', 'سرعت و کش' ),
+-			'coder'      => array( 'growth:snippets', '', 'god-seo-snippets', 'manage_options', 'قطعه کدها' ),
+ 			'statistics' => array( 'growth:statistics', '', 'god-statistics', 'manage_options', 'آمار بازدید' ),
+ 			'security'   => array( 'growth:security', '', 'god-security', 'manage_options', 'امنیت و محافظت' ),
+ 		);
+diff --git a/includes/class-admin.php b/includes/class-admin.php
+index b792e3f..7a92a54 100644
+--- a/includes/class-admin.php
++++ b/includes/class-admin.php
+@@ -351,7 +351,7 @@ class God_Seo_Admin {
+ 		wp_dequeue_style( 'wp-emoji-styles' );
+ 
+ 		$is_plugin_page = ( false !== strpos( (string) $hook, 'god-seo' ) );
+-		if ( preg_match( '/(god-seo-(growth|speed-doctor|snippets)|god-statistics|god-security)$/', (string) $hook ) ) {
++		if ( preg_match( '/(god-seo-(growth|speed-doctor)|god-statistics|god-security)$/', (string) $hook ) ) {
+ 			return;
+ 		}
+ 		$is_editor_page = in_array( $hook, array( 'post.php', 'post-new.php' ), true );
+@@ -484,7 +484,6 @@ class God_Seo_Admin {
+ 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-titles' ) ); ?>">تنظیمات سئو</a>
+ 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ); ?>">سرعت و کش</a>
+ 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-statistics' ) ); ?>">GOD Statistics — آمار بازدید</a>
+-						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-snippets' ) ); ?>">GOD Coder — قطعه کدها</a>
+ 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-security' ) ); ?>">GOD Security — امنیت و پنل کارکنان</a>
+ 						<a class="god-seo-btn-sm" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-speed-doctor' ) ); ?>">GOD Rocket Doctor — بررسی سرعت</a>
+ 						<a class="god-seo-btn-sm" data-god-view="wizard" href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo&tab=wizard' ) ); ?>">راه‌اندازی</a>
+@@ -1751,7 +1750,6 @@ class God_Seo_Admin {
+ 						<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+ 							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="purge_rocket"><span class="dashicons dashicons-trash"></span> پاکسازی کامل کش صفحه</button>
+ 							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="preload_cache"><span class="dashicons dashicons-performance"></span> پیش‌بارگذاری کش (Preload Sitemap)</button>
+-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="sync_advanced_cache"><span class="dashicons dashicons-update"></span> همگام‌سازی فایل advanced-cache.php</button>
+ 							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="optimize_db"><span class="dashicons dashicons-database"></span> پاکسازی و بهینه‌سازی دیتابیس MySQL</button>
+ 						</div>
+ 					</div>
+@@ -1765,10 +1763,6 @@ class God_Seo_Admin {
+ 								<input type="checkbox" name="enable_page_cache" value="1" <?php checked( ! empty( $speed_cfg['enable_page_cache'] ) ); ?> />
+ 								<span><strong>فعال‌سازی کش فوق‌سریع تمام‌صفحه (Full-Page HTML Disk Cache)</strong></span>
+ 							</label>
+-							<label class="god-seo-checkbox-row">
+-								<input type="checkbox" name="enable_advanced_cache" value="1" <?php checked( ! empty( $speed_cfg['enable_advanced_cache'] ) ); ?> />
+-								<span><strong>سرو پیش‌لودر <bdi dir="ltr"><code>advanced-cache.php</code></bdi> پیش از بارگذاری هسته وردپرس (Sub-20ms TTFB)</strong></span>
+-							</label>
+ 							<label class="god-seo-checkbox-row">
+ 								<input type="checkbox" name="cache_mobile" value="1" <?php checked( ! empty( $speed_cfg['cache_mobile'] ) ); ?> />
+ 								<span>تفکیک کش موبایل و دسکتاپ برای قالب‌های واکنش‌گرا (Separate Mobile Cache)</span>
+@@ -1797,14 +1791,6 @@ class God_Seo_Admin {
+ 								<input type="checkbox" name="optimize_css_delivery" value="1" <?php checked( ! empty( $speed_cfg['optimize_css_delivery'] ) ); ?> />
+ 								<span><strong>بهینه‌سازی تحویل CSS (Load CSS Asynchronously / Preload)</strong> برای حذف مسدودسازی رندر</span>
+ 							</label>
+-							<label class="god-seo-checkbox-row">
+-								<input type="checkbox" name="minify_js_files" value="1" <?php checked( ! empty( $speed_cfg['minify_js_files'] ) ); ?> />
+-								<span>فشرده‌سازی فایل‌های محلی JS (Minify Local JS Files)</span>
+-							</label>
+-							<label class="god-seo-checkbox-row">
+-								<input type="checkbox" name="combine_js_files" value="1" <?php checked( ! empty( $speed_cfg['combine_js_files'] ) ); ?> />
+-								<span>ادغام فایل‌های محلی JS در یک باندل ایمن (Combine JS Files)</span>
+-							</label>
+ 							<label class="god-seo-checkbox-row">
+ 								<input type="checkbox" name="defer_js" value="1" <?php checked( ! empty( $speed_cfg['defer_js'] ) ); ?> />
+ 								<span><strong>تعویق بارگذاری جاوااسکریپت (Defer JavaScript)</strong> با حفظ ایمن هسته jQuery</span>
+@@ -1822,10 +1808,6 @@ class God_Seo_Admin {
+ 									<label><strong>استثناهای Minify/Combine CSS (هر خط یک عبارت)</strong></label>
+ 									<textarea name="exclude_css_files" rows="2" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['exclude_css_files'] ) ? $speed_cfg['exclude_css_files'] : '' ); ?></textarea>
+ 								</div>
+-								<div class="god-seo-field">
+-									<label><strong>استثناهای Minify/Combine JS (هر خط یک عبارت)</strong></label>
+-									<textarea name="exclude_js_files" rows="2" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['exclude_js_files'] ) ? $speed_cfg['exclude_js_files'] : '' ); ?></textarea>
+-								</div>
+ 							</div>
+ 
+ 							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
+@@ -1848,10 +1830,6 @@ class God_Seo_Admin {
+ 								<textarea name="delay_js_patterns" rows="4" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['delay_js_patterns'] ) ? $speed_cfg['delay_js_patterns'] : "gtag(\ngoogletagmanager.com\ngoogle-analytics.com\ncrisp.chat\nraychat.io\ngoftino.com\nyektanet.com\ntapsell.ir\nhotjar.com\nclarity.ms" ); ?></textarea>
+ 							</div>
+ 
+-							<div class="god-seo-field" style="margin-top:12px;">
+-								<label><strong>استایل حیاتی بالای صفحه (Critical Path CSS)</strong></label>
+-								<textarea name="critical_css" rows="3" class="god-seo-input-full" dir="ltr" placeholder="/* Critical above-the-fold CSS */"><?php echo esc_textarea( isset( $speed_cfg['critical_css'] ) ? $speed_cfg['critical_css'] : '' ); ?></textarea>
+-							</div>
+ 						</div>
+ 
+ 						<div class="god-seo-card" id="god-seo-card-speed-media">
+@@ -1880,10 +1858,6 @@ class God_Seo_Admin {
+ 								<input type="checkbox" name="optimize_google_fonts" value="1" <?php checked( ! empty( $speed_cfg['optimize_google_fonts'] ) ); ?> />
+ 								<span>بهینه‌سازی خودکار فونت‌های گوگل (تزریق <code>display=swap</code> برای جلوگیری از مخفی ماندن متن FOIT)</span>
+ 							</label>
+-							<label class="god-seo-checkbox-row">
+-								<input type="checkbox" name="host_google_fonts_locally" value="1" <?php checked( ! empty( $speed_cfg['host_google_fonts_locally'] ) ); ?> />
+-								<span><strong>میزبانی محلی فونت‌های گوگل روی سرور شما (Self-Host Google Fonts <code>.woff2</code> — بدون تحریم/تاخیر)</strong></span>
+-							</label>
+ 							<label class="god-seo-checkbox-row">
+ 								<input type="checkbox" name="speculation_rules" value="1" <?php checked( ! empty( $speed_cfg['speculation_rules'] ) ); ?> />
+ 								<span><strong>بارگذاری آنی صفحات با Speculation Rules API مرورگر</strong> (با استثنای خودکار <code>/cart/</code> و <code>/checkout/</code>)</span>
+@@ -1945,14 +1919,9 @@ class God_Seo_Admin {
+ 
+ 					<!-- CDN & Advanced Exclusion Rules Card -->
+ 					<div class="god-seo-card" id="god-seo-card-speed-cdn" style="margin-top:20px;">
+-						<h3 style="margin-top:0;"><span class="dashicons dashicons-cloud" style="color:#4f46e5;"></span> شبکه توزیع محتوا (CDN ابرآروان / کلودفلر) و قوانین پیشرفته استثنای کش</h3>
++						<h3 style="margin-top:0;"><span class="dashicons dashicons-cloud" style="color:#4f46e5;"></span> پیش‌اتصال و قوانین پیشرفته استثنای کش</h3>
+ 						<div class="god-seo-grid-2">
+ 							<div>
+-								<label class="god-seo-checkbox-row" style="margin-bottom:8px;">
+-									<input type="checkbox" name="enable_cdn" value="1" <?php checked( ! empty( $speed_cfg['enable_cdn'] ) ); ?> />
+-									<span><strong>فعال‌سازی بازنویسی خودکار آدرس فایل‌های استاتیک روی CDN (CDN CNAME Rewrite)</strong></span>
+-								</label>
+-								<input type="url" name="cdn_cname" value="<?php echo esc_attr( isset( $speed_cfg['cdn_cname'] ) ? $speed_cfg['cdn_cname'] : '' ); ?>" placeholder="https://cdn.example.ir" class="god-seo-input-full" dir="ltr" />
+ 								<div style="margin-top:12px;">
+ 									<label style="display:block;font-weight:700;margin-bottom:6px;">دامنه‌های پیش‌اتصال (DNS Prefetch &amp; Preconnect — هر خط یک دامنه)</label>
+ 									<textarea name="preconnect_domains" rows="3" class="god-seo-input-full" dir="ltr"><?php echo esc_textarea( isset( $speed_cfg['preconnect_domains'] ) ? $speed_cfg['preconnect_domains'] : "https://fonts.googleapis.com\nhttps://fonts.gstatic.com" ); ?></textarea>
+diff --git a/includes/class-helper.php b/includes/class-helper.php
+index eeab6ab..0ee1c3b 100644
+--- a/includes/class-helper.php
++++ b/includes/class-helper.php
+@@ -12,7 +12,7 @@ class God_Seo_Helper {
+ 	/**
+ 	 * Brand asset URL.
+ 	 *
+-	 * @param string $product plugins|seo|rocket|coder|statistics|security.
++	 * @param string $product plugins|seo|rocket|statistics|security.
+ 	 * @param string $variant logo (white text, dark bg) | logo-light (navy text) | mark | mark-light | icon | icon-32 | icon-64 | icon-128.
+ 	 * @return string
+ 	 */
+@@ -20,7 +20,7 @@ class God_Seo_Helper {
+ 		if ( 'plugins' === $product ) {
+ 			return GOD_SEO_URL . 'assets/images/brand/god-plugins-source.png';
+ 		}
+-		$product = in_array( $product, array( 'seo', 'rocket', 'coder', 'statistics', 'security' ), true ) ? $product : 'seo';
++		$product = in_array( $product, array( 'seo', 'rocket', 'statistics', 'security' ), true ) ? $product : 'seo';
+ 		$ext     = preg_match( '/^icon-\d+$/', $variant ) ? 'png' : 'webp';
+ 		return GOD_SEO_URL . 'assets/images/brand/god-' . $product . '-' . $variant . '.' . $ext;
+ 	}
+diff --git a/includes/class-installer.php b/includes/class-installer.php
+index 9c4191d..58fc9af 100644
+--- a/includes/class-installer.php
++++ b/includes/class-installer.php
+@@ -13,6 +13,12 @@ class God_Seo_Installer {
+ 	 * Run on plugin activation.
+ 	 */
+ 	public static function activate() {
++		// Retire the full edition's early page cache when switching editions.
++		$dropin = WP_CONTENT_DIR . '/advanced-cache.php';
++		$marker = "<?php\n/* GOD-SEO-ROCKET-ADVANCED-CACHE */";
++		if ( is_file( $dropin ) && ! is_link( $dropin ) && $marker === file_get_contents( $dropin, false, null, 0, strlen( $marker ) ) ) {
++			wp_delete_file( $dropin );
++		}
+ 		// Decide before defaults are written: did this site already have settings?
+ 		$had_settings = self::has_existing_settings();
+ 		self::create_tables();
+@@ -55,9 +61,6 @@ class God_Seo_Installer {
+ 			God_Seo_Security_Loader::unschedule();
+ 		}
+ 		wp_clear_scheduled_hook( 'god_rocket_scheduled_db_cleanup' );
+-		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+-			God_Seo_Rocket_Optimizer::sync_advanced_cache( array(), true );
+-		}
+ 		flush_rewrite_rules();
+ 	}
+ 
+@@ -263,7 +266,6 @@ class God_Seo_Installer {
+ 			'podcast'          => false,
+ 			'pro-extensions'   => true,
+ 			'growth-tracker'   => true,
+-			'code-snippets'    => true,
+ 			'asset-manager'    => true,
+ 			'god-security'     => true,
+ 		);
+diff --git a/includes/class-metabox.php b/includes/class-metabox.php
+index c0fc5a6..8509f30 100644
+--- a/includes/class-metabox.php
++++ b/includes/class-metabox.php
+@@ -103,7 +103,6 @@ class God_Seo_Metabox {
+ 		$global_speed = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::get_settings() : array();
+ 		$never_cache  = (bool) get_post_meta( $post->ID, '_god_rocket_never_cache', true );
+ 		$saved_opts   = get_post_meta( $post->ID, '_god_rocket_post_opts', true );
+-		$custom_cpcss = (string) get_post_meta( $post->ID, '_god_rocket_post_cpcss', true );
+ 
+ 		$default_opts = array(
+ 			'minify_css'       => ! empty( $global_speed['minify_html'] ) ? 1 : 1,
+@@ -155,30 +154,6 @@ class God_Seo_Metabox {
+ 				نکته: هیچکدام از این گزینه ها اعمال نمی شود اگر این نوشته از کش شدن مستثنی شده باشد در تنظیمات کش کلی.
+ 			</p>
+ 
+-			<hr style="border:0;border-top:1px solid #e2e8f0;margin:14px 0;" />
+-
+-			<h4 style="margin:0 0 8px 0;font-size:14px;font-weight:800;color:#0f172a;">بازسازی مسیر قطعی CSS</h4>
+-			<p style="font-size:12px;color:#475569;line-height:1.6;margin:0 0 12px 0;">
+-				CSS مسیر بحرانی ویژه را برای این نوشته ایجاد کنید. <a href="<?php echo esc_url( admin_url( 'admin.php?page=god-seo-speed' ) ); ?>" target="_blank" style="color:#2563eb;">راهنمایی</a>
+-			</p>
+-
+-			<div style="display:flex;flex-direction:column;gap:8px;align-items:stretch;">
+-				<button type="button" class="button" id="god-rocket-gen-cpcss-btn" data-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" style="padding:4px 12px;text-align:center;">
+-					بازسازی مسیر قطعی CSS
+-				</button>
+-				<button type="button" class="button" id="god-rocket-revert-cpcss-btn" data-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" style="padding:4px 12px;text-align:center;" <?php disabled( empty( $custom_cpcss ) ); ?>>
+-					به CPCSS پیش فرض بازگردید
+-				</button>
+-			</div>
+-
+-			<div id="god-rocket-cpcss-editor-wrap" style="<?php echo ! empty( $custom_cpcss ) ? 'display:block;' : 'display:none;'; ?>margin-top:10px;">
+-				<label style="display:block;font-size:11px;font-weight:700;margin-bottom:4px;">کد CPCSS اختصاصی این صفحه:</label>
+-				<textarea name="god_rocket_post_cpcss" id="god-rocket-post-cpcss-input" rows="3" style="width:100%;font-size:11px;font-family:monospace;" dir="ltr" placeholder="/* Post-specific Critical Path CSS */"><?php echo esc_textarea( $custom_cpcss ); ?></textarea>
+-			</div>
+-
+-			<div style="margin-top:12px;padding:12px;background:#fffbeb;border:1px solid #fcd34d;border-radius:6px;font-size:12px;color:#78350f;line-height:1.7;">
+-				فعالسازی بارگیری CSS بصورت نابهنگام توسط تنظیمات موشک وردپرس (GOD Rocket) برای استفاده از این ویژگی.
+-			</div>
+ 		</div>
+ 		<?php
+ 	}
+@@ -1082,10 +1057,6 @@ class God_Seo_Metabox {
+ 			}
+ 			update_post_meta( $post_id, '_god_rocket_post_opts', $clean_opts );
+ 
+-			if ( isset( $_POST['god_rocket_post_cpcss'] ) ) {
+-				$clean_cpcss = str_ireplace( array( '</style', '<script' ), '', wp_strip_all_tags( wp_unslash( $_POST['god_rocket_post_cpcss'] ) ) );
+-				update_post_meta( $post_id, '_god_rocket_post_cpcss', $clean_cpcss );
+-			}
+ 		}
+ 	}
+ }
+diff --git a/includes/class-rest-api.php b/includes/class-rest-api.php
+index 41de568..39c9215 100644
+--- a/includes/class-rest-api.php
++++ b/includes/class-rest-api.php
+@@ -132,16 +132,6 @@ class God_Seo_Rest_Api {
+ 			)
+ 		);
+ 
+-		register_rest_route(
+-			$ns,
+-			'/rocket-cpcss',
+-			array(
+-				'methods'             => 'POST',
+-				'callback'            => array( $this, 'handle_rocket_cpcss' ),
+-				'permission_callback' => array( $this, 'can_edit_posts' ),
+-			)
+-		);
+-
+ 		register_rest_route(
+ 			$ns,
+ 			'/headless',
+@@ -165,36 +155,6 @@ class God_Seo_Rest_Api {
+ 		return rest_ensure_response( God_Seo_Parity_Pro::build_headless_payload( $url, $id ) );
+ 	}
+ 
+-	/**
+-	 * Permission check for post-level editors (metabox CPCSS extractor).
+-	 *
+-	 * @return bool
+-	 */
+-	public function can_edit_posts() {
+-		return current_user_can( 'edit_posts' );
+-	}
+-
+-	/**
+-	 * Extract real Critical Path CSS for a post/product from the editor metabox.
+-	 *
+-	 * @param WP_REST_Request $request Request object.
+-	 * @return WP_REST_Response|WP_Error
+-	 */
+-	public function handle_rocket_cpcss( $request ) {
+-		$pid = (int) $request->get_param( 'post_id' );
+-		if ( ! $pid || ! current_user_can( 'edit_post', $pid ) ) {
+-			return new WP_Error( 'god_seo_forbidden', 'دسترسی کافی برای ویرایش این نوشته ندارید.', array( 'status' => 403 ) );
+-		}
+-		$res = God_Seo_Rocket_Optimizer::extract_critical_css_for_post( $pid );
+-		return rest_ensure_response(
+-			array(
+-				'success' => ! empty( $res['ok'] ),
+-				'css'     => isset( $res['css'] ) ? $res['css'] : '',
+-				'message' => isset( $res['message'] ) ? $res['message'] : '',
+-			)
+-		);
+-	}
+-
+ 	/**
+ 	 * Permission check for settings, secrets, modules, roles and import/export.
+ 	 * Delegated plugin capabilities never reach these.
+@@ -250,6 +210,9 @@ class God_Seo_Rest_Api {
+ 	public function handle_toggle_module( $request ) {
+ 		$module_id = sanitize_key( (string) $request->get_param( 'module_id' ) );
+ 		$enabled   = (bool) $request->get_param( 'enabled' );
++		if ( ! isset( god_seo()->modules->get_all_modules()[ $module_id ] ) ) {
++			return new WP_Error( 'unknown_module', 'Unknown module.', array( 'status' => 400 ) );
++		}
+ 		$states    = god_seo()->modules->set_module_state( $module_id, $enabled );
+ 
+ 		return rest_ensure_response(
+@@ -287,6 +250,10 @@ class God_Seo_Rest_Api {
+ 			return rest_ensure_response( array( 'success' => false, 'message' => 'گروه تنظیمات نامعتبر است.' ) );
+ 		}
+ 
++		if ( 'god_seo_speed' === $group ) {
++			$values = array_intersect_key( $values, God_Seo_Speed_Engine::directory_settings_keys() );
++		}
++
+ 		$current = get_option( $group, array() );
+ 		if ( ! is_array( $current ) ) {
+ 			$current = array();
+@@ -729,25 +696,6 @@ class God_Seo_Rest_Api {
+ 			return rest_ensure_response( God_Seo_Speed_Engine::optimize_database() );
+ 		}
+ 
+-		if ( 'extract_cpcss' === $tool ) {
+-			$pid = (int) $request->get_param( 'post_id' );
+-			if ( ! current_user_can( 'edit_post', $pid ) && ! current_user_can( 'manage_options' ) ) {
+-				return new WP_Error( 'god_seo_forbidden', 'دسترسی کافی نیست.', array( 'status' => 403 ) );
+-			}
+-			$res = God_Seo_Rocket_Optimizer::extract_critical_css_for_post( $pid );
+-			return rest_ensure_response(
+-				array(
+-					'success' => ! empty( $res['ok'] ),
+-					'css'     => isset( $res['css'] ) ? $res['css'] : '',
+-					'message' => isset( $res['message'] ) ? $res['message'] : '',
+-				)
+-			);
+-		}
+-
+-		if ( 'sync_advanced_cache' === $tool ) {
+-			return rest_ensure_response( God_Seo_Rocket_Optimizer::sync_advanced_cache( God_Seo_Speed_Engine::get_settings() ) );
+-		}
+-
+ 		if ( 'bulk_ai_meta' === $tool ) {
+ 			return rest_ensure_response( God_Seo_Pro_Extensions::bulk_generate_missing_meta( 10 ) );
+ 		}
+@@ -927,6 +875,12 @@ class God_Seo_Rest_Api {
+ 				'god_seo_speed',
+ 				'god_seo_schema_templates',
+ 			);
++			if ( isset( $decoded['god_seo_modules'] ) && is_array( $decoded['god_seo_modules'] ) ) {
++				$decoded['god_seo_modules'] = array_intersect_key( $decoded['god_seo_modules'], god_seo()->modules->get_all_modules() );
++			}
++			if ( isset( $decoded['god_seo_speed'] ) && is_array( $decoded['god_seo_speed'] ) ) {
++				$decoded['god_seo_speed'] = array_intersect_key( $decoded['god_seo_speed'], God_Seo_Speed_Engine::directory_settings_keys() );
++			}
+ 			$imported = 0;
+ 			$sanitize_val = null;
+ 			$sanitize_val = function( $val ) use ( &$sanitize_val ) {
+diff --git a/includes/growth/class-growth-admin.php b/includes/growth/class-growth-admin.php
+index 50cd695..c34322b 100644
+--- a/includes/growth/class-growth-admin.php
++++ b/includes/growth/class-growth-admin.php
+@@ -58,10 +58,8 @@ class God_Seo_Growth_Admin {
+ 				'assets' => 'مدیریت فایل‌های JS/CSS',
+ 			),
+ 			'ابزار'           => array(
+-				'snippets' => 'GOD Coder (قطعه کدها)',
+ 				'ai-usage' => 'هوش مصنوعی و مصرف',
+ 				'settings' => 'تنظیمات هاب',
+-				'updates'  => 'بروزرسانی خودکار (GitHub)',
+ 			),
+ 			'امنیت و محافظت (GOD Security)' => array(
+ 				'security'         => 'مرکز امنیت و ضد خرابی',
+@@ -73,9 +71,6 @@ class God_Seo_Growth_Admin {
+ 				'security-audit'   => 'اسکن بدافزار، فعالیت و هشدار',
+ 			),
+ 		);
+-		if ( defined( 'GOD_SEO_WPORG_BUILD' ) && GOD_SEO_WPORG_BUILD ) {
+-			unset( $nav['ابزار']['updates'] );
+-		}
+ 		if ( ! post_type_exists( 'product' ) ) {
+ 			unset( $nav['فروشگاه'] );
+ 			unset( $nav['محتوا و هوش مصنوعی']['content'] );
+@@ -94,8 +89,6 @@ class God_Seo_Growth_Admin {
+ 			'statistics'       => 'statistics',
+ 			'speed'            => 'rocket',
+ 			'assets'           => 'rocket',
+-			'snippets'         => 'coder',
+-			'updates'          => 'plugins',
+ 			'security'         => 'security',
+ 			'security-login'   => 'security',
+ 			'security-staff'   => 'security',
+@@ -123,11 +116,7 @@ class God_Seo_Growth_Admin {
+ 		add_submenu_page( 'god-seo', 'هاب رشد، تحلیل و استراتژی سئو', 'رشد و گزارش‌ها', 'manage_options', 'god-seo-growth', $cb, 1 );
+ 		add_submenu_page( 'god-seo', 'GOD Statistics — آمار بازدید', 'GOD Statistics', 'manage_options', 'god-statistics', $cb, 2 );
+ 		add_submenu_page( 'god-seo', 'GOD Rocket — Speed Doctor', 'GOD Rocket Doctor', 'manage_options', 'god-seo-speed-doctor', $cb, 3 );
+-		add_submenu_page( 'god-seo', 'GOD Coder — قطعه کدها', 'GOD Coder', 'manage_options', 'god-seo-snippets', $cb, 4 );
+ 		add_submenu_page( 'god-seo', 'GOD Security — امنیت و محافظت', 'GOD Security', 'manage_options', 'god-security', $cb, 5 );
+-		if ( ! defined( 'GOD_SEO_WPORG_BUILD' ) || ! GOD_SEO_WPORG_BUILD ) {
+-			add_submenu_page( 'god-seo', 'GOD Plugins — بروزرسانی خودکار (GitHub)', 'بروزرسانی خودکار', 'manage_options', 'god-seo-updates', $cb, 6 );
+-		}
+ 	}
+ 
+ 	/**
+@@ -165,7 +154,7 @@ class God_Seo_Growth_Admin {
+ 	 * @param string $hook Hook suffix.
+ 	 */
+ 	public function assets( $hook ) {
+-		if ( ! preg_match( '/(god-seo-(growth|speed-doctor|snippets|updates)|god-statistics|god-security)$/', (string) $hook ) ) {
++		if ( ! preg_match( '/(god-seo-(growth|speed-doctor)|god-statistics|god-security)$/', (string) $hook ) ) {
+ 			return;
+ 		}
+ 		wp_enqueue_style( 'god-seo-growth', GOD_SEO_URL . 'assets/css/growth.css', array(), GOD_SEO_VERSION );
+@@ -181,7 +170,6 @@ class God_Seo_Growth_Admin {
+ 				'logos'  => array(
+ 					'seo'        => God_Seo_Helper::brand( 'seo', 'logo' ),
+ 					'rocket'     => God_Seo_Helper::brand( 'rocket', 'logo' ),
+-					'coder'      => God_Seo_Helper::brand( 'coder', 'logo' ),
+ 					'statistics' => God_Seo_Helper::brand( 'statistics', 'logo' ),
+ 					'security'   => God_Seo_Helper::brand( 'security', 'logo' ),
+ 				),
+@@ -200,7 +188,7 @@ class God_Seo_Growth_Admin {
+ 		}
+ 		$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : 'god-seo-growth'; // phpcs:ignore WordPress.Security.NonceVerification
+ 		$tab  = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification
+-		$default = 'god-seo-speed-doctor' === $page ? 'speed' : ( 'god-seo-snippets' === $page ? 'snippets' : ( 'god-statistics' === $page ? 'statistics' : ( 'god-security' === $page ? 'security' : ( 'god-seo-updates' === $page ? 'updates' : 'strategy' ) ) ) );
++		$default = 'god-seo-speed-doctor' === $page ? 'speed' : ( 'god-statistics' === $page ? 'statistics' : ( 'god-security' === $page ? 'security' : 'strategy' ) );
+ 		$tabs    = array_merge( ...array_values( self::nav() ) );
+ 		if ( ! isset( $tabs[ $tab ] ) ) {
+ 			$tab = $default;
+diff --git a/includes/growth/class-growth-loader.php b/includes/growth/class-growth-loader.php
+index 0d527bf..57e127a 100644
+--- a/includes/growth/class-growth-loader.php
++++ b/includes/growth/class-growth-loader.php
+@@ -4,7 +4,7 @@
+  *
+  * Lightweight by design: heavy audit classes are autoloaded only when an
+  * admin screen or REST call actually needs them. On the public site only the
+- * tiny tracker, the snippet runtime and the asset rules are booted.
++ * tiny tracker and the asset rules are booted.
+  */
+ 
+ if ( ! defined( 'ABSPATH' ) ) {
+@@ -32,8 +32,6 @@ class God_Seo_Growth_Loader {
+ 		'God_Seo_Growth_Page_Audit'   => 'class-growth-page-audit.php',
+ 		'God_Seo_Growth_Speed_Doctor' => 'class-growth-speed-doctor.php',
+ 		'God_Seo_Growth_Assets'       => 'class-growth-assets.php',
+-		'God_Seo_Growth_Snippets'     => 'class-growth-snippets.php',
+-		'God_Seo_Growth_Coder_Pro'    => 'class-growth-coder-pro.php',
+ 		'God_Seo_Growth_Strategy'     => 'class-growth-strategy.php',
+ 		'God_Seo_Growth_Rest'         => 'class-growth-rest.php',
+ 		'God_Seo_Growth_Admin'        => 'class-growth-admin.php',
+@@ -69,10 +67,6 @@ class God_Seo_Growth_Loader {
+ 		if ( self::module_on( 'growth-tracker' ) ) {
+ 			new God_Seo_Growth_Tracker();
+ 		}
+-		if ( self::module_on( 'code-snippets' ) ) {
+-			God_Seo_Growth_Snippets::boot_runtime();
+-			God_Seo_Growth_Coder_Pro::boot_runtime();
+-		}
+ 		if ( self::module_on( 'asset-manager' ) ) {
+ 			God_Seo_Growth_Assets::boot_runtime();
+ 		}
+diff --git a/includes/growth/class-growth-rest.php b/includes/growth/class-growth-rest.php
+index 3faaa11..bbcba6e 100644
+--- a/includes/growth/class-growth-rest.php
++++ b/includes/growth/class-growth-rest.php
+@@ -44,9 +44,7 @@ class God_Seo_Growth_Rest {
+ 			'local'          => array( array( 'God_Seo_Growth_Offpage', 'report_local' ), 0 ),
+ 			'speed'          => array( array( 'God_Seo_Growth_Speed_Doctor', 'report' ), 6 * HOUR_IN_SECONDS ),
+ 			'assets'         => array( array( 'God_Seo_Growth_Assets', 'report' ), 0 ),
+-			'snippets'         => array( array( 'God_Seo_Growth_Snippets', 'report' ), 0 ),
+ 			'settings'         => array( array( 'God_Seo_Growth_Strategy', 'report_settings' ), 0 ),
+-			'updates'          => array( array( 'God_Seo_Github_Updater', 'report' ), 0 ),
+ 			'security'         => array( array( 'God_Seo_Security_Reports', 'report_overview' ), 0 ),
+ 			'security-login'   => array( array( 'God_Seo_Security_Reports', 'report_login' ), 0 ),
+ 			'security-staff'   => array( array( 'God_Seo_Security_Reports', 'report_staff' ), 0 ),
+@@ -55,9 +53,6 @@ class God_Seo_Growth_Rest {
+ 			'security-seo'     => array( array( 'God_Seo_Security_Reports', 'report_seo' ), 0 ),
+ 			'security-audit'   => array( array( 'God_Seo_Security_Reports', 'report_audit' ), 0 ),
+ 		);
+-		if ( defined( 'GOD_SEO_WPORG_BUILD' ) && GOD_SEO_WPORG_BUILD ) {
+-			unset( $list['updates'] );
+-		}
+ 		return $list;
+ 	}
+ 
+@@ -199,7 +194,7 @@ class God_Seo_Growth_Rest {
+ 	public function post_action( $req ) {
+ 		$action = sanitize_key( (string) $req->get_param( 'action' ) );
+ 		$args   = $req->get_param( 'args' );
+-		$args   = is_array( $args ) ? $args : array(); // JSON bodies are not slashed; keep code snippets intact.
++		$args   = is_array( $args ) ? $args : array();
+ 		God_Seo_Growth_Loader::maybe_upgrade();
+ 		if ( function_exists( 'set_time_limit' ) ) {
+ 			@set_time_limit( 120 ); // phpcs:ignore
+@@ -352,26 +347,6 @@ class God_Seo_Growth_Rest {
+ 			case 'asset_rule_delete':
+ 				return God_Seo_Growth_Assets::delete_rule( (string) $s( 'key' ) );
+ 
+-			/* Snippets */
+-			case 'snippet_save':
+-				return God_Seo_Growth_Snippets::save( $a );
+-			case 'snippet_toggle':
+-				return God_Seo_Growth_Snippets::mutate( 'toggle', sanitize_key( $s( 'id' ) ) );
+-			case 'snippet_delete':
+-				return God_Seo_Growth_Snippets::mutate( 'delete', sanitize_key( $s( 'id' ) ) );
+-			case 'snippet_edit':
+-				return God_Seo_Growth_Snippets::mutate( 'edit', sanitize_key( $s( 'id' ) ) );
+-			case 'snippet_library':
+-				return God_Seo_Growth_Snippets::import_library( sanitize_key( $s( 'key' ) ) );
+-			case 'snippet_restore_rev':
+-				return God_Seo_Growth_Coder_Pro::restore_revision( sanitize_key( $s( 'id' ) ), (int) $s( 'rev_index', 0 ) );
+-			case 'snippet_save_virtual':
+-				return God_Seo_Growth_Coder_Pro::save_virtual_files( $a );
+-			case 'snippet_save_pixels':
+-				return God_Seo_Growth_Coder_Pro::save_pixels( $a );
+-			case 'snippet_import_third_party':
+-				return God_Seo_Growth_Coder_Pro::import_third_party_snippets();
+-
+ 			case 'primary_auto':
+ 				return God_Seo_Growth_Taxonomy::auto_primary();
+ 
+@@ -422,12 +397,6 @@ class God_Seo_Growth_Rest {
+ 				return $sec_res;
+ 			}
+ 		}
+-		if ( 0 === strpos( $action, 'updater_' ) && class_exists( 'God_Seo_Github_Updater' ) ) {
+-			$upd_res = God_Seo_Github_Updater::handle_action( $action, $a );
+-			if ( is_array( $upd_res ) ) {
+-				return $upd_res;
+-			}
+-		}
+ 		return array(
+ 			'ok'      => false,
+ 			'message' => 'عملیات ناشناخته: ' . $action,
+diff --git a/includes/growth/class-growth-strategy.php b/includes/growth/class-growth-strategy.php
+index 8eeefab..8ac407f 100644
+--- a/includes/growth/class-growth-strategy.php
++++ b/includes/growth/class-growth-strategy.php
+@@ -117,15 +117,6 @@ class God_Seo_Growth_Strategy {
+ 		$stale = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type = 'post' AND post_modified < %s", gmdate( 'Y-m-d', time() - 365 * DAY_IN_SECONDS ) ) );
+ 		$posts = (int) wp_count_posts( 'post' )->publish;
+ 		$o[]   = $C( ! $posts || $stale / $posts < 0.4, 'چرخه به‌روزرسانی محتوا', $stale . ' مقاله قدیمی‌تر از ۱ سال', 'هر ماه ۵ مقاله پربازدید قدیمی را به‌روز کنید.', 'content', 'medium', true );
+-		$err   = count(
+-			array_filter(
+-				God_Seo_Growth_Snippets::all(),
+-				function ( $s ) {
+-					return ! empty( $s['error'] );
+-				}
+-			)
+-		);
+-		$o[]   = $C( 0 === $err, 'سلامت اسنیپت‌های کد', $err . ' اسنیپت خطادار', 'اسنیپت خطادار را اصلاح کنید.', 'snippets', 'medium' );
+ 		return array(
+ 			'foundation' => $f,
+ 			'growth'     => $g,
+diff --git a/includes/growth/class-growth-tracker.php b/includes/growth/class-growth-tracker.php
+index 51dff0d..2d8af1a 100644
+--- a/includes/growth/class-growth-tracker.php
++++ b/includes/growth/class-growth-tracker.php
+@@ -488,7 +488,7 @@ class God_Seo_Growth_Tracker {
+ 		$size    = (int) $stat['size'];
+ 		$written = false;
+ 		if ( $size <= self::MAX_BUFFER_BYTES ) {
+-			fwrite( $fh, ( 0 === $size ? self::BUFFER_HEADER : '' ) . wp_json_encode( $row ) . "\n" ); // phpcs:ignore
++			fwrite( $fh, ( 0 === $size ? self::BUFFER_HEADER : '' ) . wp_json_encode( $row, JSON_HEX_TAG ) . "\n" ); // phpcs:ignore
+ 			fflush( $fh );
+ 			$written = true;
+ 		}
+diff --git a/includes/modules/class-module-manager.php b/includes/modules/class-module-manager.php
+index a48613c..c305695 100644
+--- a/includes/modules/class-module-manager.php
++++ b/includes/modules/class-module-manager.php
+@@ -255,17 +255,6 @@ class God_Seo_Module_Manager {
+ 				'brand'       => 'statistics',
+ 				'settings_tab'=> 'growth:settings',
+ 			),
+-			'code-snippets'    => array(
+-				'id'          => 'code-snippets',
+-				'title'       => 'GOD Coder — قطعه کدها (Code Snippets)',
+-				'badge'       => 'NEW!',
+-				'badge_type'  => 'new',
+-				'icon'        => 'dashicons-editor-code',
+-				'category'    => 'system',
+-				'description' => 'افزودن کد PHP، JS، CSS و HTML به سربرگ، فوتر، محتوا یا شورت‌کد با شرط نمایش؛ بررسی نحوی، غیرفعال‌سازی خودکار در خطا، حالت امن و کتابخانه اسنیپت‌های سئو و سرعت.',
+-				'brand'       => 'coder',
+-				'settings_tab'=> 'growth:snippets',
+-			),
+ 			'god-security'     => array(
+ 				'id'          => 'god-security',
+ 				'title'       => 'GOD Security — امنیت جامع، فایروال، ضد بروت‌فورس و پنل کارکنان',
+diff --git a/includes/modules/class-rocket-optimizer.php b/includes/modules/class-rocket-optimizer.php
+index d630318..130d3bb 100644
+--- a/includes/modules/class-rocket-optimizer.php
++++ b/includes/modules/class-rocket-optimizer.php
+@@ -11,7 +11,6 @@ if ( ! defined( 'ABSPATH' ) ) {
+ 
+ class God_Seo_Rocket_Optimizer {
+ 
+-	const DROPIN_MARKER = 'GOD-SEO-ROCKET-ADVANCED-CACHE';
+ 
+ 	/**
+ 	 * Minified asset directory (inside disk cache base).
+@@ -28,7 +27,7 @@ class God_Seo_Rocket_Optimizer {
+ 	 * @return string
+ 	 */
+ 	public static function min_url() {
+-		return content_url( 'cache/god-seo-rocket/min/' );
++		return content_url( 'cache/god-package-rocket/min/' );
+ 	}
+ 
+ 	/**
+@@ -75,262 +74,6 @@ class God_Seo_Rocket_Optimizer {
+ 		return true;
+ 	}
+ 
+-	/**
+-	 * Sync standalone config & install/remove wp-content/advanced-cache.php safely.
+-	 * Never touches third-party advanced-cache.php files lacking our marker.
+-	 *
+-	 * @param array $settings Speed settings.
+-	 * @param bool  $remove   Remove drop-in if owned by GOD Rocket.
+-	 * @return array{ok:bool,installed:bool,wp_cache:bool,message:string}
+-	 */
+-	public static function sync_advanced_cache( array $settings, $remove = false ) {
+-		$dropin = WP_CONTENT_DIR . '/advanced-cache.php';
+-		$cfg    = God_Seo_Speed_Engine::cache_base_dir() . 'adv-config.php';
+-		$wp_c   = defined( 'WP_CACHE' ) && WP_CACHE;
+-
+-		$want = ! $remove && ! empty( $settings['enable_page_cache'] ) && ! empty( $settings['enable_advanced_cache'] );
+-		if ( ! $want ) {
+-			if ( file_exists( $dropin ) ) {
+-				$cur = (string) @file_get_contents( $dropin ); // phpcs:ignore
+-				if ( false !== strpos( $cur, self::DROPIN_MARKER ) ) {
+-					@unlink( $dropin ); // phpcs:ignore
+-				}
+-			}
+-			return array(
+-				'ok'        => true,
+-				'installed' => false,
+-				'wp_cache'  => $wp_c,
+-				'message'   => 'کش پیش‌بارگذاری (advanced-cache.php) غیرفعال شد.',
+-			);
+-		}
+-
+-		if ( file_exists( $dropin ) ) {
+-			$cur = (string) @file_get_contents( $dropin ); // phpcs:ignore
+-			if ( false === strpos( $cur, self::DROPIN_MARKER ) ) {
+-				return array(
+-					'ok'        => false,
+-					'installed' => false,
+-					'wp_cache'  => $wp_c,
+-					'message'   => 'فایل advanced-cache.php توسط افزونه دیگری مدیریت می‌شود و جایگزین نشد.',
+-				);
+-			}
+-		}
+-
+-		$base_dir = God_Seo_Speed_Engine::cache_base_dir();
+-		self::ensure_dir( $base_dir, true );
+-
+-		$host = strtolower( sanitize_file_name( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) );
+-		if ( '' === $host ) {
+-			$host = 'default';
+-		}
+-
+-		$snapshot = array(
+-			'enabled'               => 1,
+-			'cache_dir'             => $base_dir,
+-			'host'                  => $host,
+-			'separate_mobile_cache' => ! empty( $settings['separate_mobile_cache'] ) ? 1 : 0,
+-			'lifespan_sec'          => max( 1, (int) ( $settings['cache_lifespan_hours'] ?? 10 ) ) * HOUR_IN_SECONDS,
+-			'exclude_uris'          => array_values( array_filter( array_map( 'trim', explode( "\n", (string) ( $settings['exclude_cache_uris'] ?? '' ) ) ) ) ),
+-			'exclude_cookies'       => array_values( array_filter( array_map( 'trim', explode( "\n", (string) ( $settings['exclude_cache_cookies'] ?? '' ) ) ) ) ),
+-			'exclude_user_agents'   => array_values( array_filter( array_map( 'trim', explode( "\n", (string) ( $settings['exclude_user_agents'] ?? '' ) ) ) ) ),
+-			'cache_query_strings'   => array_values( array_filter( array_map( 'trim', explode( "\n", (string) ( $settings['cache_query_strings'] ?? '' ) ) ) ) ),
+-		);
+-		// Add active security slugs so login / staff portals are never early-cached.
+-		if ( class_exists( 'God_Seo_Security_Data' ) ) {
+-			$sec = God_Seo_Security_Data::settings();
+-			foreach ( array( 'custom_login_slug', 'staff_portal_prefix' ) as $sk ) {
+-				if ( ! empty( $sec[ $sk ] ) ) {
+-					$snapshot['exclude_uris'][] = '/' . trim( (string) $sec[ $sk ], '/' );
+-				}
+-			}
+-		}
+-
+-		$cfg_php = "<?php\n// Generated by GOD Rocket PRO\nreturn " . var_export( $snapshot, true ) . ";\n";
+-		self::write_atomic( $cfg, $cfg_php );
+-
+-		$dropin_php = self::finalize_dropin( self::build_dropin_code( $cfg ) );
+-		$written    = self::write_atomic( $dropin, $dropin_php );
+-		if ( $written && ! $wp_c ) {
+-			$wp_c = self::ensure_wp_cache_constant( true );
+-		}
+-
+-		return array(
+-			'ok'        => $written,
+-			'installed' => $written,
+-			'wp_cache'  => $wp_c,
+-			'message'   => $written
+-				? ( $wp_c ? 'فایل advanced-cache.php و ثابت WP_CACHE با موفقیت فعال شدند.' : 'فایل advanced-cache.php ساخته شد (برای تحویل پیش‌ازبوت، define(\'WP_CACHE\', true); را در wp-config.php اضافه کنید).' )
+-				: 'مسیر wp-content قابل نوشتن نیست.',
+-		);
+-	}
+-
+-	/**
+-	 * Safely add WP_CACHE constant to wp-config.php if missing and writable.
+-	 *
+-	 * @param bool $enable True to set true.
+-	 * @return bool
+-	 */
+-	public static function ensure_wp_cache_constant( $enable ) {
+-		if ( ! $enable ) {
+-			return false;
+-		}
+-		if ( defined( 'WP_CACHE' ) ) {
+-			return (bool) WP_CACHE;
+-		}
+-		$config = ABSPATH . 'wp-config.php';
+-		if ( ! file_exists( $config ) && file_exists( dirname( ABSPATH ) . '/wp-config.php' ) ) {
+-			$config = dirname( ABSPATH ) . '/wp-config.php';
+-		}
+-		if ( ! is_file( $config ) || ! wp_is_writable( $config ) ) {
+-			return false;
+-		}
+-		$raw = (string) @file_get_contents( $config ); // phpcs:ignore
+-		if ( '' === $raw || preg_match( '/define\s*\(\s*[\'"]WP_CACHE[\'"]/', $raw ) ) {
+-			return false;
+-		}
+-		$line    = "define( 'WP_CACHE', true ); // Added by GOD Rocket\n";
+-		$updated = preg_replace( '/<\?php\s*/', "<?php\n" . $line, $raw, 1 );
+-		if ( is_string( $updated ) && $updated !== $raw ) {
+-			return self::write_atomic( $config, $updated );
+-		}
+-		return false;
+-	}
+-
+-	/**
+-	 * Build standalone PHP code for wp-content/advanced-cache.php.
+-	 *
+-	 * @param string $cfg_file Path to adv-config.php.
+-	 * @return string
+-	 */
+-	private static function build_dropin_code( $cfg_file ) {
+-		$cfg_export = var_export( $cfg_file, true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export
+-		$lines      = array(
+-			'<?php',
+-			'/* {MARKER} */',
+-			"if ( ! defined( 'ABSPATH' ) ) {",
+-			"\texit;",
+-			'}',
+-			'(function () {',
+-			"\tif ( 'cli' === PHP_SAPI || defined( 'DOING_CRON' ) || defined( 'DOING_AJAX' ) ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\t\$method = isset( \$_SERVER['REQUEST_METHOD'] ) ? strtoupper( (string) \$_SERVER['REQUEST_METHOD'] ) : 'GET';",
+-			"\tif ( 'GET' !== \$method && 'HEAD' !== \$method ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\t\$cfg_path = " . $cfg_export . ';',
+-			"\tif ( ! is_file( \$cfg_path ) ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\t\$cfg = @include \$cfg_path;",
+-			"\tif ( ! is_array( \$cfg ) || empty( \$cfg['enabled'] ) || empty( \$cfg['cache_dir'] ) ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\t\$req_host = isset( \$_SERVER['HTTP_HOST'] ) ? strtolower( preg_replace( '/:\\d+$/', '', (string) \$_SERVER['HTTP_HOST'] ) ) : '';",
+-			"\t\$req_host = preg_replace( '/[^a-z0-9.\\-]/', '', \$req_host );",
+-			"\tif ( '' === \$req_host || \$req_host !== \$cfg['host'] ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\t\$uri = isset( \$_SERVER['REQUEST_URI'] ) ? (string) preg_replace( '/[\\x00-\\x1F\\x7F]/', '', (string) \$_SERVER['REQUEST_URI'] ) : '/';",
+-			"\tif ( preg_match( '#^/(?:wp-admin|wp-json|wp-login\\.php|xmlrpc\\.php)#i', \$uri ) || preg_match( '#\\.(?:xml|xsl|txt|json|php)$#i', (string) parse_url( \$uri, PHP_URL_PATH ) ) ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\tforeach ( (array) \$cfg['exclude_uris'] as \$ex ) {",
+-			"\t\tif ( '' !== \$ex && false !== stripos( \$uri, \$ex ) ) {",
+-			"\t\t\treturn;",
+-			"\t\t}",
+-			"\t}",
+-			"\tif ( ! empty( \$_COOKIE ) ) {",
+-			"\t\t\$priv = array( 'wordpress_logged_in_', 'comment_author_', 'wp-postpass_', 'wp_woocommerce_session_', 'woocommerce_cart_hash' );",
+-			"\t\tforeach ( array_keys( \$_COOKIE ) as \$cname ) {",
+-			"\t\t\tif ( 'woocommerce_items_in_cart' === \$cname && '0' !== (string) \$_COOKIE[ \$cname ] ) {",
+-			"\t\t\t\treturn;",
+-			"\t\t\t}",
+-			"\t\t\tforeach ( \$priv as \$p ) {",
+-			"\t\t\t\tif ( 0 === strpos( (string) \$cname, \$p ) ) {",
+-			"\t\t\t\t\treturn;",
+-			"\t\t\t\t}",
+-			"\t\t\t}",
+-			"\t\t\tforeach ( (array) \$cfg['exclude_cookies'] as \$rc ) {",
+-			"\t\t\t\tif ( 'woocommerce_items_in_cart' !== \$rc && '' !== \$rc && false !== stripos( (string) \$cname, \$rc ) ) {",
+-			"\t\t\t\t\treturn;",
+-			"\t\t\t\t}",
+-			"\t\t\t}",
+-			"\t\t}",
+-			"\t}",
+-			"\t\$ua = isset( \$_SERVER['HTTP_USER_AGENT'] ) ? (string) \$_SERVER['HTTP_USER_AGENT'] : '';",
+-			"\tforeach ( (array) \$cfg['exclude_user_agents'] as \$ru ) {",
+-			"\t\tif ( '' !== \$ru && false !== stripos( \$ua, \$ru ) ) {",
+-			"\t\t\treturn;",
+-			"\t\t}",
+-			"\t}",
+-			"\t\$variant = '';",
+-			"\tif ( ! empty( \$_GET ) ) {",
+-			"\t\t\$utm   = array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid', 'ynsrc' );",
+-			"\t\t\$allow = array_flip( array_merge( \$utm, (array) ( \$cfg['cache_query_strings'] ?? array() ) ) );",
+-			"\t\t\$extra = array();",
+-			"\t\tforeach ( \$_GET as \$gk => \$gv ) {",
+-			"\t\t\tif ( ! isset( \$allow[ \$gk ] ) ) {",
+-			"\t\t\t\treturn;",
+-			"\t\t\t}",
+-			"\t\t\tif ( ! in_array( \$gk, \$utm, true ) && is_scalar( \$gv ) ) {",
+-			"\t\t\t\t\$extra[ 'qs_' . \$gk ] = (string) \$gv;",
+-			"\t\t\t}",
+-			"\t\t}",
+-			"\t\tif ( ! empty( \$extra ) ) {",
+-			"\t\t\tksort( \$extra );",
+-			"\t\t\t\$variant = '-' . substr( md5( json_encode( \$extra ) ), 0, 12 );",
+-			"\t\t}",
+-			"\t}",
+-			"\t\$path = '/' . ltrim( (string) parse_url( \$uri, PHP_URL_PATH ), '/' );",
+-			"\t\$path = preg_replace_callback( '/%[0-9a-f]{2}/i', function ( \$m ) { return strtoupper( \$m[0] ); }, \$path );",
+-			"\t\$device = 'desktop';",
+-			"\tif ( ! empty( \$cfg['separate_mobile_cache'] ) && preg_match( '/Mobile|Android|Silk\\/|Kindle|BlackBerry|Opera Mini|Opera Mobi/i', \$ua ) ) {",
+-			"\t\t\$device = 'mobile';",
+-			"\t}",
+-			"\t\$file = rtrim( \$cfg['cache_dir'], '/' ) . '/' . md5( \$cfg['host'] . '|' . \$path ) . '-' . \$device . \$variant . '.html';",
+-			"\tif ( ! is_file( \$file ) || ! is_readable( \$file ) ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\t\$mtime = @filemtime( \$file );",
+-			"\tif ( ! \$mtime || ( time() - \$mtime ) > (int) \$cfg['lifespan_sec'] ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\t\$html = @file_get_contents( \$file );",
+-			"\tif ( ! is_string( \$html ) || strlen( \$html ) < 250 || false === stripos( substr( \$html, -2048 ), '</html>' ) ) {",
+-			"\t\treturn;",
+-			"\t}",
+-			"\tif ( ! headers_sent() ) {",
+-			"\t\theader( 'X-GOD-Rocket-Cache: EARLY-HIT' );",
+-			"\t\theader( 'Content-Type: text/html; charset=UTF-8' );",
+-			"\t}",
+-			"\tif ( 'HEAD' !== \$method ) {",
+-			"\t\techo \$html;",
+-			"\t}",
+-			"\texit;",
+-			'})();',
+-		);
+-		return implode( "\n", $lines ) . "\n";
+-	}
+-
+-	/**
+-	 * Replace marker placeholder in build_dropin_code safely.
+-	 */
+-	private static function finalize_dropin( $raw ) {
+-		return str_replace( '{MARKER}', self::DROPIN_MARKER, $raw );
+-	}
+-
+-	/**
+-	 * Wrapper called externally to generate drop-in text cleanly.
+-	 *
+-	 * @param array $settings Speed settings.
+-	 * @param bool  $remove   Remove flag.
+-	 * @return array
+-	 */
+-	public static function update_dropin( array $settings, $remove = false ) {
+-		return self::sync_advanced_cache( $settings, $remove );
+-	}
+-
+ 	/**
+ 	 * Purge external min/rucss cache directory.
+ 	 *
+@@ -373,9 +116,9 @@ class God_Seo_Rocket_Optimizer {
+ 			return null;
+ 		}
+ 		$rel  = (string) wp_parse_url( $url, PHP_URL_PATH );
+-		$path = wp_normalize_path( ABSPATH . ltrim( $rel, '/' ) );
+-		$root = wp_normalize_path( ABSPATH );
+-		if ( 0 !== strpos( $path, $root ) || ! is_file( $path ) || ! is_readable( $path ) ) {
++		$path = realpath( ABSPATH . ltrim( $rel, '/' ) );
++		$root = trailingslashit( wp_normalize_path( realpath( ABSPATH ) ) );
++		if ( false === $path || 'css' !== strtolower( pathinfo( $path, PATHINFO_EXTENSION ) ) || 0 !== strpos( wp_normalize_path( $path ), $root ) || ! is_file( $path ) || ! is_readable( $path ) ) {
+ 			return null;
+ 		}
+ 		return $path;
+@@ -410,53 +153,6 @@ class God_Seo_Rocket_Optimizer {
+ 		return trim( str_replace( ';}', '}', (string) $css ) );
+ 	}
+ 
+-	/**
+-	 * Safe JS whitespace & line/block-comment trimmer (string/regex safe enough for non-minified local scripts).
+-	 *
+-	 * @param string $js Raw JS.
+-	 * @return string
+-	 */
+-	public static function minify_js_string( $js ) {
+-		// Strip multi-line /* ... */ outside strings via token-aware loop.
+-		$len  = strlen( $js );
+-		$out  = '';
+-		$in_q = '';
+-		$i    = 0;
+-		while ( $i < $len ) {
+-			$c = $js[ $i ];
+-			if ( '' !== $in_q ) {
+-				$out .= $c;
+-				if ( '\\' === $c && $i + 1 < $len ) {
+-					$out .= $js[ $i + 1 ];
+-					$i   += 2;
+-					continue;
+-				}
+-				if ( $c === $in_q ) {
+-					$in_q = '';
+-				}
+-				$i++;
+-				continue;
+-			}
+-			if ( "'" === $c || '"' === $c || '`' === $c ) {
+-				$in_q = $c;
+-				$out .= $c;
+-				$i++;
+-				continue;
+-			}
+-			if ( '/' === $c && $i + 1 < $len && '*' === $js[ $i + 1 ] ) {
+-				$end = strpos( $js, '*/', $i + 2 );
+-				$i   = ( false === $end ) ? $len : $end + 2;
+-				$out .= ' ';
+-				continue;
+-			}
+-			$out .= $c;
+-			$i++;
+-		}
+-		$out = preg_replace( '/[ \t]+/', ' ', $out );
+-		$out = preg_replace( '/\R{2,}/', "\n", (string) $out );
+-		return trim( (string) $out );
+-	}
+-
+ 	/**
+ 	 * Check whether an asset attribute/URL matches an exclusion list.
+ 	 *
+@@ -483,10 +179,8 @@ class God_Seo_Rocket_Optimizer {
+ 	public static function optimize_css_and_js_files( $html, array $settings ) {
+ 		$min_css  = ! empty( $settings['minify_css_files'] );
+ 		$comb_css = $min_css && ! empty( $settings['combine_css_files'] );
+-		$min_js   = ! empty( $settings['minify_js_files'] );
+-		$comb_js  = $min_js && ! empty( $settings['combine_js_files'] );
+ 
+-		if ( ! $min_css && ! $min_js ) {
++		if ( ! $min_css ) {
+ 			return $html;
+ 		}
+ 		if ( ! self::ensure_dir( self::min_dir(), false ) ) {
+@@ -494,7 +188,6 @@ class God_Seo_Rocket_Optimizer {
+ 		}
+ 
+ 		$ex_css = (string) ( $settings['exclude_css_files'] ?? '' );
+-		$ex_js  = (string) ( $settings['exclude_js_files'] ?? '' );
+ 
+ 		if ( $min_css ) {
+ 			$combined_css_parts = array();
+@@ -564,72 +257,6 @@ class God_Seo_Rocket_Optimizer {
+ 			}
+ 		}
+ 
+-		if ( $min_js ) {
+-			$combined_js_parts = array();
+-			$combined_js_tags  = array();
+-			$html              = preg_replace_callback(
+-				'/<script\b([^>]*)\ssrc=(["\'])([^"\']+\.js[^"\']*)\2([^>]*)><\/script>/i',
+-				function ( $m ) use ( $ex_js, $comb_js, &$combined_js_parts, &$combined_js_tags ) {
+-					$full  = $m[0];
+-					$attrs = $m[1] . ' ' . $m[4];
+-					$src   = html_entity_decode( $m[3], ENT_QUOTES );
+-					if ( preg_match( '/type=(["\'])module\1/i', $attrs ) || self::is_excluded( $full, $ex_js ) || self::is_excluded( $full, "jquery\nadmin-bar" ) ) {
+-						return $full;
+-					}
+-					$local = self::local_path_from_url( $src );
+-					if ( ! $local || filesize( $local ) > 1024 * 1024 ) {
+-						return $full;
+-					}
+-					$is_already_min = false !== stripos( $local, '.min.js' );
+-					$raw_js         = (string) @file_get_contents( $local ); // phpcs:ignore
+-					$min            = $is_already_min ? $raw_js : self::minify_js_string( $raw_js );
+-					if ( '' === trim( $min ) ) {
+-						return $full;
+-					}
+-					// Safe JS combine: skip inline-coupled WP handles (often rely on wp_add_inline_script right after).
+-					if ( $comb_js && false === stripos( $attrs, 'integrity=' ) && false === stripos( $attrs, 'async' ) && false === stripos( $attrs, 'id=' ) ) {
+-						$combined_js_parts[] = $min . ";\n";
+-						$combined_js_tags[]  = $full;
+-						return '<!--GOD_JS_SLOT_' . ( count( $combined_js_tags ) - 1 ) . '-->';
+-					}
+-					if ( ! $is_already_min ) {
+-						$fname = md5( $local . '|' . @filemtime( $local ) ) . '.js'; // phpcs:ignore
+-						$dest  = self::min_dir() . $fname;
+-						if ( ! file_exists( $dest ) ) {
+-							self::write_atomic( $dest, $min );
+-						}
+-						if ( file_exists( $dest ) ) {
+-							return str_replace( $m[3], esc_url( self::min_url() . $fname ), $full );
+-						}
+-					}
+-					return $full;
+-				},
+-				$html
+-			);
+-			if ( $comb_js && ! empty( $combined_js_parts ) ) {
+-				$bundle      = implode( '', $combined_js_parts );
+-				$bundle_name = 'bundle-' . md5( $bundle ) . '.js';
+-				$bundle_path = self::min_dir() . $bundle_name;
+-				if ( ! file_exists( $bundle_path ) ) {
+-					self::write_atomic( $bundle_path, $bundle );
+-				}
+-				if ( file_exists( $bundle_path ) ) {
+-					$html = str_replace(
+-						'<!--GOD_JS_SLOT_0-->',
+-						'<script id="god-rocket-combined-js" defer src="' . esc_url( self::min_url() . $bundle_name ) . '"></script>',
+-						$html
+-					);
+-					for ( $i = 1; $i < count( $combined_js_tags ); $i++ ) {
+-						$html = str_replace( '<!--GOD_JS_SLOT_' . $i . '-->', '', $html );
+-					}
+-				} else {
+-					for ( $i = 0; $i < count( $combined_js_tags ); $i++ ) {
+-						$html = str_replace( '<!--GOD_JS_SLOT_' . $i . '-->', $combined_js_tags[ $i ], $html );
+-					}
+-				}
+-			}
+-		}
+-
+ 		return $html;
+ 	}
+ 
+@@ -847,163 +474,6 @@ class God_Seo_Rocket_Optimizer {
+ 		return false;
+ 	}
+ 
+-	/**
+-	 * Real server-side Critical Path CSS extractor for a post or page.
+-	 * Inspects the rendered page's top DOM fold (~45 elements) + local stylesheets.
+-	 *
+-	 * @param int $post_id Post ID.
+-	 * @return array{ok:bool,css:string,message:string}
+-	 */
+-	public static function extract_critical_css_for_post( $post_id ) {
+-		$post_id = (int) $post_id;
+-		$url     = $post_id > 0 ? get_permalink( $post_id ) : home_url( '/' );
+-		if ( ! $url ) {
+-			return array( 'ok' => false, 'css' => '', 'message' => 'آدرس صفحه معتبر نیست.' );
+-		}
+-
+-		$html = '';
+-		if ( class_exists( 'God_Seo_Http_Policy' ) ) {
+-			$res = God_Seo_Http_Policy::request( $url, array( 'timeout' => 8 ) );
+-			if ( ! is_wp_error( $res ) && 200 === (int) wp_remote_retrieve_response_code( $res ) ) {
+-				$html = (string) wp_remote_retrieve_body( $res );
+-			}
+-		}
+-
+-		$collected = array();
+-		if ( '' !== $html ) {
+-			// Focus above-the-fold tokens from first 50 elements.
+-			$tokens = self::collect_dom_tokens( $html, 50 );
+-			// Collect local stylesheet links + inline style blocks.
+-			if ( preg_match_all( '/<style\b[^>]*>(.*?)<\/style>/is', $html, $sm ) ) {
+-				foreach ( $sm[1] as $inline_css ) {
+-					$pruned = self::prune_css_by_tokens( self::minify_css_string( $inline_css ), $tokens, array( 'header', 'nav', 'hero' ) );
+-					if ( '' !== $pruned ) {
+-						$collected[] = $pruned;
+-					}
+-				}
+-			}
+-			if ( preg_match_all( '/<link\b[^>]*rel=(["\'])stylesheet\1[^>]*href=(["\'])([^"\']+\.css[^"\']*)\2/is', $html, $lm ) ) {
+-				foreach ( $lm[3] as $href ) {
+-					$local = self::local_path_from_url( html_entity_decode( $href, ENT_QUOTES ) );
+-					if ( ! $local || filesize( $local ) > 512 * 1024 ) {
+-						continue;
+-					}
+-					$base_url = preg_replace( '/[^\/]+(?:\?.*)?$/', '', $href );
+-					$raw      = self::minify_css_string( (string) @file_get_contents( $local ), $base_url ); // phpcs:ignore
+-					$pruned   = self::prune_css_by_tokens( $raw, $tokens, array( 'site-header', 'product_title', 'entry-title', 'woocommerce-product-gallery' ) );
+-					if ( '' !== $pruned ) {
+-						$collected[] = $pruned;
+-					}
+-				}
+-			}
+-		}
+-
+-		$css = implode( '', $collected );
+-		if ( '' === trim( $css ) ) {
+-			// Fallback to active theme style.css above-the-fold layout rules.
+-			$theme_css = get_stylesheet_directory() . '/style.css';
+-			if ( is_file( $theme_css ) && is_readable( $theme_css ) ) {
+-				$fallback_tokens = array(
+-					'tags'    => array( 'html' => 1, 'body' => 1, 'header' => 1, 'nav' => 1, 'h1' => 1, 'img' => 1, 'a' => 1 ),
+-					'classes' => array( 'site-header' => 1, 'entry-title' => 1, 'product_title' => 1, 'woocommerce-product-gallery' => 1 ),
+-					'ids'     => array( 'masthead' => 1, 'main' => 1 ),
+-				);
+-				$css = self::prune_css_by_tokens( self::minify_css_string( (string) @file_get_contents( $theme_css ), get_stylesheet_directory_uri() . '/' ), $fallback_tokens ); // phpcs:ignore
+-			}
+-		}
+-
+-		$css = trim( substr( $css, 0, 24000 ) );
+-		if ( '' === $css ) {
+-			return array( 'ok' => false, 'css' => '', 'message' => 'قوانین CSS قابل استخراج در صفحه یافت نشد.' );
+-		}
+-		if ( $post_id > 0 ) {
+-			update_post_meta( $post_id, '_god_rocket_post_cpcss', $css );
+-		}
+-		return array(
+-			'ok'      => true,
+-			'css'     => $css,
+-			'message' => sprintf( 'مسیر قطعی CSS واقعی (%d بایت) از DOM صفحه استخراج شد.', strlen( $css ) ),
+-		);
+-	}
+-
+-	/**
+-	 * Download and serve Google Fonts stylesheets locally (.woff2 inside uploads/god-seo-fonts/).
+-	 *
+-	 * @param string $html Page HTML.
+-	 * @return string
+-	 */
+-	public static function localize_google_fonts( $html ) {
+-		if ( false === stripos( $html, 'fonts.googleapis.com' ) ) {
+-			return $html;
+-		}
+-		$uploads = wp_upload_dir();
+-		if ( empty( $uploads['basedir'] ) || empty( $uploads['baseurl'] ) ) {
+-			return $html;
+-		}
+-		$dir = trailingslashit( $uploads['basedir'] ) . 'god-seo-fonts/';
+-		$url = trailingslashit( $uploads['baseurl'] ) . 'god-seo-fonts/';
+-		if ( ! self::ensure_dir( $dir, false ) ) {
+-			return $html;
+-		}
+-
+-		return preg_replace_callback(
+-			'#<link\b[^>]*href=(["\'])(https://fonts\.googleapis\.com/css2?\?[^"\']+)\1[^>]*>#i',
+-			function ( $m ) use ( $dir, $url ) {
+-				$font_url  = html_entity_decode( $m[2], ENT_QUOTES );
+-				$hash      = md5( $font_url );
+-				$css_file  = $dir . 'gf-' . $hash . '.css';
+-				$css_href  = $url . 'gf-' . $hash . '.css';
+-
+-				if ( ! file_exists( $css_file ) || ( time() - (int) @filemtime( $css_file ) ) > 30 * DAY_IN_SECONDS ) {
+-					if ( ! class_exists( 'God_Seo_Http_Policy' ) ) {
+-						return $m[0];
+-					}
+-					$resp = God_Seo_Http_Policy::request(
+-						$font_url,
+-						array(
+-							'timeout'    => 8,
+-							'user-agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0.0.0 Safari/537.36',
+-						)
+-					);
+-					if ( is_wp_error( $resp ) || 200 !== (int) wp_remote_retrieve_response_code( $resp ) ) {
+-						return $m[0];
+-					}
+-					$css_body = (string) wp_remote_retrieve_body( $resp );
+-					if ( false === stripos( $css_body, '@font-face' ) ) {
+-						return $m[0];
+-					}
+-					$css_body = preg_replace_callback(
+-						'#url\((https://fonts\.gstatic\.com/[^)]+\.(?:woff2?|ttf))\)#i',
+-						function ( $fm ) use ( $dir, $url ) {
+-							$src  = $fm[1];
+-							$ext  = pathinfo( (string) wp_parse_url( $src, PHP_URL_PATH ), PATHINFO_EXTENSION ) ?: 'woff2';
+-							$fn   = md5( $src ) . '.' . preg_replace( '/[^a-z0-9]/i', '', $ext );
+-							$path = $dir . $fn;
+-							if ( ! file_exists( $path ) ) {
+-								$bin = God_Seo_Http_Policy::request( $src, array( 'timeout' => 8 ) );
+-								if ( ! is_wp_error( $bin ) && 200 === (int) wp_remote_retrieve_response_code( $bin ) ) {
+-									$bytes = (string) wp_remote_retrieve_body( $bin );
+-									if ( strlen( $bytes ) > 200 && strlen( $bytes ) <= 1024 * 1024 ) {
+-										self::write_atomic( $path, $bytes );
+-									}
+-								}
+-							}
+-							return file_exists( $path ) ? 'url("' . esc_url_raw( $url . $fn ) . '")' : $fm[0];
+-						},
+-						$css_body
+-					);
+-					self::write_atomic( $css_file, self::minify_css_string( $css_body ) );
+-				}
+-
+-				if ( file_exists( $css_file ) ) {
+-					return '<link rel="stylesheet" id="god-rocket-local-font-' . esc_attr( substr( $hash, 0, 8 ) ) . '" href="' . esc_url( $css_href ) . '" media="all" />';
+-				}
+-				return $m[0];
+-			},
+-			$html
+-		);
+-	}
+-
+ 	/**
+ 	 * Apply CSS background-image LazyLoad (data-god-bg) and hover link prefetch fallback script.
+ 	 *
+diff --git a/includes/modules/class-speed-engine.php b/includes/modules/class-speed-engine.php
+index 2b35bdf..0660c61 100644
+--- a/includes/modules/class-speed-engine.php
++++ b/includes/modules/class-speed-engine.php
+@@ -99,9 +99,6 @@ class God_Seo_Speed_Engine {
+ 	 */
+ 	public static function on_settings_updated_sync() {
+ 		self::reconcile_cleanup_schedule();
+-		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+-			God_Seo_Rocket_Optimizer::sync_advanced_cache( self::get_settings() );
+-		}
+ 	}
+ 
+ 	/**
+@@ -110,7 +107,7 @@ class God_Seo_Speed_Engine {
+ 	 * @return string
+ 	 */
+ 	public static function cache_base_dir() {
+-		return WP_CONTENT_DIR . '/cache/god-seo-rocket/';
++		return WP_CONTENT_DIR . '/cache/god-package-rocket/';
+ 	}
+ 
+ 	/**
+@@ -143,10 +140,9 @@ class God_Seo_Speed_Engine {
+ 	 *
+ 	 * @return array
+ 	 */
+-	public static function get_settings() {
+-		$defaults = array(
++	public static function directory_settings_keys() {
++		return array(
+ 			'enable_page_cache'           => 1,
+-			'enable_advanced_cache'       => 1,
+ 			'cache_mobile'                => 1,
+ 			'separate_mobile_cache'       => 1,
+ 			'cache_logged_in_users'       => 0,
+@@ -156,9 +152,6 @@ class God_Seo_Speed_Engine {
+ 			'minify_css_files'            => 0,
+ 			'combine_css_files'           => 0,
+ 			'exclude_css_files'           => '',
+-			'minify_js_files'             => 0,
+-			'combine_js_files'            => 0,
+-			'exclude_js_files'            => '',
+ 			'optimize_css_delivery'       => 0,
+ 			'remove_unused_css'           => 0,
+ 			'rucss_safelist'              => "dashicons\nadmin-bar\nwoocommerce",
+@@ -169,7 +162,6 @@ class God_Seo_Speed_Engine {
+ 			'delay_js_keywords'           => "gtag(\ngoogletagmanager.com\ngoogle-analytics.com\ncrisp.chat\nraychat.io\ngoftino.com\nyektanet.com\ntapsell.ir\nhotjar.com\nclarity.ms",
+ 			'content_visibility_auto'     => 1,
+ 			'defer_offscreen_rendering'   => 1,
+-			'critical_css'                => '',
+ 			'optimize_lcp_and_lazyload'   => 1,
+ 			'lcp_fetchpriority_high'      => 1,
+ 			'lazyload_images'             => 1,
+@@ -180,7 +172,6 @@ class God_Seo_Speed_Engine {
+ 			'add_missing_image_dims'      => 1,
+ 			'webp_replace'                => 1,
+ 			'optimize_google_fonts'       => 1,
+-			'host_google_fonts_locally'   => 0,
+ 			'preload_fonts'               => '',
+ 			'speculation_rules'           => 1,
+ 			'enable_speculation_rules'    => 1,
+@@ -197,8 +188,6 @@ class God_Seo_Speed_Engine {
+ 			'heartbeat_editor'            => 'default',
+ 			'heartbeat_frontend'          => 'reduce',
+ 			'optimize_wc_cart_fragments'  => 1,
+-			'enable_cdn'                  => 0,
+-			'cdn_cname'                   => '',
+ 			'cloudflare_zone_id'          => '',
+ 			'cloudflare_api_token'        => '',
+ 			'varnish_purge'               => 0,
+@@ -213,8 +202,12 @@ class God_Seo_Speed_Engine {
+ 			'force_when_wp_rocket_active' => 0,
+ 		);
+ 
++	}
++
++	public static function get_settings() {
++		$defaults = self::directory_settings_keys();
+ 		$saved  = get_option( 'god_seo_speed', array() );
+-		$merged = wp_parse_args( is_array( $saved ) ? $saved : array(), $defaults );
++		$merged = wp_parse_args( is_array( $saved ) ? array_intersect_key( $saved, $defaults ) : array(), $defaults );
+ 
+ 		// Sync aliased keys between UI form fields and engine internals.
+ 		if ( isset( $saved['cache_mobile'] ) ) {
+@@ -684,11 +677,6 @@ class God_Seo_Speed_Engine {
+ 			? ( ! empty( $post_opts['minify_css'] ) || ! empty( $post_opts['minify_js'] ) )
+ 			: ! empty( $this->settings['minify_html'] );
+ 
+-		// 0. Host Google Fonts Locally (.woff2), or fallback to display=swap.
+-		if ( ! empty( $this->settings['host_google_fonts_locally'] ) && class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+-			$html = God_Seo_Rocket_Optimizer::localize_google_fonts( $html );
+-		}
+-
+ 		// 1. Minify / Combine CSS & JS files on disk, plus optional DOM-guided Unused CSS pruning.
+ 		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
+ 			$html = God_Seo_Rocket_Optimizer::optimize_css_and_js_files( $html, $this->settings );
+@@ -728,10 +716,6 @@ class God_Seo_Speed_Engine {
+ 			$html = God_Seo_Rocket_Optimizer::apply_bg_lazyload_and_hover_preload( $html, $this->settings );
+ 		}
+ 
+-		// 7. Rewrite static assets to CDN CNAME if enabled (ArvanCloud / Cloudflare / RocketCDN).
+-		if ( ! empty( $this->settings['enable_cdn'] ) && ! empty( $this->settings['cdn_cname'] ) ) {
+-			$html = $this->apply_cdn_rewrite( $html );
+-		}
+ 
+ 		// 8. Minify Inline CSS & JS and HTML whitespace.
+ 		if ( $do_minify ) {
+@@ -809,26 +793,6 @@ class God_Seo_Speed_Engine {
+ 		return $blocks ? strtr( $out, $blocks ) : $out;
+ 	}
+ 
+-	/**
+-	 * Rewrite static wp-content/wp-includes URLs to the configured CDN CNAME.
+-	 *
+-	 * @param string $html Page HTML.
+-	 * @return string
+-	 */
+-	private function apply_cdn_rewrite( $html ) {
+-		$cdn_url  = rtrim( trim( (string) $this->settings['cdn_cname'] ), '/' );
+-		$site_url = rtrim( site_url(), '/' );
+-		if ( empty( $cdn_url ) || 0 !== strpos( $cdn_url, 'http' ) || $cdn_url === $site_url ) {
+-			return $html;
+-		}
+-		$escaped_site = preg_quote( $site_url, '#' );
+-		return preg_replace(
+-			'#' . $escaped_site . '(/(?:wp-content|wp-includes)/[^"\'\s\)>]+\.(?:css|js|jpe?g|png|gif|webp|avif|svg|woff2?|ttf|eot))#i',
+-			$cdn_url . '$1',
+-			$html
+-		);
+-	}
+-
+ 	/**
+ 	 * Delay specified third-party or heavy scripts until first user interaction (scroll, mousemove, touchstart, keydown).
+ 	 *
+@@ -1212,19 +1176,6 @@ class God_Seo_Speed_Engine {
+ 				"</style>\n";
+ 		}
+ 
+-		$post_cpcss = '';
+-		if ( is_singular() ) {
+-			$qid = get_queried_object_id();
+-			if ( $qid ) {
+-				$post_cpcss = (string) get_post_meta( $qid, '_god_rocket_post_cpcss', true );
+-			}
+-		}
+-
+-		if ( '' !== trim( $post_cpcss ) ) {
+-			echo '<style id="god-rocket-post-cpcss">' . wp_strip_all_tags( $post_cpcss ) . "</style>\n";
+-		} elseif ( ! empty( $this->settings['critical_css'] ) ) {
+-			echo '<style id="god-rocket-critical-css">' . wp_strip_all_tags( $this->settings['critical_css'] ) . "</style>\n";
+-		}
+ 	}
+ 
+ 	/**
+@@ -1630,7 +1581,7 @@ class God_Seo_Speed_Engine {
+ 	}
+ 
+ 	/**
+-	 * Purge all cached HTML files in wp-content/cache/god-seo-rocket/ AND external WP Rocket if present.
++	 * Purge all cached HTML files in wp-content/cache/god-package-rocket/ AND external WP Rocket if present.
+ 	 *
+ 	 * @return array Summary.
+ 	 */
+diff --git a/includes/security/class-security-captcha-hardening.php b/includes/security/class-security-captcha-hardening.php
+index ef702be..951af19 100644
+--- a/includes/security/class-security-captcha-hardening.php
++++ b/includes/security/class-security-captcha-hardening.php
+@@ -688,43 +688,6 @@ class God_Seo_Security_Hardening_Pro {
+ 		);
+ 	}
+ 
+-	/**
+-	 * Restore pre-GOD-Security .htaccess snapshot cleanly.
+-	 *
+-	 * @return array{ok:bool,message:string}
+-	 */
+-	public static function restore_root_htaccess() {
+-		$path   = ABSPATH . '.htaccess';
+-		if ( file_exists( $path ) && ! wp_is_writable( $path ) ) {
+-			@chmod( $path, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+-			clearstatcache( true, $path );
+-		}
+-		$backup = get_option( self::HTACCESS_BACKUP, null );
+-		if ( null !== $backup ) {
+-			$ok = class_exists( 'God_Seo_Rocket_Optimizer' )
+-				? God_Seo_Rocket_Optimizer::write_atomic( $path, (string) $backup )
+-				: ( false !== @file_put_contents( $path, (string) $backup, LOCK_EX ) ); // phpcs:ignore
+-			if ( $ok ) {
+-				delete_option( self::HTACCESS_BACKUP );
+-				return array( 'ok' => true, 'message' => 'نسخه پشتیبان قبلی .htaccess با موفقیت بازیابی شد.' );
+-			}
+-			return array( 'ok' => false, 'message' => 'بازیابی فایل .htaccess ناموفق بود.' );
+-		}
+-
+-		if ( ! file_exists( $path ) ) {
+-			return array( 'ok' => true, 'message' => 'بلاک GOD Security در .htaccess وجود نداشت.' );
+-		}
+-		$cur   = (string) @file_get_contents( $path ); // phpcs:ignore
+-		$begin = '# BEGIN ' . self::HTACCESS_MARKER;
+-		$end   = '# END ' . self::HTACCESS_MARKER;
+-		$clean = ltrim( (string) preg_replace( '/\R*' . preg_quote( $begin, '/' ) . '.*?' . preg_quote( $end, '/' ) . '\R*/s', "\n", $cur ) );
+-		$ok    = false !== @file_put_contents( $path, $clean, LOCK_EX ); // phpcs:ignore
+-		return array(
+-			'ok'      => $ok,
+-			'message' => $ok ? 'قوانین GOD Security از فایل .htaccess حذف شد.' : 'امکان ویرایش .htaccess وجود ندارد.',
+-		);
+-	}
+-
+ 	/**
+ 	 * Remove readme.html, license.txt & wp-config-sample.php when present.
+ 	 *
+diff --git a/includes/security/class-security-firewall.php b/includes/security/class-security-firewall.php
+index 0e9e34b..ff0cc4c 100644
+--- a/includes/security/class-security-firewall.php
++++ b/includes/security/class-security-firewall.php
+@@ -18,7 +18,6 @@ class God_Seo_Security_Firewall {
+ 		add_filter( 'map_meta_cap', array( __CLASS__, 'filter_file_edit_caps' ), 10, 4 );
+ 		add_action( 'template_redirect', array( __CLASS__, 'block_author_enumeration' ), 0 );
+ 		add_filter( 'rest_pre_dispatch', array( __CLASS__, 'guard_rest_endpoints' ), 10, 3 );
+-		add_filter( 'god_seo_snippets_safe_mode', array( __CLASS__, 'maybe_safe_snippets_on_lockdown' ) );
+ 
+ 		$s = God_Seo_Security_Data::settings();
+ 		if ( ! empty( $s['hide_wp_version'] ) ) {
+@@ -702,18 +701,4 @@ class God_Seo_Security_Firewall {
+ 
+ 		return $result;
+ 	}
+-
+-	/**
+-	 * Switch GOD Coder PHP snippets into safe pause while Panic Lockdown is active.
+-	 *
+-	 * @param bool $safe Existing state.
+-	 * @return bool
+-	 */
+-	public static function maybe_safe_snippets_on_lockdown( $safe ) {
+-		if ( $safe ) {
+-			return true;
+-		}
+-		$s = God_Seo_Security_Data::settings();
+-		return ! empty( $s['panic_lockdown'] );
+-	}
+ }
+diff --git a/includes/security/class-security-integrity.php b/includes/security/class-security-integrity.php
+index 8422b8d..c8423bc 100644
+--- a/includes/security/class-security-integrity.php
++++ b/includes/security/class-security-integrity.php
+@@ -140,7 +140,6 @@ class God_Seo_Security_Integrity {
+ 			'missing_files'    => $missing,
+ 			'rogue_uploads_php'=> $rogue_php,
+ 			'uploads_protected'=> $uploads_hard,
+-			'has_htaccess_bak' => false !== get_option( God_Seo_Security_Data::HTA_BAK_OPT, false ),
+ 			'admin_count'      => count( $admins ),
+ 			'admins'           => $admins,
+ 			'debug_display'    => defined( 'WP_DEBUG_DISPLAY' ) && WP_DEBUG_DISPLAY,
+@@ -240,40 +239,6 @@ class God_Seo_Security_Integrity {
+ 		return array( 'ok' => true, 'message' => 'دیوار دفاعی .htaccess در پوشه uploads فعال شد و بکاپ قبلی ذخیره گردید.' );
+ 	}
+ 
+-	/**
+-	 * Rollback wp-content/uploads/.htaccess cleanly to its exact pre-protection state (anti-corruption guarantee).
+-	 *
+-	 * @return array{ok:bool,message:string}
+-	 */
+-	public static function restore_uploads_htaccess() {
+-		$bak = get_option( God_Seo_Security_Data::HTA_BAK_OPT, false );
+-		if ( false === $bak ) {
+-			return array( 'ok' => false, 'message' => 'نسخه پشتیبانی از .htaccess قبلی یافت نشد.' );
+-		}
+-		$uploads = wp_upload_dir();
+-		$dir     = ! empty( $uploads['basedir'] ) ? $uploads['basedir'] : ( WP_CONTENT_DIR . '/uploads' );
+-		$hta     = trailingslashit( $dir ) . '.htaccess';
+-		if ( file_exists( $hta ) && ! wp_is_writable( $hta ) ) {
+-			@chmod( $hta, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
+-			clearstatcache( true, $hta );
+-		}
+-
+-		if ( '__MISSING__' === $bak ) {
+-			if ( file_exists( $hta ) ) {
+-				wp_delete_file( $hta );
+-				if ( file_exists( $hta ) ) {
+-					return array( 'ok' => false, 'message' => 'امکان حذف فایل .htaccess ساخته شده نبود.' );
+-				}
+-			}
+-		} else {
+-			if ( false === @file_put_contents( $hta, (string) $bak ) ) { // phpcs:ignore
+-				return array( 'ok' => false, 'message' => 'خطا در بازگردانی محتوای قبلی .htaccess.' );
+-			}
+-		}
+-		delete_option( God_Seo_Security_Data::HTA_BAK_OPT );
+-		return array( 'ok' => true, 'message' => 'فایل .htaccess پوشه uploads با موفقیت به وضعیت قبل بازگردانده شد.' );
+-	}
+-
+ 	/* ==================================================================
+ 	 * 2. New Routes & Endpoints Security Auditor (بررسی امنیت مسیرهای جدید)
+ 	 * ================================================================== */
+diff --git a/includes/security/class-security-reports.php b/includes/security/class-security-reports.php
+index 5056a0f..fdc285f 100644
+--- a/includes/security/class-security-reports.php
++++ b/includes/security/class-security-reports.php
+@@ -156,9 +156,6 @@ class God_Seo_Security_Reports {
+ 			array( 'label' => "محافظت \u{2066}.htaccess\u{2069} آپلودها", 'action' => 'sec_uploads_protect' ),
+ 			array( 'label' => 'ثبت اثر انگشت فایل‌ها (SHA-256)', 'action' => 'sec_file_baseline' ),
+ 		);
+-		if ( $integrity['has_htaccess_bak'] ) {
+-			$buttons[] = array( 'label' => "بازگردانی \u{2066}.htaccess\u{2069} قبلی آپلودها", 'action' => 'sec_uploads_restore', 'confirm' => "فایل \u{2066}.htaccess\u{2069} قبلی پوشه آپلودها بازگردانی شود؟" );
+-		}
+ 		$r->actions( $buttons );
+ 
+ 		$r->checks( 'وضعیت کامل لایه‌های امنیتی', $checks );
+@@ -745,7 +742,6 @@ class God_Seo_Security_Reports {
+ 				array( 'label' => 'اعمال پروفایل استاندارد ایمن (پیشنهادی)', 'action' => 'sec_headers_preset_safe', 'primary' => true ),
+ 				array( 'label' => 'پروفایل سخت‌گیرانه + CSP آزمایشی (Report-Only)', 'action' => 'sec_headers_preset_strict' ),
+ 				array( 'label' => 'اعمال قوانین ایمن .htaccess (بلاک 6G + debug.log)', 'action' => 'sec_apply_root_htaccess' ),
+-				array( 'label' => 'بازیابی نسخه قبلی .htaccess', 'action' => 'sec_restore_root_htaccess', 'confirm' => 'نسخه پشتیبان .htaccess بازگردانی شود؟' ),
+ 				array( 'label' => 'حذف readme.html و license.txt', 'action' => 'sec_delete_wp_readme' ),
+ 			)
+ 		);
+@@ -1114,9 +1110,6 @@ class God_Seo_Security_Reports {
+ 			case 'sec_uploads_protect':
+ 				return God_Seo_Security_Integrity::apply_uploads_protection();
+ 
+-			case 'sec_uploads_restore':
+-				return God_Seo_Security_Integrity::restore_uploads_htaccess();
+-
+ 			case 'sec_file_baseline':
+ 				return God_Seo_Security_Integrity::save_file_baseline();
+ 
+@@ -1275,9 +1268,6 @@ class God_Seo_Security_Reports {
+ 			case 'sec_apply_root_htaccess':
+ 				return God_Seo_Security_Hardening_Pro::apply_root_htaccess();
+ 
+-			case 'sec_restore_root_htaccess':
+-				return God_Seo_Security_Hardening_Pro::restore_root_htaccess();
+-
+ 			case 'sec_delete_wp_readme':
+ 				$del = God_Seo_Security_Hardening_Pro::delete_wp_meta_files();
+ 				return array(
+diff --git a/readme.txt b/readme.txt
+index 8b2508b..5ece34c 100644
+--- a/readme.txt
++++ b/readme.txt
+@@ -8,17 +8,16 @@ Stable tag: 2.7.2.5
+ License: GPLv2 or later
+ License URI: https://www.gnu.org/licenses/gpl-2.0.html
+ 
+-All-in-one WordPress suite combining SEO, Schema, Disk Page Cache, Firewall & 2FA Security, Privacy-First Analytics, and Code Snippets.
++All-in-one WordPress suite combining SEO, Schema, Disk Page Cache, Firewall & 2FA Security, and Privacy-First Analytics.
+ 
+ == Description ==
+ 
+-**GOD Package** brings five integrated WordPress products into a single lightweight, RTL-first, WooCommerce HPOS-ready suite:
++**GOD Package** brings four integrated WordPress products into a single lightweight, RTL-first, WooCommerce HPOS-ready suite:
+ 
+ * **GOD SEO** — Titles & Meta with live SERP preview, JSON-LD Schema templates, paginated XML / News / Video sitemaps, 301/302/410 Redirections, 404 Monitor, Link Genius internal link auditor, Taxonomy SEO (primary categories & brands), `/llms.txt` export, optional AvalAI content copilot, and Growth Hub diagnostics.
+-* **GOD Rocket** — Full-page disk HTML cache with mobile & WooCommerce exclusions, CSS/JS minification & combination, Remove Unused CSS (RUCSS), Critical Path CSS (CPCSS), Delay/Defer JS, Image/Iframe/Background LazyLoad, LCP `fetchpriority="high"`, local Google Fonts, Speculation Rules API, Asset Manager, and Speed Doctor.
++* **GOD Rocket** — Full-page disk HTML cache with mobile & WooCommerce exclusions, CSS minification & combination, Remove Unused CSS (RUCSS), Delay/Defer JS, Image/Iframe/Background LazyLoad, LCP `fetchpriority="high"`, Speculation Rules API, Asset Manager, and Speed Doctor.
+ * **GOD Security** — Web Application Firewall (WAF) with 6G rules & real-world secret/probe protection, progressive auto-ban escalation, IPv4/IPv6 CIDR allow/blocklists, 24h Top Threat IPs radar, RFC 6238 TOTP Two-Factor Authentication (2FA), anti-brute-force lockout & CAPTCHA (Math / Turnstile / reCAPTCHA), HTTP security headers (CSP/HSTS/COOP/CORP), dedicated scoped Staff Portals, SHA-256 plugin file integrity monitoring, uploads `.htaccess` PHP execution guard, heuristic malware/webshell scanner, REST/AJAX route auditor, and admin activity audit logs.
+ * **GOD Statistics** — Privacy-first, cookieless-capable first-party analytics with buffered file collection (zero full WP boot per beacon), real-user Core Web Vitals (LCP, INP, CLS, TTFB, FCP), AI search referral tracking, custom goals, WooCommerce organic revenue attribution, and CSV export.
+-* **GOD Coder** — Managed HTML/CSS/JS/Text/Universal snippet manager with conditional display rules, WooCommerce insertion locations, revisions, Test Mode, and automatic error recovery.
+ 
+ Built with native RTL Persian & English support, WooCommerce HPOS compatibility, and zero bundled third-party bloat.
+ 
+@@ -31,14 +30,12 @@ All external integrations are **opt-in** and only send requests when explicitly
+ * **IndexNow** (`https://api.indexnow.org`) — Optional URL submission to participating search engines when you publish or manually submit URLs. [Terms](https://www.indexnow.org/terms)
+ * **Cloudflare Turnstile / Google reCAPTCHA** (`https://challenges.cloudflare.com`, `https://www.google.com/recaptcha`) — Optional anti-bot CAPTCHA verification on login, registration, comment, and checkout forms when enabled with your own site/secret keys.
+ * **Cloudflare API** (`https://api.cloudflare.com`) — Optional cache purge when you configure your Cloudflare Zone ID and API token in GOD Rocket.
+-* **GitHub Releases API** (`https://api.github.com`) — Used only in self-hosted GitHub distributions for 1-click updates with SHA-256 verification; disabled automatically in WordPress.org builds (`GOD_SEO_WPORG_BUILD`).
+ 
+ == Installation ==
+ 
+-1. Upload the plugin ZIP via **Plugins > Add New > Upload Plugin** or extract it into `/wp-content/plugins/god-seo-pro/`.
++1. Upload the plugin ZIP via **Plugins > Add New > Upload Plugin** or extract it into `/wp-content/plugins/god-package/`.
+ 2. Activate **GOD Plugins** through the **Plugins** screen in WordPress.
+-3. Open **GOD Plugins** from the WordPress admin menu to configure GOD SEO, GOD Rocket, GOD Security, GOD Statistics, and GOD Coder.
+-4. For self-hosted GitHub installs, visit **GOD Plugins > Updates (GitHub)** for 1-click updates with SHA-256 verification.
++3. Open **GOD Plugins** from the WordPress admin menu to configure GOD SEO, GOD Rocket, GOD Security, and GOD Statistics.
+ 
+ == Frequently Asked Questions ==
+ 
+@@ -60,14 +57,11 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
+ 2. GOD Rocket workspace — disk page cache, Core Web Vitals optimization, and Speed Doctor.
+ 3. GOD Security workspace — WAF, 24h Top Threat IPs radar, 2FA TOTP, and integrity checks.
+ 4. GOD Statistics workspace — privacy-first traffic, AI search referrals, and WooCommerce revenue.
+-5. GOD Coder workspace — managed code snippets with conditional rules and safe recovery.
+ 
+ == Changelog ==
+ 
+ = 2.7.2.5 =
+-* Added built-in GitHub Releases Auto-Updater integrated with WordPress native `Plugins -> Update Now`, `plugins_api` changelog modal, automatic folder-name normalization, and SHA-256 checksum verification (`god-seo.zip.sha256`).
+-* Added dedicated **Updates (GitHub)** admin screen (`GOD Plugins -> بروزرسانی خودکار (GitHub)`) with 1-click update button, release history table, channel selector (`stable`/`prerelease`), optional GitHub token support, and automatic GOD Security SHA-256 baseline refresh after verified updates.
+-* Prepared public plugin package (`readme.txt`, `Update URI`, `GOD_SEO_WPORG_BUILD` guard, clean `.gitattributes` archive exclusions).
++* Directory edition omits custom code insertion, executable cache drop-in generation, and third-party updates.
+ 
+ = 2.7.2 =
+ * Hardened GOD Security WAF against real-world secret/config probes (`/.aws/*`, `*.env`, Firebase/Docker/Laravel/Spring leaks), Nginx-safe direct PHP execution blocking under `wp-content/uploads/`, double-encoded traversal, Log4Shell JNDI, and expanded SQLi/scanner signatures.
+@@ -77,10 +71,8 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
+ = 2.7.1 =
+ * Added automatic `admin-ajax.php` fallback for Growth Hub & Security actions behind restrictive host WAFs, inline status banner, uploads `.htaccess` chmod recovery, and wired remaining check action buttons.
+ 
+-= 2.7.0 =
+-* Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
+ 
+ == Upgrade Notice ==
+ 
+ = 2.7.2.5 =
+-Adds built-in 1-click GitHub Releases auto-updating with SHA-256 verification and prepares the public plugin directory readme.
++Existing code snippet records remain stored and inactive in this edition.
+diff --git a/uninstall.php b/uninstall.php
+index 5956f44..91ecfd5 100644
+--- a/uninstall.php
++++ b/uninstall.php
+@@ -67,8 +67,6 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
+ 		'god_seo_growth_snapshots',
+ 		'god_seo_gr_ver',
+ 		'god_seo_asset_rules',
+-		'god_seo_snippets',
+-		'god_seo_snippets_runtime',
+ 		'god_seo_stats_goals',
+ 		'god_seo_stats_last_mail',
+ 		'god_seo_ai_usage',
+@@ -96,7 +94,7 @@ if ( ! empty( $general['delete_data_on_uninstall'] ) ) {
+ 	}
+ 
+ 	// Remove the GOD Rocket page-cache directory (recursively).
+-	$god_rocket_dir = WP_CONTENT_DIR . '/cache/god-seo-rocket';
++	$god_rocket_dir = WP_CONTENT_DIR . '/cache/god-package-rocket';
+ 	if ( is_dir( $god_rocket_dir ) ) {
+ 		try {
+ 			$god_rocket_it = new RecursiveIteratorIterator(
