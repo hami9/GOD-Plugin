@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.4
+Stable tag: 2.7.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,14 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 
 == Changelog ==
 
+= 2.7.5 =
+* Fixed: the Speed report (GOD Rocket) failed with HTTP 500 on hosts that disable curl_multi_* functions; asset checks now fall back to one-by-one requests.
+* Fixed: saving the AI Bots card lowercased bot names (GPTBot → gptbot), so "Disallow" was never applied to robots.txt. Existing choices are repaired automatically on update.
+* Fixed (GOD Security): trap usernames (user, test, administrator, root) no longer ban an IP when typed on the WooCommerce my-account login; the trap now only applies to wp-login.php and XML-RPC, so a shared office IP is not blocked by a typo.
+* Fixed (GOD Security): the 2FA code field is now shown on the WooCommerce login form, so 2FA users can log in there.
+* Fixed (GOD Rocket): changing Rocket settings now purges cached pages, and WooCommerce price/stock changes made via REST, CSV import, bulk edit or scheduled sales purge the product cache.
+* Fixed (SEO): WooCommerce cart, checkout and my-account pages are noindex and left out of the sitemap when GOD SEO owns the robots tag; sitemap pages use a stable order so no product is duplicated or missed.
+
 = 2.7.4 =
 * Fixed: changing a product or post permalink with WordPress's own "Edit" button no longer reverts to the old slug on save. The GOD snippet editor's slug field now only applies when you edit it, so the stray "new URL → old URL" redirect is no longer created. Renaming to that slug again removes any such stale redirect automatically.
 
@@ -90,6 +98,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.5 =
+Fixes the Speed report on restricted hosts, AI-bot Disallow rules, staff IP bans from the WooCommerce login, 2FA on the WooCommerce login and stale Rocket cache after price/settings changes.
 
 = 2.7.4 =
 Fixes permalink edits being reverted to the old slug (and a wrong redirect being added) when the slug is changed with WordPress's own Edit button.

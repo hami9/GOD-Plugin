@@ -86,10 +86,16 @@ class God_Seo_Speed_Engine {
 		add_action( 'delete_term', array( $this, 'purge_all_cache' ) );
 		add_action( 'woocommerce_product_set_stock', array( $this, 'on_stock_change_purge' ) );
 		add_action( 'woocommerce_variation_set_stock', array( $this, 'on_stock_change_purge' ) );
+		// CRUD saves (REST, CSV import, bulk edit, scheduled sales) can change price or stock
+		// status without save_post, which left the old price cached.
+		add_action( 'woocommerce_update_product', array( $this, 'on_product_id_change_purge' ), 50 );
+		add_action( 'woocommerce_update_product_variation', array( $this, 'on_product_id_change_purge' ), 50 );
+		add_action( 'woocommerce_product_set_stock_status', array( $this, 'on_product_id_change_purge' ), 50 );
+		add_action( 'woocommerce_variation_set_stock_status', array( $this, 'on_product_id_change_purge' ), 50 );
 
 		// 7. Optional scheduled database cleanup (OFF by default). The cron event always follows the saved setting.
 		add_action( self::CLEANUP_HOOK, array( __CLASS__, 'optimize_database' ) );
-		add_action( 'update_option_god_seo_speed', array( __CLASS__, 'on_settings_updated_sync' ) );
+		add_action( 'update_option_god_seo_speed', array( __CLASS__, 'on_settings_updated_sync' ), 10, 2 );
 		add_action( 'add_option_god_seo_speed', array( __CLASS__, 'on_settings_updated_sync' ) );
 		add_action( 'init', array( __CLASS__, 'reconcile_cleanup_schedule' ), 20 );
 	}
@@ -97,10 +103,15 @@ class God_Seo_Speed_Engine {
 	/**
 	 * Sync scheduled DB cleanup and standalone advanced-cache.php config when Rocket settings change.
 	 */
-	public static function on_settings_updated_sync() {
+	public static function on_settings_updated_sync( $old = null, $new = null ) {
 		self::reconcile_cleanup_schedule();
 		if ( class_exists( 'God_Seo_Rocket_Optimizer' ) ) {
 			God_Seo_Rocket_Optimizer::sync_advanced_cache( self::get_settings() );
+		}
+		// Cached pages hold markup built with the old settings (e.g. Delay JS that broke the
+		// cart button): drop them so the change shows immediately.
+		if ( is_array( $old ) && is_array( $new ) && $old !== $new ) {
+			self::purge_all();
 		}
 	}
 
@@ -1373,6 +1384,32 @@ class God_Seo_Speed_Engine {
 		}
 		$id = ( method_exists( $product, 'get_parent_id' ) && $product->get_parent_id() ) ? $product->get_parent_id() : $product->get_id();
 		self::purge_post_urls( get_post( $id ) );
+		if ( function_exists( 'wc_get_page_permalink' ) ) {
+			self::purge_urls( array( wc_get_page_permalink( 'shop' ) ) );
+		}
+	}
+
+	/**
+	 * Purge a product's pages from a WooCommerce hook that passes a product/variation ID.
+	 * Runs once per product per request.
+	 *
+	 * @param int $product_id Product or variation ID.
+	 */
+	public function on_product_id_change_purge( $product_id ) {
+		static $done = array();
+		$product_id = (int) $product_id;
+		if ( $product_id <= 0 ) {
+			return;
+		}
+		$post = get_post( $product_id );
+		if ( $post instanceof WP_Post && 'product_variation' === $post->post_type && $post->post_parent ) {
+			$post = get_post( (int) $post->post_parent );
+		}
+		if ( ! $post instanceof WP_Post || isset( $done[ $post->ID ] ) ) {
+			return;
+		}
+		$done[ $post->ID ] = true;
+		self::purge_post_urls( $post );
 		if ( function_exists( 'wc_get_page_permalink' ) ) {
 			self::purge_urls( array( wc_get_page_permalink( 'shop' ) ) );
 		}

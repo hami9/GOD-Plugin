@@ -333,8 +333,12 @@ class God_Seo_Sitemap {
 				'has_password'   => false,
 				'posts_per_page' => $limit,
 				'paged'          => max( 1, (int) $page ),
-				'orderby'        => 'modified',
-				'order'          => 'DESC',
+				// ID tiebreak: bulk imports share one modified time, and MySQL orders ties
+				// arbitrarily across pages (URLs duplicated or missing between sitemap pages).
+				'orderby'        => array(
+					'modified' => 'DESC',
+					'ID'       => 'DESC',
+				),
 				'no_found_rows'  => true,
 			)
 		);

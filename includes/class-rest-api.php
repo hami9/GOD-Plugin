@@ -327,6 +327,12 @@ class God_Seo_Rest_Api {
 				continue;
 			}
 
+			if ( 'god_seo_options' === $group && 'ai_bots_policy' === $clean_k && class_exists( 'God_Seo_Ai_Visibility' ) ) {
+				// Bot names are case-sensitive (GPTBot); sanitize_key() below would lowercase them.
+				$current[ $clean_k ] = God_Seo_Ai_Visibility::normalize_bots_policy( $v );
+				continue;
+			}
+
 			if ( is_array( $v ) ) {
 				$clean_arr = array();
 				foreach ( $v as $sub_k => $sub_v ) {

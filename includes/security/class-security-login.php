@@ -124,8 +124,10 @@ class God_Seo_Security_Login {
 		}
 
 		// 4. Honey username trap (ONLY triggers if the username genuinely does NOT exist in wp_users!).
+		// Only on the bot surfaces (wp-login.php / XML-RPC): on the WooCommerce my-account form a
+		// customer or staff member typing "user" or "test" would otherwise ban a shared office IP.
 		$clean_user = strtolower( trim( (string) $username ) );
-		if ( '' !== $clean_user && ! empty( $s['brute_honey_usernames'] ) ) {
+		if ( '' !== $clean_user && ! empty( $s['brute_honey_usernames'] ) && self::is_bot_login_surface() ) {
 			$traps = array_filter( array_map( 'strtolower', array_map( 'trim', preg_split( '/[\r\n,]+/', (string) $s['brute_honey_usernames'] ) ) ) );
 			if ( in_array( $clean_user, $traps, true ) && ! get_user_by( 'login', $clean_user ) && ! get_user_by( 'email', $clean_user ) ) {
 				God_Seo_Security_Data::log_event( 'honey_user', 'critical', 'تلاش برای ورود با نام کاربری تله ناموجود: ' . $clean_user, array( 'ip' => $ip, 'username' => $clean_user ) );
@@ -178,6 +180,17 @@ class God_Seo_Security_Login {
 		if ( $attempts >= (int) $s['brute_max_attempts'] ) {
 			self::apply_lockout( $ip, 'تکرار ورود ناموفق (' . $username . ')' );
 		}
+	}
+
+	/**
+	 * Is this login coming from wp-login.php or XML-RPC (where bots probe), as opposed
+	 * to a front-end form such as WooCommerce my-account?
+	 *
+	 * @return bool
+	 */
+	public static function is_bot_login_surface() {
+		$is_bot_surface = ( defined( 'XMLRPC_REQUEST' ) && XMLRPC_REQUEST ) || did_action( 'login_init' );
+		return (bool) apply_filters( 'god_sec_is_bot_login_surface', $is_bot_surface );
 	}
 
 	/**

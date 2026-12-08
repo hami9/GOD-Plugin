@@ -72,7 +72,27 @@ class God_Seo_Installer {
 			self::set_default_options();
 			self::register_capabilities( $is_fresh );
 			self::migrate_safe_defaults();
+			self::repair_ai_bots_policy();
 			update_option( 'god_seo_db_version', GOD_SEO_VERSION );
+		}
+	}
+
+	/**
+	 * 2.7.5: restore the exact bot names in ai_bots_policy. Saves before 2.7.5
+	 * lowercased them, so the admin's Allow/Disallow choices were ignored.
+	 */
+	public static function repair_ai_bots_policy() {
+		$opts = get_option( 'god_seo_options' );
+		if ( ! is_array( $opts ) || empty( $opts['ai_bots_policy'] ) || ! is_array( $opts['ai_bots_policy'] ) ) {
+			return;
+		}
+		if ( ! class_exists( 'God_Seo_Ai_Visibility' ) ) {
+			require_once GOD_SEO_PATH . 'includes/modules/class-ai-visibility.php';
+		}
+		$fixed = God_Seo_Ai_Visibility::normalize_bots_policy( $opts['ai_bots_policy'] );
+		if ( $fixed !== $opts['ai_bots_policy'] ) {
+			$opts['ai_bots_policy'] = $fixed;
+			update_option( 'god_seo_options', $opts );
 		}
 	}
 
