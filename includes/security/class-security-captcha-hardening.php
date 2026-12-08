@@ -699,17 +699,10 @@ class God_Seo_Security_Hardening_Pro {
 			@chmod( $path, 0644 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_chmod
 			clearstatcache( true, $path );
 		}
+		// Remove only the GOD block. Writing back the old snapshot would wipe every rule added
+		// since (WordPress permalinks, cache plugins, redirects).
 		$backup = get_option( self::HTACCESS_BACKUP, null );
-		if ( null !== $backup ) {
-			$ok = class_exists( 'God_Seo_Rocket_Optimizer' )
-				? God_Seo_Rocket_Optimizer::write_atomic( $path, (string) $backup )
-				: ( false !== @file_put_contents( $path, (string) $backup, LOCK_EX ) ); // phpcs:ignore
-			if ( $ok ) {
-				delete_option( self::HTACCESS_BACKUP );
-				return array( 'ok' => true, 'message' => 'نسخه پشتیبان قبلی .htaccess با موفقیت بازیابی شد.' );
-			}
-			return array( 'ok' => false, 'message' => 'بازیابی فایل .htaccess ناموفق بود.' );
-		}
+		delete_option( self::HTACCESS_BACKUP );
 
 		if ( ! file_exists( $path ) ) {
 			return array( 'ok' => true, 'message' => 'بلاک GOD Security در .htaccess وجود نداشت.' );
@@ -718,7 +711,14 @@ class God_Seo_Security_Hardening_Pro {
 		$begin = '# BEGIN ' . self::HTACCESS_MARKER;
 		$end   = '# END ' . self::HTACCESS_MARKER;
 		$clean = ltrim( (string) preg_replace( '/\R*' . preg_quote( $begin, '/' ) . '.*?' . preg_quote( $end, '/' ) . '\R*/s', "\n", $cur ) );
-		$ok    = false !== @file_put_contents( $path, $clean, LOCK_EX ); // phpcs:ignore
+		if ( '' === trim( $clean ) && '' === (string) $backup ) {
+			// The file did not exist before GOD Security created it.
+			wp_delete_file( $path );
+			return array( 'ok' => ! file_exists( $path ), 'message' => 'قوانین GOD Security از فایل .htaccess حذف شد.' );
+		}
+		$ok    = class_exists( 'God_Seo_Rocket_Optimizer' )
+			? God_Seo_Rocket_Optimizer::write_atomic( $path, $clean )
+			: ( false !== @file_put_contents( $path, $clean, LOCK_EX ) ); // phpcs:ignore
 		return array(
 			'ok'      => $ok,
 			'message' => $ok ? 'قوانین GOD Security از فایل .htaccess حذف شد.' : 'امکان ویرایش .htaccess وجود ندارد.',

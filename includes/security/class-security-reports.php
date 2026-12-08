@@ -689,6 +689,7 @@ class God_Seo_Security_Reports {
 				array( 'name' => 'comment_spam_auto_ban', 'label' => 'مسدودسازی خودکار IPهای ارسال‌کننده اسپم دیدگاه مکرر', 'type' => 'checkbox', 'value' => $s['comment_spam_auto_ban'] ),
 				array( 'name' => 'geo_blocked_countries', 'label' => 'مسدودسازی کشوری از طریق هدر کلودفلر CF-IPCountry (کدهای ۲ حرفی با کاما، مثلاً CN,RU)', 'type' => 'text', 'dir' => 'ltr', 'placeholder' => 'KP,SY', 'value' => $s['geo_blocked_countries'] ),
 				array( 'name' => 'mask_logged_ips', 'label' => 'مخفی‌سازی بخش انتهایی IP در گزارش‌ها (حریم خصوصی)', 'type' => 'checkbox', 'value' => $s['mask_logged_ips'] ),
+				array( 'name' => 'cdn_auto_detect', 'label' => 'تشخیص خودکار Cloudflare و ArvanCloud (IP واقعی کاربر فقط از سرورهای رسمی همان CDN خوانده می‌شود؛ IP خود CDN هرگز بلاک خودکار نمی‌شود)', 'type' => 'checkbox', 'value' => $s['cdn_auto_detect'] ),
 				array( 'name' => 'trust_proxy_headers', 'label' => 'خواندن IP واقعی کاربر از پشت CDN/پروکسی (فقط وقتی IP پروکسی در کادر زیر تایید شده باشد — ضد جعل هدر)', 'type' => 'checkbox', 'value' => $s['trust_proxy_headers'] ),
 				array( 'name' => 'trusted_proxies', 'label' => 'رنج IP سرورهای پروکسی/CDN مورد اعتماد (هر خط یک IP یا CIDR)', 'type' => 'textarea', 'dir' => 'ltr', 'placeholder' => "127.0.0.1/32\n10.0.0.0/8", 'value' => $s['trusted_proxies'] ),
 			),

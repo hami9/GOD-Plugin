@@ -5,9 +5,6 @@
 /bin                              export-ignore
 /tests                            export-ignore
 /docs                             export-ignore
-/PRD.md                           export-ignore
-/implementation_plan.md           export-ignore
-/progress.txt                     export-ignore
 /assets/images/ai-visibility.png  export-ignore
 /assets/images/dashboard.png      export-ignore
 /assets/images/god-rocket-post-settings.png export-ignore

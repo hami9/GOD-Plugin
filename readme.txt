@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.5
+Stable tag: 2.7.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,7 +49,7 @@ Yes. Every SEO, caching, security, and analytics module works 100% locally witho
 Yes. GOD Plugins declares full WooCommerce High-Performance Order Storage (`custom_order_tables`) compatibility and reads/writes orders strictly via `WC_Order` APIs.
 
 = Will GOD Security lock me out of wp-admin? =
-No. Your current IP is protected against accidental self-ban, every firewall/login lock respects a cryptographically signed emergency recovery URL (`?god_sec_recovery=...`), and defining `GOD_SECURITY_SAFE_MODE` as `true` in `wp-config.php` immediately pauses all firewall restrictions.
+It is designed not to. Your current IP cannot be blocked by a manual rule, you can whitelist your office IP in one click, a CDN edge IP is never auto-banned, and defining `GOD_SECURITY_SAFE_MODE` as `true` in `wp-config.php` immediately pauses all firewall restrictions. An emergency recovery URL (`?god_sec_recovery=...`) can also be generated in the settings; keep it somewhere safe.
 
 = Does GOD Statistics store visitor IP addresses? =
 No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict cookieless mode is included.
@@ -63,6 +63,15 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 5. GOD Coder workspace — managed code snippets with conditional rules and safe recovery.
 
 == Changelog ==
+
+= 2.7.6 =
+* GOD Security: automatic Cloudflare / ArvanCloud detection. The real visitor IP is read only from the provider's own header on its official edge ranges, and a CDN edge IP is never auto-banned or locked (new setting, on by default).
+* GOD Security: panic lockdown no longer blocks bank payment callbacks (WooCommerce `wc-api`) or shop managers.
+* GOD Security: restoring `.htaccess` (root and uploads) now removes only the GOD block instead of writing back an old snapshot, so rules added later are kept.
+* GOD Coder: the Meta purchase pixel fires only for paid orders and shares one event ID with the Conversions API (no double counting); a failed CAPI send is retried.
+* GOD Coder: restoring a snippet revision keeps its conditions, priority and test mode; restored PHP snippets stay off until re-enabled.
+* GOD SEO: the canonical of page 2+ of shop and archive pages drops sort and filter parameters.
+* Docs: Persian README (README.fa.md), plugin compatibility notes and a security policy.
 
 = 2.7.5 =
 * Fixed: the Speed report (GOD Rocket) failed with HTTP 500 on hosts that disable curl_multi_* functions; asset checks now fall back to one-by-one requests.
@@ -98,6 +107,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.6 =
+Cloudflare/ArvanCloud real-IP detection, bank callbacks allowed during lockdown, accurate Meta purchase events, safer .htaccess and snippet restores, clean paged canonicals.
 
 = 2.7.5 =
 Fixes the Speed report on restricted hosts, AI-bot Disallow rules, staff IP bans from the WooCommerce login, 2FA on the WooCommerce login and stale Rocket cache after price/settings changes.

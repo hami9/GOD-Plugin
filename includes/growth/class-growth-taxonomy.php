@@ -544,7 +544,7 @@ class God_Seo_Growth_Taxonomy {
 		}
 		$paged = max( 1, (int) get_query_var( 'paged' ) );
 		if ( $paged > 1 && ! self::is_faceted() ) {
-			return get_pagenum_link( $paged, false );
+			return God_Seo_Helper::clean_paged_link( $paged );
 		}
 		return $link;
 	}

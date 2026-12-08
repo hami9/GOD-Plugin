@@ -1,5 +1,7 @@
 # GOD Package
 
+**[فارسی](README.fa.md)** · English
+
 <p align="center">
   <img src="assets/images/brand/god-seo-icon-128.png" alt="GOD SEO" width="72" />
   <img src="assets/images/brand/god-rocket-icon-128.png" alt="GOD Rocket" width="72" />
@@ -12,7 +14,7 @@
 
 **GOD Package** brings GOD SEO, GOD Rocket, GOD Coder, GOD Security and GOD Statistics into one WordPress suite. GOD Sync is upcoming. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![Version](https://img.shields.io/badge/version-2.7.5-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.7.6-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
@@ -55,7 +57,7 @@ Screenshots from a local demo installation. The demo installation has no product
 
 ## Overview
 
-**GOD SEO & GOD Rocket** is an open-source suite that brings SEO, structured data, page caching/asset optimization, first-party analytics and an optional AI layer into one plugin. It covers many features people use in commercial SEO and caching plugins, but it is not a drop-in replacement for them and has not been benchmarked against them.
+**GOD Package** is an open-source suite that brings SEO, structured data, page caching/asset optimization, a firewall with 2FA, first-party analytics, code snippets and an optional AI layer into one plugin. It covers many features people use in commercial SEO and caching plugins, but it is not a drop-in replacement for them and has not been benchmarked against them.
 
 Designed specifically for Iranian e-commerce and content publishers, it includes native integrations for **AvalAI**, **Torob**, **Emalls**, **Aparat**, **Shamsi (Jalali) dates**, plus **Generative Engine Optimization (GEO)** helpers: AI-referral traffic classification (ChatGPT, Gemini, Claude, Perplexity) and model-response probes. Probes ask a model about your brand; they do not measure live visibility inside consumer AI search products.
 
@@ -159,9 +161,22 @@ SEO reports are grouped in the **GOD SEO** workspace. Speed, snippets, security 
 
 ---
 
+### 7. GOD Security — Complete Hardening, Firewall & Dedicated Staff Panel (v2.6.0)
+
+- **Firewall, Suspicious IPs & Anti-Brute Force**: pre-hash brute-force lockout with escalating bans, hidden honeypot and optional Persian math captcha, honey usernames (only triggering on nonexistent accounts), binary IPv4/IPv6 CIDR allow/blocklists with trusted-proxy CIDR checking (immune to spoofed `X-Forwarded-For`), WAF rules (`.env`/`.git`/backups, LFI traversal, SQLi/XSS, scanner bots), suspicious hit auto-ban, XML-RPC multicall/pingback disable, and WooCommerce login lockout integration.
+- **Hidden Login Route & Emergency Anti-Lockout**: optionally hide `wp-login.php` and unauthenticated `/wp-admin/` behind a custom slug (never leaked in `Location` redirects), paired with cryptographically hashed emergency recovery URL (`?god_sec_recovery=...`) and `GOD_SECURITY_SAFE_MODE` constant.
+- **Dedicated Staff Panel & Scoped Access Links**: create dedicated RTL Staff Login Portals (`/god-staff/{slug}`) and SHA-256-hashed one-click Magic Access Links (`/god-staff/access/{token}`) with atomic single/max-use consumption, expiry, IP CIDR/user/role constraints, and per-session `wp-admin` page-scope isolation (`posts`, `products`, `orders`, `seo`, `media`, `comments`, `profile`).
+- **HTTP Security Headers & Core Hardening**: `X-Frame-Options`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `COOP`, `CORP`, SSL-only `HSTS`, `CSP` (`Off` / `Report-Only` / `Enforce`), CR/LF header stripping, `?author=N` & `/wp/v2/users` enumeration protection, `DISALLOW_FILE_EDIT` cap lock, and Panic Lockdown mode.
+- **SEO Security Shield & Anti-Corruption**: blocks `?s=...` casino/pharma/link/Japanese search spam (`noindex` header) while keeping Googlebot/AI GEO crawlers intact, scans posts/products/meta/`robots.txt`/`blog_public`/external redirects for tampering, checks SHA-256 plugin file integrity baselines and rogue PHP files (including backdoored `index.php`) in `/uploads/`, provides reversible `uploads/.htaccess` PHP blocking with 1-click rollback, and audits REST routes, `wp_ajax_nopriv_*` origins, and newly registered routes against a saved baseline with 1-click quarantine.
+- **2FA (RFC 6238 TOTP), Activity Audit, Malware Scanner & Surface Protection**: built-in Google Authenticator / Authy TOTP with Persian/Arabic digit support, replay-proof windows, and 8 single-use hashed backup recovery codes; strong password complexity policy; session idle timeout & max concurrent session limit; 404 flood rate limiting (exempting search/AI crawlers); heuristic malware/webshell scanner; admin activity audit log with throttled email alerts & formula-safe CSV export; plus full XML-RPC and Application Passwords kill switches.
+
+---
+
 ## Comparison
 
-| Feature | Rank Math PRO ($79/yr) | WP Rocket PRO ($59/yr) | GOD SEO & GOD Rocket (Free) |
+Feature coverage only (not a benchmark). Rank Math and WP Rocket are trademarks of their owners; check their sites for current features.
+
+| Feature | Rank Math PRO | WP Rocket | GOD Package (free, GPL) |
 | :--- | :---: | :---: | :---: |
 | **SEO & Schema** | Yes | No | **Yes** |
 | **Full-Page Disk Cache** | No | Yes | **Yes (Fast Disk Cache)** |
@@ -177,6 +192,7 @@ SEO reports are grouped in the **GOD SEO** workspace. Speed, snippets, security 
 | **Organic Revenue Attribution (WooCommerce)** | No | No | **Yes** |
 | **GOD Coder (code snippets)** | No | No | **Yes** |
 | **GOD Statistics (privacy-first analytics)** | No | No | **Yes** |
+| **Firewall, 2FA & staff login portals (GOD Security)** | No | No | **Yes** |
 | **Works fully without AI (AI optional)** | — | — | **Yes** |
 
 ---
@@ -194,6 +210,15 @@ SEO reports are grouped in the **GOD SEO** workspace. Speed, snippets, security 
 
 ---
 
+## Works with other plugins
+
+- **Yoast SEO, Rank Math, All in One SEO, SEOPress:** in the default *Auto* output mode GOD SEO detects them and stops printing its own title, meta, robots, canonical, social tags, schema and sitemap, so nothing is duplicated. The tools, reports, GOD Rocket, GOD Security, GOD Statistics and GOD Coder keep working. Switch to *Full* once you remove the other plugin; Rank Math and Yoast metadata, redirections and primary categories can be imported in one click.
+- **WP Rocket, LiteSpeed Cache, W3 Total Cache and other page caches:** GOD Rocket never overwrites another plugin's `advanced-cache.php`, and Speed Doctor lists the active cache plugins. Use one page cache at a time: if you keep another cache plugin, turn GOD Rocket's page cache off.
+- **Cloudflare / ArvanCloud:** GOD Security recognises their official edge ranges and reads the real visitor IP only from that provider's header; a CDN edge IP is never auto-banned.
+- **WooCommerce:** optional; HPOS compatible. Cart, checkout and account pages are never cached or indexed.
+
+---
+
 ## Usage
 
 ### Managing with WP-CLI
@@ -202,7 +227,7 @@ SEO reports are grouped in the **GOD SEO** workspace. Speed, snippets, security 
 # Activate the plugin
 wp plugin activate god-seo-pro
 
-# Clear GOD Rocket cache
+# Flush the object cache (GOD Rocket page cache: GOD Rocket → Purge cache)
 wp cache flush
 
 # Verify public endpoints
@@ -234,14 +259,14 @@ bash tests/run-tests.sh rocket     # only files whose name contains "rocket"
 KEEP=1 bash tests/run-tests.sh     # keep the stack running (http://localhost:8089)
 ```
 
-Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.5` (output in `dist/`).
+Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.6` (output in `dist/`).
 
-#### Latest test results (v2.7.5, 2026-12-08)
+#### Latest test results (v2.7.6, 2026-12-08)
 
 | Check | Environment | Result |
 | --- | --- | --- |
 | PHP syntax lint | PHP 8.3 (Docker CLI) | No syntax errors |
-| WordPress integration suite (`tests/integration/*`, 168 tests incl. new `test-99-review-275.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **168 passed, 0 failed**; `debug.log` clean |
+| WordPress integration suite (`tests/integration/*`, 175 tests incl. new `test-99-fixes-276.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **175 passed, 0 failed**; `debug.log` clean |
 | Live admin UI (`tests/browser/test-admin-ui.js`, v2.7.0 baseline) | Playwright 1.62.0 + Chromium, headless | **7 / 7 scenarios passed** |
 
 The browser run covers: five product workspaces and SEO navigation, focus links / keyboard search / Back button, legacy routes and the Rocket settings form, GEO links and anchors, related-product widgets, Statistics and the tool directory, and every core tool with RTL layout at **375, 768 and 1280 px** without horizontal overflow or JS page errors.
@@ -264,17 +289,6 @@ Use standard and Persian dynamic tags in titles and meta descriptions:
 
 ---
 
-### 7. GOD Security — Complete Hardening, Firewall & Dedicated Staff Panel (v2.6.0)
-
-- **Firewall, Suspicious IPs & Anti-Brute Force**: pre-hash brute-force lockout with escalating bans, hidden honeypot and optional Persian math captcha, honey usernames (only triggering on nonexistent accounts), binary IPv4/IPv6 CIDR allow/blocklists with trusted-proxy CIDR checking (immune to spoofed `X-Forwarded-For`), WAF rules (`.env`/`.git`/backups, LFI traversal, SQLi/XSS, scanner bots), suspicious hit auto-ban, XML-RPC multicall/pingback disable, and WooCommerce login lockout integration.
-- **Hidden Login Route & Emergency Anti-Lockout**: optionally hide `wp-login.php` and unauthenticated `/wp-admin/` behind a custom slug (never leaked in `Location` redirects), paired with cryptographically hashed emergency recovery URL (`?god_sec_recovery=...`) and `GOD_SECURITY_SAFE_MODE` constant.
-- **Dedicated Staff Panel & Scoped Access Links**: create dedicated RTL Staff Login Portals (`/god-staff/{slug}`) and SHA-256-hashed one-click Magic Access Links (`/god-staff/access/{token}`) with atomic single/max-use consumption, expiry, IP CIDR/user/role constraints, and per-session `wp-admin` page-scope isolation (`posts`, `products`, `orders`, `seo`, `media`, `comments`, `profile`).
-- **HTTP Security Headers & Core Hardening**: `X-Frame-Options`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `COOP`, `CORP`, SSL-only `HSTS`, `CSP` (`Off` / `Report-Only` / `Enforce`), CR/LF header stripping, `?author=N` & `/wp/v2/users` enumeration protection, `DISALLOW_FILE_EDIT` cap lock, and Panic Lockdown mode.
-- **SEO Security Shield & Anti-Corruption**: blocks `?s=...` casino/pharma/link/Japanese search spam (`noindex` header) while keeping Googlebot/AI GEO crawlers intact, scans posts/products/meta/`robots.txt`/`blog_public`/external redirects for tampering, checks SHA-256 plugin file integrity baselines and rogue PHP files (including backdoored `index.php`) in `/uploads/`, provides reversible `uploads/.htaccess` PHP blocking with 1-click rollback, and audits REST routes, `wp_ajax_nopriv_*` origins, and newly registered routes against a saved baseline with 1-click quarantine.
-- **2FA (RFC 6238 TOTP), Activity Audit, Malware Scanner & Surface Protection**: built-in Google Authenticator / Authy TOTP with Persian/Arabic digit support, replay-proof windows, and 8 single-use hashed backup recovery codes; strong password complexity policy; session idle timeout & max concurrent session limit; 404 flood rate limiting (exempting search/AI crawlers); heuristic malware/webshell scanner; admin activity audit log with throttled email alerts & formula-safe CSV export; plus full XML-RPC and Application Passwords kill switches.
-
----
-
 ## Privacy & external services
 
 - **GOD Statistics** sends nothing to third parties and stores no raw IP addresses or user IDs. It does store: daily aggregate counts; a short-lived buffer of raw events (random session ID, path, referrer, campaign, device/browser) until the next 5-minute aggregation; individual Core Web Vitals samples; and the traffic source on WooCommerce orders. Visitor/session detection uses the browser's `localStorage` (also in cookieless mode). One first-party cookie (`god_seo_src`, 30 days, `Secure` on HTTPS) credits orders to their traffic source; *strict cookieless mode* turns the cookie off. Check whether consent rules apply to you: cookieless does not automatically mean consent-exempt.
@@ -293,7 +307,7 @@ Use standard and Persian dynamic tags in titles and meta descriptions:
 ## Contributing & Support
 
 - **Bug reports & feature requests:** Open an issue on [GitHub Issues](https://github.com/hami9/GOD-Plugin/issues).
-- **Security disclosures:** Please report security vulnerabilities privately via GitHub Security Advisories or [hami9.ir](https://hami9.ir/).
+- **Security disclosures:** Please report security vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 - **Pull requests:** Run `bash tests/run-tests.sh` before submitting to verify PHP 7.4–8.4 syntax lint and all WordPress integration tests pass cleanly.
 
 ---

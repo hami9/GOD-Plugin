@@ -349,4 +349,21 @@ class God_Seo_Helper {
 		$raw = has_excerpt( $post ) ? $post->post_excerpt : wp_trim_words( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ), (int) $words, '...' );
 		return trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( $raw ) ) );
 	}
+
+	/**
+	 * Clean link to page N of the current archive for rel=canonical: with pretty permalinks
+	 * every query argument (orderby, filter_*, min_price...) is dropped, so /shop/page/2/?orderby=price
+	 * canonicalises to /shop/page/2/. Plain permalinks need the query (?paged=2) and keep it.
+	 *
+	 * @param int $paged Page number.
+	 * @return string
+	 */
+	public static function clean_paged_link( $paged ) {
+		$link = get_pagenum_link( max( 1, (int) $paged ), false );
+		if ( '' !== (string) get_option( 'permalink_structure' ) ) {
+			$cut  = strcspn( $link, '?#' );
+			$link = substr( $link, 0, $cut );
+		}
+		return $link;
+	}
 }

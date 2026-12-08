@@ -327,7 +327,7 @@ class God_Seo_Frontend {
 	 * @return string
 	 */
 	private function paged_url( $paged ) {
-		return $this->strip_tracking_params( get_pagenum_link( $paged, false ) );
+		return $this->strip_tracking_params( God_Seo_Helper::clean_paged_link( $paged ) );
 	}
 
 	/**
