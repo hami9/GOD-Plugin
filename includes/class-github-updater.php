@@ -626,7 +626,7 @@ class God_Seo_Github_Updater {
 		$buttons = array();
 		if ( $has_new ) {
 			$buttons[] = array(
-				'label'   => 'بروزرسانی خودکار به نسخه v' . $latest['version'] . ' (۱ کلیکی)',
+				'label'   => 'بروزرسانی خودکار به نسخه v' . $latest['version'],
 				'url'     => $upgrade_url,
 				'primary' => true,
 			);

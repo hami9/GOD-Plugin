@@ -26,7 +26,7 @@ class God_Seo_Module_Manager {
 			'ai-visibility'    => array(
 				'id'          => 'ai-visibility',
 				'title'       => 'دیده شدن در هوش مصنوعی (AI Visibility)',
-				'badge'       => 'NEW!',
+				'badge'       => 'جدید',
 				'badge_type'  => 'new',
 				'icon'        => 'dashicons-visibility',
 				'category'    => 'ai_geo',
@@ -40,7 +40,7 @@ class God_Seo_Module_Manager {
 				'badge_type'  => 'ai',
 				'icon'        => 'dashicons-superhero',
 				'category'    => 'ai_geo',
-				'description' => 'پیشنهادهای پیشرفته هوش مصنوعی با API اول هوش مصنوعی (AvalAI) برای کلمات کلیدی، سوالات متداول، لینک‌های مرتبط، تولید متا سئو، اصلاح ۱ کلیکی خطاهای سئو و چت‌بات GOD Bot.',
+				'description' => 'پیشنهاد کلمه کلیدی، متا، سوالات متداول و لینک مرتبط با هوش مصنوعی (AvalAI)، به‌همراه چت‌بات GOD Bot.',
 				'settings_tab'=> 'content-ai',
 			),
 			'llms-txt'         => array(
@@ -55,8 +55,8 @@ class God_Seo_Module_Manager {
 			),
 			'link-genius'      => array(
 				'id'          => 'link-genius',
-				'title'       => 'AI Link Genius و شمارنده پیوند',
-				'badge'       => 'PRO',
+				'title'       => 'لینک‌سازی داخلی و شمارنده لینک',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-admin-links',
 				'category'    => 'links',
@@ -65,8 +65,8 @@ class God_Seo_Module_Manager {
 			),
 			'schema'           => array(
 				'id'          => 'schema',
-				'title'       => 'طرحواره (داده‌های ساختاریافته Schema Pro)',
-				'badge'       => 'PRO',
+				'title'       => 'طرحواره (اسکیما)',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-editor-code',
 				'category'    => 'schema',
@@ -76,7 +76,7 @@ class God_Seo_Module_Manager {
 			'woocommerce'      => array(
 				'id'          => 'woocommerce',
 				'title'       => 'سئو ووکامرس + ترب و ایمالز',
-				'badge'       => 'ایران + PRO',
+				'badge'       => 'ایران',
 				'badge_type'  => 'iran',
 				'icon'        => 'dashicons-cart',
 				'category'    => 'ecommerce',
@@ -85,7 +85,7 @@ class God_Seo_Module_Manager {
 			),
 			'sitemap'          => array(
 				'id'          => 'sitemap',
-				'title'       => 'نقشه سایت هوشمند XML',
+				'title'       => 'نقشه سایت XML',
 				'badge'       => 'CORE',
 				'badge_type'  => 'core',
 				'icon'        => 'dashicons-networking',
@@ -96,7 +96,7 @@ class God_Seo_Module_Manager {
 			'news-sitemap'     => array(
 				'id'          => 'news-sitemap',
 				'title'       => 'نقشه سایت خبری (Google News)',
-				'badge'       => 'PRO',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-megaphone',
 				'category'    => 'technical',
@@ -106,7 +106,7 @@ class God_Seo_Module_Manager {
 			'video-sitemap'    => array(
 				'id'          => 'video-sitemap',
 				'title'       => 'نقشه سایت ویدیویی (آپارات و یوتیوب)',
-				'badge'       => 'PRO',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-video-alt3',
 				'category'    => 'technical',
@@ -116,7 +116,7 @@ class God_Seo_Module_Manager {
 			'redirections'     => array(
 				'id'          => 'redirections',
 				'title'       => 'تغییر مسیرهای پیشرفته (Redirections)',
-				'badge'       => 'PRO',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-randomize',
 				'category'    => 'technical',
@@ -130,12 +130,12 @@ class God_Seo_Module_Manager {
 				'badge_type'  => 'core',
 				'icon'        => 'dashicons-warning',
 				'category'    => 'technical',
-				'description' => 'ثبت تمام آدرس‌هایی که کاربران یا خزنده‌های گوگل روی آن‌ها خطای ۴۰۴ دریافت می‌کنند به همراه امکان تبدیل ۱ کلیکی هر خطا به ریدایرکت ۳۰۱.',
+				'description' => 'آدرس‌هایی که خطای ۴۰۴ می‌دهند ثبت می‌شوند تا بتوانید آن‌ها را به صفحه درست ریدایرکت کنید.',
 				'settings_tab'=> 'monitor-404',
 			),
 			'instant-indexing' => array(
 				'id'          => 'instant-indexing',
-				'title'       => 'نمایه‌سازی فوری (Instant Indexing / IndexNow)',
+				'title'       => 'نمایه‌سازی سریع (IndexNow)',
 				'badge'       => 'CORE',
 				'badge_type'  => 'core',
 				'icon'        => 'dashicons-Controls-forward',
@@ -146,7 +146,7 @@ class God_Seo_Module_Manager {
 			'image-seo'        => array(
 				'id'          => 'image-seo',
 				'title'       => 'سئو خودکار تصاویر (Image SEO)',
-				'badge'       => 'PRO',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-format-image',
 				'category'    => 'content',
@@ -156,7 +156,7 @@ class God_Seo_Module_Manager {
 			'local-seo'        => array(
 				'id'          => 'local-seo',
 				'title'       => 'سئو محلی ایران و گراف دانش (Local SEO)',
-				'badge'       => 'ایران + PRO',
+				'badge'       => 'ایران',
 				'badge_type'  => 'iran',
 				'icon'        => 'dashicons-location-alt',
 				'category'    => 'schema',
@@ -176,7 +176,7 @@ class God_Seo_Module_Manager {
 			'analytics'        => array(
 				'id'          => 'analytics',
 				'title'          => 'آنالیتیکس و ردیاب کلمات کلیدی (Rank Tracker)',
-				'badge'       => 'PRO',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-chart-bar',
 				'category'    => 'audit',
@@ -195,7 +195,7 @@ class God_Seo_Module_Manager {
 			),
 			'wp-rocket'        => array(
 				'id'          => 'wp-rocket',
-				'title'       => 'پکیج سرعت و کش بومی (GOD Rocket PRO)',
+				'title'       => 'سرعت و کش (GOD Rocket)',
 				'badge'       => 'GOD ROCKET',
 				'badge_type'  => 'iran',
 				'icon'        => 'dashicons-performance',
@@ -236,8 +236,8 @@ class God_Seo_Module_Manager {
 			),
 			'podcast'          => array(
 				'id'          => 'podcast',
-				'title'       => 'پادکست PRO و گوگل وب استوری',
-				'badge'       => 'PRO',
+				'title'       => 'پادکست و وب استوری گوگل',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-microphone',
 				'category'    => 'integrations',
@@ -247,7 +247,7 @@ class God_Seo_Module_Manager {
 			'growth-tracker'   => array(
 				'id'          => 'growth-tracker',
 				'title'       => 'GOD Statistics — آمار بازدید، Web Vitals و درآمد ارگانیک',
-				'badge'       => 'NEW!',
+				'badge'       => 'جدید',
 				'badge_type'  => 'new',
 				'icon'        => 'dashicons-chart-line',
 				'category'    => 'audit',
@@ -258,7 +258,7 @@ class God_Seo_Module_Manager {
 			'code-snippets'    => array(
 				'id'          => 'code-snippets',
 				'title'       => 'GOD Coder — قطعه کدها (Code Snippets)',
-				'badge'       => 'NEW!',
+				'badge'       => 'جدید',
 				'badge_type'  => 'new',
 				'icon'        => 'dashicons-editor-code',
 				'category'    => 'system',
@@ -268,7 +268,7 @@ class God_Seo_Module_Manager {
 			),
 			'god-security'     => array(
 				'id'          => 'god-security',
-				'title'       => 'GOD Security — امنیت جامع، فایروال، ضد بروت‌فورس و پنل کارکنان',
+				'title'       => 'GOD Security — امنیت و فایروال',
 				'badge'       => 'SECURITY',
 				'badge_type'  => 'new',
 				'icon'        => 'dashicons-shield',
@@ -290,8 +290,8 @@ class God_Seo_Module_Manager {
 			),
 			'pro-extensions'   => array(
 				'id'          => 'pro-extensions',
-				'title'       => 'سئو دسته‌بندی‌ها، ویرایش سریع و عملیات دسته‌ای هوش مصنوعی',
-				'badge'       => 'PRO',
+				'title'       => 'سئو دسته‌بندی‌ها و ویرایش گروهی',
+				'badge'       => '',
 				'badge_type'  => 'pro',
 				'icon'        => 'dashicons-category',
 				'category'    => 'content',

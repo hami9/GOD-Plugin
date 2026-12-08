@@ -50,7 +50,7 @@
 		});
 		const section = sections[workspace];
 		if (!section) return;
-		const page = section[1];
+		const page = view === 'help' ? 'god-seo-help' : section[1];
 		const menu = document.querySelector('#toplevel_page_god-seo');
 		if (menu) {
 			menu.classList.remove('wp-not-current-submenu');

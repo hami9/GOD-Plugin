@@ -62,10 +62,10 @@ god_test( 'Navigation: editors see content tools without administrator settings'
 	foreach ( array( 'author', 'editor' ) as $role ) {
 		god_as_user( $role );
 		foreach ( God_Seo_Admin_Navigation::tools() as $tool ) {
-			god_assert( in_array( $tool['view'], array( 'ai-visibility', 'content-ai' ), true ), $role . ': ' . $tool['view'] );
+			god_assert( in_array( $tool['view'], array( 'ai-visibility', 'content-ai', 'help' ), true ), $role . ': ' . $tool['view'] );
 		}
 		$html = god_capture( function () { God_Seo_Admin_Navigation::render( 'content-ai' ); } );
-		god_assert_not_contains( 'data-workspace-panel="plugins"', $html );
+		god_assert_not_contains( 'data-god-view="system"', $html );
 		god_assert_not_contains( 'data-god-growth=', $html );
 	}
 } );
@@ -84,7 +84,7 @@ god_test( 'Navigation: grouped menus keep dedicated products and legacy callback
 		}
 		$admin->compact_admin_menus();
 		god_assert_same( array( 'plugins', 'seo', 'rocket', 'coder', 'statistics', 'security' ), array_keys( God_Seo_Admin_Navigation::sections() ) );
-		god_assert_same( array( 'god-seo', 'god-seo-titles', 'god-seo-speed', 'god-seo-snippets', 'god-statistics', 'god-security' ), array_column( $submenu['god-seo'], 2 ) );
+		god_assert_same( array( 'god-seo', 'god-seo-titles', 'god-seo-speed', 'god-seo-snippets', 'god-statistics', 'god-security', 'god-seo-help' ), array_column( $submenu['god-seo'], 2 ) );
 		foreach ( $hooks as $page => $hook ) {
 			god_assert( isset( $_registered_pages[ $hook ] ) && has_action( $hook ), 'legacy callback lost: ' . $page );
 		}

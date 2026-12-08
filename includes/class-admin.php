@@ -34,6 +34,7 @@ class God_Seo_Admin {
 		foreach ( God_Seo_Admin_Navigation::sections() as $section ) {
 			$labels[ $section[1] ] = $section[0];
 		}
+		$labels['god-seo-help'] = 'تنظیمات و راهنما';
 		$items = isset( $submenu['god-seo'] ) ? $submenu['god-seo'] : array();
 		$hidden = array();
 		foreach ( $items as $item ) {
@@ -87,6 +88,9 @@ class God_Seo_Admin {
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
 		$focus = isset( $_GET['focus'] ) ? sanitize_key( wp_unslash( $_GET['focus'] ) ) : '';
 		$route = God_Seo_Admin_Navigation::resolve_route( $page, $tab, $focus );
+		if ( 'help' === $route[0] ) {
+			return 'god-seo-help';
+		}
 		$sections = God_Seo_Admin_Navigation::sections();
 		$workspace = God_Seo_Admin_Navigation::workspace_for( $route[0], $route[1] );
 		return isset( $sections[ $workspace ] ) ? $sections[ $workspace ][1] : $submenu_file;
@@ -169,7 +173,7 @@ class God_Seo_Admin {
 
 		$submenus = array(
 			array( 'god-seo', 'پیشخوان و ماژول‌ها', 'پیشخوان', 'edit_posts' ),
-			array( 'god-seo-links', 'نابغه لینک هوش مصنوعی (AI Link Genius)', 'نابغه لینک هوش مصنوعی <span class="god-seo-menu-badge-new">جدید!</span>', 'edit_posts' ),
+			array( 'god-seo-links', 'لینک‌سازی داخلی', 'لینک‌سازی داخلی', 'edit_posts' ),
 			array( 'god-seo-ai', 'دیده شدن در هوش مصنوعی و AvalAI', 'دیده شدن در هوش مصنوعی', 'edit_posts' ),
 			array( 'god-seo-analytics', 'آنالیتیکس و ردیاب کلمات کلیدی', 'آنالیتیکس <span class="god-seo-menu-dot"></span>', 'manage_options' ),
 			array( 'god-seo-general', 'تنظیمات عمومی سئو و ووکامرس', 'تنظیمات عمومی', 'manage_options' ),
@@ -184,7 +188,7 @@ class God_Seo_Admin {
 			array( 'god-seo-speed', 'پکیج سرعت، کش و بهینه‌ساز GOD Rocket', 'پکیج سرعت (GOD Rocket)', 'manage_options' ),
 			array( 'god-seo-tools', 'آمار سیستم، درون‌ریزی و ابزارها', 'آمار و ابزارها', 'manage_options' ),
 			array( 'god-seo-wizard', 'جادوگر راه‌اندازی گام به گام', 'جادوگر راه‌اندازی', 'manage_options' ),
-			array( 'god-seo-help', 'راهنما، مستندات و پشتیبانی', 'راهنما و پشتیبانی ↗', 'edit_posts' ),
+			array( 'god-seo-help', 'تنظیمات و راهنما', 'تنظیمات و راهنما', 'edit_posts' ),
 		);
 
 		foreach ( $submenus as $sub ) {
@@ -409,7 +413,7 @@ class God_Seo_Admin {
 		$route = God_Seo_Admin_Navigation::resolve_route( $current_page, $requested_tab, $requested_focus );
 		$initial_tab = $route[0];
 		$initial_subfocus = $route[1];
-		if ( ! in_array( $initial_tab, array( 'modules', 'ai-visibility', 'content-ai', 'llms-txt', 'links-redirects', 'titles', 'seo-audit', 'system', 'speed', 'wizard' ), true ) ) {
+		if ( ! in_array( $initial_tab, array( 'modules', 'ai-visibility', 'content-ai', 'llms-txt', 'links-redirects', 'titles', 'seo-audit', 'system', 'speed', 'wizard', 'help' ), true ) ) {
 			$initial_tab = 'modules';
 			$initial_subfocus = '';
 		}
@@ -417,7 +421,7 @@ class God_Seo_Admin {
 		// Configuration, secrets and site-wide data are for administrators only; lower
 		// roles (edit_posts) get just the AI content tools.
 		$is_admin = current_user_can( 'manage_options' );
-		if ( ! $is_admin && ! in_array( $initial_tab, array( 'ai-visibility', 'content-ai' ), true ) ) {
+		if ( ! $is_admin && ! in_array( $initial_tab, array( 'ai-visibility', 'content-ai', 'help' ), true ) ) {
 			$initial_tab      = 'content-ai';
 			$initial_subfocus = '';
 		}
@@ -520,7 +524,7 @@ class God_Seo_Admin {
 								</div>
 								<div class="god-seo-module-title-wrap">
 									<h3><?php echo esc_html( $mod['title'] ); ?></h3>
-									<span class="god-seo-badge god-seo-badge-<?php echo esc_attr( $mod['badge_type'] ); ?>"><?php echo esc_html( $mod['badge'] ); ?></span>
+									<?php if ( '' !== (string) $mod['badge'] ) : ?><span class="god-seo-badge god-seo-badge-<?php echo esc_attr( $mod['badge_type'] ); ?>"><?php echo esc_html( $mod['badge'] ); ?></span><?php endif; ?>
 								</div>
 							</div>
 							<p class="god-seo-module-desc"><?php echo esc_html( $mod['description'] ); ?></p>
@@ -551,7 +555,7 @@ class God_Seo_Admin {
 				<div class="god-seo-card" id="god-seo-card-ai-visibility">
 					<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
 						<div>
-							<h2>دیده شدن در هوش مصنوعی (AI Search Visibility) <span class="god-seo-pill-new">NEW!</span></h2>
+							<h2>دیده شدن در هوش مصنوعی</h2>
 							<p class="god-seo-muted">حضور برند خود را در جستجوهای هوش مصنوعی (ChatGPT، Gemini، Claude و Perplexity) ردیابی کنید؛ منشن‌ها، استنادها (Citations) و احساسات (Sentiment) را پایش کرده و با رقبا مقایسه نمایید.</p>
 						</div>
 					</div>
@@ -608,7 +612,7 @@ class God_Seo_Admin {
 
 					<!-- Transcripts Table (Modern Web Guidance responsive-table pattern) -->
 					<div style="margin-top:22px;">
-						<h3 id="god-seo-vis-table-caption">تاریخچه پاسخ‌های هوش مصنوعی و تحلیل رقبا (AI Response Transcripts)</h3>
+						<h3 id="god-seo-vis-table-caption">تاریخچه پاسخ‌های هوش مصنوعی</h3>
 						<div tabindex="0" role="region" aria-labelledby="god-seo-vis-table-caption" class="god-seo-table-wrapper">
 							<table class="god-seo-table" style="--label-2:'مدل AI';--label-3:'کشور';--label-4:'امتیاز';--label-5:'منشن / استناد';--label-6:'احساسات';--label-7:'پاسخ کامل AI';">
 								<thead>
@@ -656,7 +660,7 @@ class God_Seo_Admin {
 				<?php if ( $is_admin ) : ?>
 				<!-- AI Crawler / Bot Access Control in robots.txt -->
 				<div class="god-seo-card" id="god-seo-card-ai-bots" style="margin-top:20px;">
-					<h3>مدیریت دسترسی ربات‌ها و خزنده‌های هوش مصنوعی (AI Bots Control در robots.txt و هدرها)</h3>
+					<h3>دسترسی ربات‌های هوش مصنوعی</h3>
 					<p class="god-seo-muted">مشخص کنید کدام موتورهای جستجوی هوش مصنوعی اجازه خزش و استناد به صفحات سایت شما را دارند.</p>
 					<form class="god-seo-settings-form" data-option-group="god_seo_options">
 						<div class="god-seo-bots-grid">
@@ -691,7 +695,7 @@ class God_Seo_Admin {
 					<?php if ( $is_admin ) : ?>
 					<!-- AvalAI API Configuration Form -->
 					<div class="god-seo-card" id="god-seo-card-ai-settings">
-						<h2>تنظیمات API اول هوش مصنوعی (AvalAI)</h2>
+						<h2>اتصال به هوش مصنوعی (AvalAI)</h2>
 						<p class="god-seo-muted">با وارد کردن کلید API از سایت <a href="https://avalai.ir" target="_blank" rel="noopener">avalai.ir</a>، تمام قابلیت‌های هوش مصنوعی محتوا، تحقیق کلمات کلیدی و پایش برند بدون نیاز به تحریم‌شکن فعال می‌شوند.</p>
 
 						<form class="god-seo-settings-form" data-option-group="god_seo_ai">
@@ -731,7 +735,7 @@ class God_Seo_Admin {
 
 							<div style="margin-top:18px;display:flex;gap:10px;align-items:center;">
 								<button type="submit" class="god-seo-btn-primary">ذخیره تنظیمات AvalAI</button>
-								<button type="button" class="god-seo-btn-ai" id="god-seo-test-avalai-btn">تست اتصال و استعلام اعتبار کیف پول</button>
+								<button type="button" class="god-seo-btn-ai" id="god-seo-test-avalai-btn">تست اتصال و نمایش اعتبار</button>
 							</div>
 							<div id="god-seo-avalai-credit-box" style="margin-top:12px;display:none;padding:12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;font-size:13px;"></div>
 						</form>
@@ -741,7 +745,7 @@ class God_Seo_Admin {
 
 					<!-- GOD Bot (RankBot Equivalent) Interactive SEO Chat -->
 					<div class="god-seo-card" id="god-seo-card-ai-chat">
-						<h2>دستیار چت هوشمند GOD Bot (معادل RankBot PRO)</h2>
+						<h2>دستیار چت GOD Bot</h2>
 						<p class="god-seo-muted">از دستیار سئو و GEO خود هر سوالی درباره استراتژی کلمات کلیدی، نگارش مقاله، اسکیما یا بهینه‌سازی ووکامرس بپرسید.</p>
 						<div id="god-seo-bot-messages" class="god-seo-bot-chatbox">
 							<div class="god-seo-bot-msg assistant">سلام! من <strong>GOD Bot</strong> هستم (متصل به AvalAI). چطور می‌توانم در سئو، انتخاب کلمات کلیدی یا بهینه‌سازی محصولات ووکامرس به شما کمک کنم؟</div>
@@ -755,10 +759,10 @@ class God_Seo_Admin {
 
 				<!-- Keyword Research & LSI Studio -->
 				<div class="god-seo-card" id="god-seo-card-ai-keywords" style="margin-top:20px;">
-					<h3>آزمایشگاه تحقیق کلمات کلیدی، سوالات متداول (PAA) و استراتژی محتوا با هوش مصنوعی</h3>
+					<h3>تحقیق کلمه کلیدی با هوش مصنوعی</h3>
 					<div style="display:flex;gap:10px;margin-bottom:16px;">
 						<input type="text" id="god-seo-cai-kw-input" class="god-seo-input-full" placeholder="کلمه کلیدی هدف را وارد کنید (مثال: خرید لپ تاپ گیمینگ)..." />
-						<button type="button" class="god-seo-btn-ai" id="god-seo-cai-kw-btn">تحلیل هوشمند کلمه کلیدی</button>
+						<button type="button" class="god-seo-btn-ai" id="god-seo-cai-kw-btn">تحلیل کلمه کلیدی</button>
 					</div>
 					<div id="god-seo-cai-kw-results" style="display:none;"></div>
 				</div>
@@ -832,18 +836,17 @@ class God_Seo_Admin {
 						<div>
 							<h2 style="margin:0;display:flex;align-items:center;gap:8px;">
 								<span class="dashicons dashicons-admin-links" style="color:#4f46e5;"></span>
-								نابغه لینک هوش مصنوعی (AI Link Genius)
-								<span class="god-seo-pill-new">جدید!</span>
+								لینک‌سازی داخلی
 							</h2>
-							<p class="god-seo-muted" style="margin:4px 0 0 0;">بررسی سلامت و وضعیت HTTP تمام لینک‌های سایت، شناسایی لینک‌های شکسته (404)، خزشگر هوشمند، نقشه کلمات کلیدی و بروزرسانی انبوه</p>
+							<p class="god-seo-muted" style="margin:4px 0 0 0;">پیدا کردن لینک‌های خراب، لینک خودکار کلمات کلیدی و جایگزینی گروهی لینک‌ها</p>
 						</div>
 						<div class="god-seo-lg-tabs" role="tablist" style="display:flex;gap:6px;flex-wrap:wrap;">
 							<button type="button" class="god-seo-lg-tab-btn is-active" data-lg-tab="overview">Overview (نمای کلی)</button>
 							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="crawl">Crawl (خزشگر)</button>
-							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="posts">Posts (نوشته‌ها و محصولات)</button>
+							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="posts">نوشته‌ها</button>
 							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="links">Links (بانک لینک‌ها)</button>
-							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="bulk">Bulk Update (بروزرسانی انبوه)</button>
-							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="keywords">Keyword Maps (نقشه کلمات کلیدی)</button>
+							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="bulk">جایگزینی گروهی</button>
+							<button type="button" class="god-seo-lg-tab-btn" data-lg-tab="keywords">لینک خودکار کلمات</button>
 						</div>
 					</div>
 
@@ -907,7 +910,7 @@ class God_Seo_Admin {
 						<div style="display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start;">
 							<div class="god-seo-subcard">
 								<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px;">
-									<h3 style="margin:0;">Link Health (جزئیات سلامت لینک‌ها)</h3>
+									<h3 style="margin:0;">سلامت لینک‌ها</h3>
 									<div style="display:flex;gap:6px;flex-wrap:wrap;">
 										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn is-active" data-lh-filter="broken">Broken (<?php echo esc_html( (string) count( $lg_dash['broken_rows'] ) ); ?>)</button>
 										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="redirects">Redirects (<?php echo esc_html( (string) count( $lg_dash['redirect_rows'] ) ); ?>)</button>
@@ -976,7 +979,7 @@ class God_Seo_Admin {
 
 							<!-- Status Distribution Donut Chart Card matching Screenshot 3 -->
 							<div class="god-seo-subcard" style="text-align:center;">
-								<h3 style="margin:0 0 14px 0;text-align:right;">Status Distribution (توزیع وضعیت لینک‌ها)</h3>
+								<h3 style="margin:0 0 14px 0;text-align:right;">وضعیت لینک‌ها</h3>
 								<?php
 								$dash_w = max( 0, min( 100, (float) $lg_dash['pct_working'] ) );
 								$dash_b = max( 0, min( 100, (float) $lg_dash['pct_broken'] ) );
@@ -1010,10 +1013,10 @@ class God_Seo_Admin {
 					<!-- SUB-TAB 2: CRAWL (Full Site Link Crawler & HTTP Status Scanner) -->
 					<div class="god-seo-lg-pane" id="god-seo-lg-pane-crawl" style="display:none;">
 						<div class="god-seo-subcard">
-							<h3 style="margin-top:0;">خزشگر کامل لینک‌های داخلی و خارجی سایت (Site-Wide Link Crawler &amp; HTTP Auditor)</h3>
+							<h3 style="margin-top:0;">بررسی لینک‌های کل سایت</h3>
 							<p class="god-seo-muted">این ابزار تمام نوشته‌ها، برگه‌ها و محصولات منتشرشده سایت شما را اسکن کرده، تمام تگ‌های <code>&lt;a href="..."&gt;</code> را استخراج می‌کند و وضعیت HTTP هر لینک (200، 301، 404 یا مسدود در Robots) را بررسی می‌نماید.</p>
 							<div style="display:flex;gap:12px;align-items:center;margin-top:14px;">
-								<button type="button" class="god-seo-btn-primary god-seo-run-lg-audit-btn">شروع خزش کامل سایت و تست HTTP لینک‌ها</button>
+								<button type="button" class="god-seo-btn-primary god-seo-run-lg-audit-btn">شروع بررسی</button>
 								<span class="god-seo-muted">تعداد کل لینک‌های ثبت‌شده فعلی: <strong><?php echo esc_html( number_format_i18n( $lg_dash['total'] ) ); ?></strong> لینک</span>
 							</div>
 						</div>
@@ -1099,7 +1102,7 @@ class God_Seo_Admin {
 					<!-- SUB-TAB 5: BULK UPDATE (Bulk Link Replacer) -->
 					<div class="god-seo-lg-pane" id="god-seo-lg-pane-bulk" style="display:none;">
 						<div class="god-seo-subcard">
-							<h3 style="margin-top:0;">بروزرسانی دسته‌جمعی لینک‌ها در کل سایت (Bulk Link Updater)</h3>
+							<h3 style="margin-top:0;">جایگزینی گروهی لینک‌ها</h3>
 							<p class="god-seo-muted">جستجو و جایگزینی آنی آدرس یک لینک در متن تمام نوشته‌ها، برگه‌ها و محصولات منتشرشده سایت بدون نیاز به ویرایش تک‌به‌تک:</p>
 							<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-top:12px;">
 								<input type="url" id="god-seo-bulk-old-url" class="god-seo-input-full" dir="ltr" placeholder="https://example.com/old-link/" />
@@ -1112,7 +1115,7 @@ class God_Seo_Admin {
 					<!-- SUB-TAB 6: KEYWORD MAPS (Auto-Link Keyword Rules & Variations) -->
 					<div class="god-seo-lg-pane" id="god-seo-lg-pane-keywords" style="display:none;">
 						<div class="god-seo-subcard">
-							<h3 style="margin-top:0;">نقشه کلمات کلیدی و لینک‌سازی خودکار هوشمند (Keyword Maps &amp; Auto-Linker)</h3>
+							<h3 style="margin-top:0;">لینک خودکار کلمات کلیدی</h3>
 							<p class="god-seo-muted">کلمات کلیدی و هم‌خانواده‌های آن‌ها را تعریف کنید تا به صورت خودکار در متن تمام مقالات و محصولات به صفحه هدف لینک شوند:</p>
 							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
 								<input type="text" id="god-seo-al-keyword" class="god-seo-input-full" placeholder="کلمه کلیدی اصلی (مثال: خرید آیفون)" />
@@ -1121,7 +1124,7 @@ class God_Seo_Admin {
 							<div style="display:grid;grid-template-columns:2fr 90px auto;gap:10px;margin-top:10px;">
 								<input type="url" id="god-seo-al-url" class="god-seo-input-full" dir="ltr" placeholder="https://example.com/category/iphone/" />
 								<input type="number" id="god-seo-al-max" value="2" min="1" max="10" class="god-seo-input-full" title="حداکثر تعداد لینک در هر نوشته" />
-								<button type="button" class="god-seo-btn-primary" id="god-seo-add-autolink-btn">+ افزودن به نقشه کلمات کلیدی</button>
+								<button type="button" class="god-seo-btn-primary" id="god-seo-add-autolink-btn">+ افزودن</button>
 							</div>
 
 							<div tabindex="0" role="region" aria-label="قوانین لینک‌سازی خودکار" class="god-seo-table-wrapper" style="margin-top:16px;">
@@ -1150,7 +1153,7 @@ class God_Seo_Admin {
 				<div class="god-seo-grid-2">
 					<!-- Redirections Manager (301/302/307/410/451 + Regex) -->
 					<div class="god-seo-card" id="god-seo-card-redirections">
-						<h2>مدیریت تغییر مسیرها (Redirections PRO)</h2>
+						<h2>تغییر مسیرها (ریدایرکت)</h2>
 						<p class="god-seo-muted">ایجاد ریدایرکت‌های ۳۰۱، ۳۰۲، ۳۰۷، ۴۱۰ و ۴۵۱ با پشتیبانی از تطبیق دقیق و Regex.</p>
 						<div style="display:grid;grid-template-columns:1fr 130px;gap:10px;">
 							<input type="text" id="god-seo-redir-source" class="god-seo-input-full" dir="ltr" placeholder="/old-page-url" />
@@ -1207,13 +1210,13 @@ class God_Seo_Admin {
 					<!-- 404 Monitor -->
 					<div class="god-seo-card" id="god-seo-card-404-monitor">
 						<div style="display:flex;justify-content:space-between;align-items:center;">
-							<h2>مانیتور خطاهای ۴۰۴ (404 Monitor)</h2>
+							<h2>خطاهای ۴۰۴</h2>
 							<button type="button" class="god-seo-btn-sm" id="god-seo-clear-404-btn">پاکسازی کل لاگ ۴۰۴</button>
 						</div>
-						<p class="god-seo-muted">ثبت لحظه‌ای آدرس‌های ناموجود و تبدیل ۱ کلیکی آن‌ها به تغییر مسیر ۳۰۱:</p>
+						<p class="god-seo-muted">آدرس‌های ناموجودی که بازدید شده‌اند. هر کدام را می‌توانید به یک صفحه دیگر ریدایرکت کنید:</p>
 						<div tabindex="0" role="region" aria-label="لاگ خطاهای ۴۰۴" class="god-seo-table-wrapper">
 							<table class="god-seo-table">
-								<thead><tr><th>آدرس خطای ۴۰۴</th><th>تعداد برخورد</th><th>آخرین زمان</th><th>تبدیل ۱ کلیکی</th></tr></thead>
+								<thead><tr><th>آدرس خطای ۴۰۴</th><th>تعداد برخورد</th><th>آخرین زمان</th><th>ریدایرکت</th></tr></thead>
 								<tbody>
 									<?php if ( ! empty( $logs_404 ) ) : ?>
 										<?php foreach ( $logs_404 as $l404 ) : ?>
@@ -1411,7 +1414,7 @@ class God_Seo_Admin {
 				<!-- Schema Templates Builder & Sitemap Settings (Matching Rank Math Sidebar Submenus) -->
 				<div class="god-seo-grid-2" style="margin-top:20px;">
 					<div class="god-seo-card" id="god-seo-card-schema-templates">
-						<h2>الگوهای اسکیما (Schema Templates PRO)</h2>
+						<h2>الگوهای اسکیما</h2>
 						<p class="god-seo-muted">ساخت و مدیریت الگوهای ساختاریافته JSON-LD سراسری با شرط نمایش خودکار روی محصولات، نوشته‌ها یا برگه‌ها:</p>
 						<div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:8px;margin-bottom:14px;">
 							<input type="text" id="god-seo-st-name" class="god-seo-input-full" placeholder="نام الگو (مثال: اسکیمای ویژه موبایل)" />
@@ -1475,7 +1478,7 @@ class God_Seo_Admin {
 
 					<div class="god-seo-card" id="god-seo-card-sitemap-settings">
 						<div style="display:flex;justify-content:space-between;align-items:center;">
-							<h2>تنظیمات نقشه سایت (Sitemap Settings)</h2>
+							<h2>نقشه سایت</h2>
 							<a href="<?php echo esc_url( home_url( '/sitemap_index.xml' ) ); ?>" target="_blank" class="god-seo-btn-sm">مشاهده /sitemap_index.xml ↗</a>
 						</div>
 						<p class="god-seo-muted">پیکربندی نقشه سایت XML، تصاویر شاخص و گالری محصولات، و پینگ خودکار موتورهای جستجو:</p>
@@ -1510,7 +1513,7 @@ class God_Seo_Admin {
 				<!-- Local SEO Iran & Instant Indexing -->
 				<div class="god-seo-grid-2" style="margin-top:20px;">
 					<div class="god-seo-card" id="god-seo-card-local-seo">
-						<h2>سئو محلی ایران و گراف دانش (Local SEO &amp; Knowledge Graph)</h2>
+						<h2>سئو محلی و گراف دانش</h2>
 						<form class="god-seo-settings-form" data-option-group="god_seo_local">
 							<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
 								<div>
@@ -1544,11 +1547,11 @@ class God_Seo_Admin {
 					</div>
 
 					<div class="god-seo-card" id="god-seo-card-instant-indexing">
-						<h2>نمایه‌سازی فوری (Instant Indexing / IndexNow API)</h2>
+						<h2>نمایه‌سازی سریع (IndexNow)</h2>
 						<p class="god-seo-muted">ارسال آنی آدرس‌های جدید یا ویرایش‌شده به موتورهای جستجو (Bing، Yandex و IndexNow). کلید تایید اختصاصی سایت شما: <code><?php echo esc_html( isset( $indexnow_cfg['api_key'] ) ? $indexnow_cfg['api_key'] : '' ); ?></code></p>
 						<textarea id="god-seo-indexnow-urls" rows="4" class="god-seo-input-full" dir="ltr" placeholder="<?php echo esc_attr( home_url( '/' ) ); ?>&#10;https://example.com/product/sample/"></textarea>
 						<div style="margin-top:10px;">
-							<button type="button" class="god-seo-btn-primary" id="god-seo-submit-indexnow-btn">ارسال فوری آدرس‌ها به IndexNow</button>
+							<button type="button" class="god-seo-btn-primary" id="god-seo-submit-indexnow-btn">ارسال به IndexNow</button>
 						</div>
 					</div>
 				</div>
@@ -1561,10 +1564,10 @@ class God_Seo_Admin {
 				<div class="god-seo-card" id="god-seo-card-site-audit">
 					<div style="display:flex;justify-content:space-between;align-items:center;">
 						<div>
-							<h2>تحلیلگر جامع سئو، امنیت، سرعت و آمادگی GEO</h2>
+							<h2>بررسی کلی سایت</h2>
 							<p class="god-seo-muted">بررسی خودکار پیکربندی وردپرس، ووکامرس، نقشه سایت، اسکیما، فایل LLMs.txt و کش WP Rocket.</p>
 						</div>
-						<button type="button" class="god-seo-btn-primary" id="god-seo-run-audit-btn">اجرای مجدد آنالیز کامل سایت</button>
+						<button type="button" class="god-seo-btn-primary" id="god-seo-run-audit-btn">بررسی دوباره</button>
 					</div>
 
 					<div id="god-seo-audit-results-wrap" style="margin-top:16px;">
@@ -1589,7 +1592,7 @@ class God_Seo_Admin {
 				</div>
 				<div class="god-seo-grid-2" style="margin-top:20px;">
 					<div class="god-seo-card" id="god-seo-card-analytics">
-						<h3>آنالیتیکس و ردیاب جایگاه کلمات کلیدی (Keyword Rank Tracker PRO)</h3>
+						<h3>جایگاه کلمات کلیدی</h3>
 						<?php
 						$g_cfg       = class_exists( 'God_Seo_Parity_Pro' ) ? God_Seo_Parity_Pro::get_google_oauth_config() : array();
 						$g_auth_url  = class_exists( 'God_Seo_Parity_Pro' ) ? God_Seo_Parity_Pro::build_google_authorize_url() : '';
@@ -1660,20 +1663,20 @@ class God_Seo_Admin {
 				<h2>مدیریت GOD Plugins</h2>
 				<div class="god-seo-grid-2">
 					<div class="god-seo-card" id="god-seo-card-status-tools">
-						<h3>آمار و ابزارها، درون‌ریزی و پشتیبان‌گیری (Status &amp; Tools)</h3>
-						<p class="god-seo-muted">تولید دسته‌ای متا و Alt با AvalAI، درون‌ریزی ۱ کلیکی، و پشتیبان‌گیری JSON/CSV:</p>
+						<h3>ابزارها و پشتیبان‌گیری</h3>
+						<p class="god-seo-muted">کارهای گروهی، انتقال از افزونه‌های دیگر و پشتیبان‌گیری:</p>
 						<div style="display:flex;flex-direction:column;gap:8px;">
-							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="bulk_ai_meta">تولید خودکار عنوان و متای سئو (Bulk AI Meta) برای صفحات فاقد متا</button>
-							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="bulk_ai_alt">تولید خودکار متن جایگزین تصاویر (Bulk AI Alt) با AvalAI</button>
-							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="import_rankmath">درون‌ریزی ۱ کلیکی تمام داده‌ها از Rank Math SEO</button>
-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">درون‌ریزی ۱ کلیکی تمام داده‌ها از Yoast SEO</button>
-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_settings_json">دانلود فایل پشتیبان تمام تنظیمات (Export Settings JSON)</button>
-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_redirections_csv">دانلود فایل CSV تمام ریدایرکت‌ها (Export CSV)</button>
-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="purge_rocket">پاکسازی کامل کش سرعت و پیش‌بارگذاری نقشه سایت</button>
+							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="bulk_ai_meta">نوشتن متا برای صفحات بدون متا</button>
+							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="bulk_ai_alt">نوشتن متن جایگزین تصاویر</button>
+							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="import_rankmath">انتقال از Rank Math</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">انتقال از Yoast</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_settings_json">دانلود پشتیبان تنظیمات</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_redirections_csv">دانلود ریدایرکت‌ها (CSV)</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="purge_rocket">پاک کردن کش</button>
 						</div>
 					</div>
 					<div class="god-seo-card" id="god-seo-card-system">
-						<h3>وضعیت سیستم، سرور و جداول دیتابیس (System Status)</h3>
+						<h3>وضعیت سیستم</h3>
 						<div tabindex="0" role="region" aria-label="وضعیت سیستم" class="god-seo-table-wrapper">
 							<table class="god-seo-table">
 								<thead><tr><th>شاخص سیستم</th><th>مقدار فعلی</th></tr></thead>
@@ -1695,7 +1698,7 @@ class God_Seo_Admin {
 					$wp_roles = wp_roles();
 					?>
 					<div class="god-seo-card" id="god-seo-card-role-manager" style="margin-top:20px;">
-						<h3>مدیریت دسترسی نقش‌های کاربری (Role Manager)</h3>
+						<h3>دسترسی نقش‌های کاربری</h3>
 						<p class="god-seo-muted">مشخص کنید هر نقش کاربری وردپرس به کدام بخش‌های سئو و هوش مصنوعی دسترسی داشته باشد:</p>
 						<div id="god-seo-role-matrix-wrap" class="god-seo-grid-2">
 							<?php foreach ( array( 'editor' => 'ویرایشگر (Editor)', 'author' => 'نویسنده (Author)', 'shop_manager' => 'مدیر فروشگاه (Shop Manager)' ) as $r_slug => $r_label ) :
@@ -1716,7 +1719,7 @@ class God_Seo_Admin {
 							<?php endforeach; ?>
 						</div>
 						<div style="margin-top:14px;">
-							<button type="button" class="god-seo-btn-primary" id="god-seo-save-roles-btn">ذخیره دسترسی نقش‌های کاربری</button>
+							<button type="button" class="god-seo-btn-primary" id="god-seo-save-roles-btn">ذخیره دسترسی‌ها</button>
 						</div>
 					</div>
 				<?php endif; ?>
@@ -1749,10 +1752,10 @@ class God_Seo_Admin {
 					<div class="god-seo-kpi-card">
 						<span class="god-seo-kpi-title">عملیات فوری کش و دیتابیس</span>
 						<div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
-							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="purge_rocket"><span class="dashicons dashicons-trash"></span> پاکسازی کامل کش صفحه</button>
-							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="preload_cache"><span class="dashicons dashicons-performance"></span> پیش‌بارگذاری کش (Preload Sitemap)</button>
-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="sync_advanced_cache"><span class="dashicons dashicons-update"></span> همگام‌سازی فایل advanced-cache.php</button>
-							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="optimize_db"><span class="dashicons dashicons-database"></span> پاکسازی و بهینه‌سازی دیتابیس MySQL</button>
+							<button type="button" class="god-seo-btn-primary god-seo-tool-btn" data-tool="purge_rocket"><span class="dashicons dashicons-trash"></span> پاک کردن کش</button>
+							<button type="button" class="god-seo-btn-ai god-seo-tool-btn" data-tool="preload_cache"><span class="dashicons dashicons-performance"></span> ساخت دوباره کش</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="sync_advanced_cache"><span class="dashicons dashicons-update"></span> بازسازی فایل کش</button>
+							<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="optimize_db"><span class="dashicons dashicons-database"></span> پاکسازی دیتابیس</button>
 						</div>
 					</div>
 				</div>
@@ -1760,7 +1763,7 @@ class God_Seo_Admin {
 				<form class="god-seo-settings-form" data-option-group="god_seo_speed">
 					<div class="god-seo-grid-2" style="margin-top:20px;">
 						<div class="god-seo-card" id="god-seo-card-speed-cache">
-							<h2><span class="dashicons dashicons-performance" style="color:#4f46e5;"></span> کش تمام‌صفحه و بهینه‌سازی فایل‌ها (GOD Rocket File Optimizer)</h2>
+							<h2><span class="dashicons dashicons-performance" style="color:#4f46e5;"></span> کش و بهینه‌سازی فایل‌ها</h2>
 							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="enable_page_cache" value="1" <?php checked( ! empty( $speed_cfg['enable_page_cache'] ) ); ?> />
 								<span><strong>فعال‌سازی کش فوق‌سریع تمام‌صفحه (Full-Page HTML Disk Cache)</strong></span>
@@ -1855,7 +1858,7 @@ class God_Seo_Admin {
 						</div>
 
 						<div class="god-seo-card" id="god-seo-card-speed-media">
-							<h2><span class="dashicons dashicons-format-image" style="color:#0ea5e9;"></span> رسانه، فونت، Core Web Vitals (LCP / CLS / INP) و پیش‌بارگذاری</h2>
+							<h2><span class="dashicons dashicons-format-image" style="color:#0ea5e9;"></span> تصاویر، فونت‌ها و پیش‌بارگذاری</h2>
 							<label class="god-seo-checkbox-row">
 								<input type="checkbox" name="lcp_fetchpriority_high" value="1" <?php checked( ! empty( $speed_cfg['lcp_fetchpriority_high'] ) ); ?> />
 								<span><strong>اولویت‌دهی خودکار تصویر اول/شاخص (Automatic LCP Boost):</strong> تزریق <code>fetchpriority="high"</code> و حذف اجباری <code>loading="lazy"</code></span>
@@ -1997,21 +2000,21 @@ class God_Seo_Admin {
 
 					</div>
 				<div class="god-seo-form-actions">
-						<button type="submit" class="god-seo-btn-primary"><span class="dashicons dashicons-saved"></span> ذخیره تمام تنظیمات GOD Rocket و بازسازی کش</button>
+						<button type="submit" class="god-seo-btn-primary"><span class="dashicons dashicons-saved"></span> ذخیره تنظیمات</button>
 					</div>
 				</form>
 
 				<!-- Comparison Table: GOD Rocket PRO vs Official WP Rocket (wp-rocket.me) -->
 				<div class="god-seo-card" id="god-seo-card-speed-comparison" style="margin-top:20px;">
-					<h3 style="margin-top:0;"><span class="dashicons dashicons-awards" style="color:#10b981;"></span> جدول مقایسه فنی: پکیج سرعت بومی <strong>GOD Rocket PRO</strong> در برابر <strong>WP Rocket (wp-rocket.me)</strong></h3>
+					<h3 style="margin-top:0;"><span class="dashicons dashicons-awards" style="color:#10b981;"></span> مقایسه GOD Rocket با WP Rocket</h3>
 					<p class="god-seo-muted">مقایسه کامل امکانات مهندسی‌شده در GOD Rocket با آخرین نسخه تجاری WP Rocket 3.17:</p>
 					<div tabindex="0" role="region" aria-label="مقایسه GOD Rocket با WP Rocket" class="god-seo-table-wrapper">
 						<table class="god-seo-table">
 							<thead>
 								<tr>
 									<th>قابلیت و فناوری سرعت</th>
-									<th>WP Rocket PRO (نسخه تجاری ۵۹ دلاری)</th>
-									<th>GOD Rocket PRO (داخلی، رایگان و اوپن‌سورس)</th>
+									<th>WP Rocket</th>
+									<th>GOD Rocket</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -2058,7 +2061,7 @@ class God_Seo_Admin {
 								<tr>
 									<th>پاکسازی و بهینه‌سازی زمان‌بندی‌شده دیتابیس MySQL + CDN</th>
 									<td>دارد</td>
-									<td><strong style="color:#059669;">دارد (پاکسازی ۱ کلیکی و زمان‌بندی‌شده + سازگاری کامل با CDN ابرآروان و کلودفلر)</strong></td>
+									<td><strong style="color:#059669;">دارد (پاکسازی دستی و زمان‌بندی‌شده، با پشتیبانی از ابرآروان و کلودفلر)</strong></td>
 								</tr>
 							</tbody>
 						</table>
@@ -2118,8 +2121,8 @@ class God_Seo_Admin {
 											<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
 												<input type="file" id="god-seo-wiz-json-file" accept=".json" style="font-size:12.5px;" />
 												<button type="button" class="god-seo-btn-sm" id="god-seo-wiz-import-json-btn">بارگذاری فایل تنظیمات JSON</button>
-												<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_rankmath">درون‌ریزی ۱ کلیکی از Rank Math</button>
-												<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">درون‌ریزی ۱ کلیکی از Yoast SEO</button>
+												<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_rankmath">انتقال از Rank Math</button>
+												<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="import_yoast">انتقال از Yoast</button>
 											</div>
 										</div>
 									</div>
@@ -2153,7 +2156,7 @@ class God_Seo_Admin {
 
 						<!-- STEP 2: سایت شما (Your Site: Business Type, Name, Phone, City) -->
 						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-2" style="display:none;">
-							<h3 style="margin-top:0;">اطلاعات وب‌سایت و گراف دانش شما (Your Site)</h3>
+							<h3 style="margin-top:0;">اطلاعات سایت</h3>
 							<p class="god-seo-muted">این اطلاعات برای ساخت خودکار اسکیمای Organization / LocalBusiness و نمایش در گراف دانش گوگل و هوش مصنوعی استفاده می‌شود:</p>
 							<form class="god-seo-settings-form" data-option-group="god_seo_local">
 								<div class="god-seo-grid-2">
@@ -2186,7 +2189,7 @@ class God_Seo_Admin {
 
 						<!-- STEP 3: آنالیتیکس و هوش مصنوعی (Analytics & AvalAI Connection) -->
 						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-3" style="display:none;">
-							<h3 style="margin-top:0;">اتصال هوش مصنوعی AvalAI و ردیاب کلمات کلیدی (Analytics &amp; AI)</h3>
+							<h3 style="margin-top:0;">هوش مصنوعی و آمار</h3>
 							<p class="god-seo-muted">کلید API اول هوش مصنوعی (<code>avalai.ir</code>) را وارد کنید تا تولید محتوا، متا، Alt تصاویر و اسکن دیده شدن برند در ChatGPT/Gemini فعال شود:</p>
 							<div style="display:flex;gap:10px;margin-top:12px;">
 								<input type="password" id="god-seo-wiz-api-key" value="" autocomplete="new-password" placeholder="<?php echo ! empty( $ai_settings['api_key'] ) ? esc_attr( '•••• (ذخیره شده)' ) : 'aa-xxxxxxxxxxxxxxxx'; ?>" class="god-seo-input-full" dir="ltr" />
@@ -2226,7 +2229,7 @@ class God_Seo_Admin {
 
 						<!-- STEP 5: بهینه‌سازی و سرعت (SEO Tweaks, WooCommerce IRR & GOD Rocket) -->
 						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-5" style="display:none;">
-							<h3 style="margin-top:0;">بهینه‌سازی سئو، ووکامرس ایران (ترب/ایمالز) و شتاب‌دهنده GOD Rocket</h3>
+							<h3 style="margin-top:0;">سئو، فروشگاه و سرعت</h3>
 							<form class="god-seo-settings-form" data-option-group="god_seo_options">
 								<label class="god-seo-checkbox-row">
 									<input type="checkbox" name="wc_fix_irr_currency" value="1" <?php checked( ! empty( $options['wc_fix_irr_currency'] ) ); ?> />
@@ -2257,12 +2260,12 @@ class God_Seo_Admin {
 						<!-- STEP 6: آماده (Ready!) -->
 						<div class="god-seo-wiz-pane" id="god-seo-wiz-pane-6" style="display:none;text-align:center;padding:18px 0;">
 							<div style="display:inline-flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;background:#ecfdf5;color:#10b981;font-size:32px;font-weight:900;margin-bottom:14px;">✓</div>
-							<h2 style="margin:0 0 8px 0;">وب‌سایت شما آماده اوج‌گیری در گوگل و هوش مصنوعی است!</h2>
-							<p class="god-seo-muted" style="max-width:560px;margin:0 auto 22px auto;">تمام ۲۳ ماژول سئو، نابغه لینک هوش مصنوعی (AI Link Genius)، نقشه سایت XML، فایل <code>/llms.txt</code>، اسکیمای ریال ووکامرس و شتاب‌دهنده GOD Rocket فعال و پیکربندی شدند.</p>
+							<h2 style="margin:0 0 8px 0;">راه‌اندازی تمام شد</h2>
+							<p class="god-seo-muted" style="max-width:560px;margin:0 auto 22px auto;">تنظیمات پایه ذخیره شد. نقشه سایت، فایل <code>/llms.txt</code> و اسکیمای فروشگاه آماده‌اند. بقیه بخش‌ها را هر وقت خواستید از پیشخوان تنظیم کنید.</p>
 							<div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap;">
-								<button type="button" class="god-seo-wiz-cta-btn god-seo-jump-tab" data-target-nav="modules">ورود به پیشخوان اصلی افزونه</button>
-								<button type="button" class="god-seo-btn-sm god-seo-jump-tab" data-target-nav="links-redirects">باز کردن نابغه لینک هوش مصنوعی</button>
-								<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_settings_json">دانلود فایل پشتیبان تنظیمات (JSON)</button>
+								<button type="button" class="god-seo-wiz-cta-btn god-seo-jump-tab" data-target-nav="modules">رفتن به پیشخوان</button>
+								<button type="button" class="god-seo-btn-sm god-seo-jump-tab" data-target-nav="links-redirects">لینک‌سازی داخلی</button>
+								<button type="button" class="god-seo-btn-sm god-seo-tool-btn" data-tool="export_settings_json">دانلود پشتیبان تنظیمات</button>
 							</div>
 						</div>
 
@@ -2275,6 +2278,109 @@ class God_Seo_Admin {
 			</section>
 
 			<?php endif; // $is_admin: configuration views. ?>
+
+			<!-- =========================================================
+			     Settings & Help: one page with every settings screen, a short start guide and FAQ.
+			     ========================================================= -->
+			<section class="god-seo-view" id="god-seo-view-help">
+				<h2>تنظیمات و راهنما</h2>
+				<p class="god-seo-muted">همه تنظیمات از این صفحه در دسترس است. اگر تازه افزونه را نصب کرده‌اید، از «شروع سریع» پایین صفحه کمک بگیرید.</p>
+
+				<div class="god-seo-card" id="god-seo-card-help-settings">
+					<h3>تنظیمات</h3>
+					<div class="god-help-links">
+						<?php
+						$help_links = array(
+							array( 'content-ai', 'god-seo-card-ai-settings', 'اتصال به هوش مصنوعی', 'کلید AvalAI و انتخاب مدل', 'manage_options' ),
+							array( 'content-ai', 'god-seo-card-ai-chat', 'دستیار محتوا', 'چت و تحقیق کلمه کلیدی', 'edit_posts' ),
+							array( 'titles', 'god-seo-card-titles-meta', 'عنوان‌ها و متا', 'الگوی عنوان و توضیحات صفحات', 'manage_options' ),
+							array( 'titles', 'god-seo-card-general-wc', 'تنظیمات عمومی و فروشگاه', 'حالت خروجی سئو، ووکامرس، ترب و ایمالز', 'manage_options' ),
+							array( 'titles', 'god-seo-card-sitemap-settings', 'نقشه سایت', 'نوع محتواهای داخل نقشه سایت', 'manage_options' ),
+							array( 'links-redirects', 'god-seo-card-redirections', 'ریدایرکت‌ها و ۴۰۴', 'تغییر مسیر و آدرس‌های خراب', 'manage_options' ),
+							array( 'speed', 'god-seo-card-speed-cache', 'سرعت و کش (GOD Rocket)', 'کش صفحه، CSS و JS', 'manage_options' ),
+							array( 'growth:security', '', 'امنیت (GOD Security)', 'فایروال، ورود و ۲ مرحله‌ای', 'manage_options' ),
+							array( 'growth:statistics', '', 'آمار (GOD Statistics)', 'بازدید و عملکرد صفحات', 'manage_options' ),
+							array( 'growth:snippets', '', 'قطعه کدها (GOD Coder)', 'کدهای سفارشی سایت', 'manage_options' ),
+							array( 'system', 'god-seo-card-role-manager', 'دسترسی نقش‌ها', 'چه کسی به کدام بخش دسترسی دارد', 'manage_options' ),
+							array( 'system', 'god-seo-card-status-tools', 'پشتیبان‌گیری و انتقال', 'دانلود/بارگذاری تنظیمات، انتقال از Yoast و Rank Math', 'manage_options' ),
+							array( 'growth:updates', '', 'بروزرسانی', 'دریافت نسخه جدید از GitHub', 'manage_options' ),
+							array( 'wizard', '', 'راه‌اندازی دوباره', 'تنظیم گام‌به‌گام از اول', 'manage_options' ),
+						);
+						foreach ( $help_links as $hl ) :
+							if ( ! current_user_can( $hl[4] ) ) {
+								continue;
+							}
+							if ( 0 === strpos( $hl[0], 'growth:' ) ) {
+								$growth_tab = substr( $hl[0], 7 );
+								if ( 'updates' === $growth_tab && ! class_exists( 'God_Seo_Github_Updater' ) ) {
+									continue;
+								}
+								$hl_url   = add_query_arg( array( 'page' => 'god-seo-growth', 'tab' => $growth_tab ), admin_url( 'admin.php' ) );
+								$hl_attrs = 'data-god-growth="' . esc_attr( $growth_tab ) . '"';
+							} else {
+								$hl_url   = add_query_arg( array_filter( array( 'page' => 'god-seo', 'tab' => $hl[0], 'focus' => $hl[1] ) ), admin_url( 'admin.php' ) );
+								$hl_attrs = 'data-god-view="' . esc_attr( $hl[0] ) . '" data-god-focus="' . esc_attr( $hl[1] ) . '"';
+							}
+							?>
+							<a class="god-help-link" href="<?php echo esc_url( $hl_url ); ?>" <?php echo $hl_attrs; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_attr() above. ?>><strong><?php echo esc_html( $hl[2] ); ?></strong><span><?php echo esc_html( $hl[3] ); ?></span></a>
+						<?php endforeach; ?>
+					</div>
+				</div>
+
+				<div class="god-seo-grid-2">
+					<div class="god-seo-card" id="god-seo-card-help-start">
+						<h3>شروع سریع</h3>
+						<ol class="god-help-steps">
+							<li><strong>کلید هوش مصنوعی را وارد کنید.</strong> در «اتصال به هوش مصنوعی» کلید AvalAI را بگذارید و «تست اتصال» را بزنید. بدون کلید، بقیه افزونه کار می‌کند؛ فقط دکمه‌های هوش مصنوعی غیرفعال‌اند.</li>
+							<li><strong>عنوان‌ها و متا را مرور کنید.</strong> الگوی پیش‌فرض برای بیشتر سایت‌ها مناسب است. اگر Yoast یا Rank Math هم فعال است، در «تنظیمات عمومی» حالت خروجی سئو را روی «خودکار» نگه دارید تا تداخل پیش نیاید.</li>
+							<li><strong>نقشه سایت را به گوگل بدهید.</strong> آدرس <code dir="ltr"><?php echo esc_html( home_url( '/sitemap_index.xml' ) ); ?></code> را در Google Search Console ثبت کنید.</li>
+							<li><strong>در ویرایش هر نوشته یا محصول</strong> باکس سئو پایین صفحه نمره و موارد ناقص را نشان می‌دهد. «تکمیل خودکار سئو» کلمه کلیدی، عنوان، توضیحات و سوالات متداول را پیشنهاد می‌دهد؛ قبل از ذخیره آن‌ها را بخوانید.</li>
+							<li><strong>کش را روشن کنید.</strong> در «سرعت و کش» کش صفحه را فعال کنید. بعد از تغییر قالب یا افزونه‌ها یک بار «پاک کردن کش» را بزنید.</li>
+							<li><strong>امنیت را بررسی کنید.</strong> در GOD Security ورود دو مرحله‌ای را برای مدیرها فعال کنید و کد بازیابی اضطراری را جای امن نگه دارید.</li>
+						</ol>
+					</div>
+
+					<div class="god-seo-card" id="god-seo-card-help-faq">
+						<h3>سوالات رایج</h3>
+						<div class="god-help-faq">
+							<details>
+								<summary>با Yoast یا Rank Math تداخل ندارد؟</summary>
+								<p>در حالت «خودکار»، اگر یکی از این افزونه‌ها فعال باشد، عنوان، متا و اسکیما را همان افزونه می‌نویسد و GOD SEO فقط ابزارهای دیگرش را اجرا می‌کند. برای کوچ کامل، از «پشتیبان‌گیری و انتقال» داده‌ها را منتقل و بعد آن افزونه را غیرفعال کنید.</p>
+							</details>
+							<details>
+								<summary>«تکمیل خودکار سئو» هزینه دارد؟</summary>
+								<p>هر بار اجرا از اعتبار حساب AvalAI شما کم می‌کند. متن نوشته بدون اجازه شما تغییر نمی‌کند و پیشنهادها فقط در فیلدهای سئو قرار می‌گیرند.</p>
+							</details>
+							<details>
+								<summary>تغییرات سایت را نمی‌بینم.</summary>
+								<p>احتمالاً نسخه کش‌شده نمایش داده می‌شود. از نوار بالای پیشخوان یا «سرعت و کش» کش را پاک کنید. اگر از ابرآروان یا کلودفلر استفاده می‌کنید، کش آن‌ها را هم پاک کنید.</p>
+							</details>
+							<details>
+								<summary>دسترسی خودم به پیشخوان بسته شد.</summary>
+								<p>با کد بازیابی اضطراری وارد شوید. اگر کد را ندارید، این خط را به <code dir="ltr">wp-config.php</code> اضافه کنید تا محدودیت‌های امنیتی موقتاً خاموش شوند و بعد از رفع مشکل حذفش کنید:<br><code dir="ltr">define( 'GOD_SECURITY_SAFE_MODE', true );</code></p>
+							</details>
+							<details>
+								<summary>یک قطعه کد سایت را خراب کرد.</summary>
+								<p>این خط را به <code dir="ltr">wp-config.php</code> اضافه کنید تا هیچ قطعه کد PHP اجرا نشود، سپس قطعه مشکل‌دار را در GOD Coder غیرفعال کنید:<br><code dir="ltr">define( 'GOD_SEO_SNIPPETS_SAFE_MODE', true );</code></p>
+							</details>
+							<details>
+								<summary>چطور از تنظیماتم نسخه پشتیبان بگیرم؟</summary>
+								<p>در «پشتیبان‌گیری و انتقال» دکمه «دانلود پشتیبان تنظیمات» یک فایل JSON می‌دهد که بعداً در همان بخش قابل بارگذاری است.</p>
+							</details>
+						</div>
+					</div>
+				</div>
+
+				<div class="god-seo-card" id="god-seo-card-help-support">
+					<h3>پشتیبانی</h3>
+					<p class="god-seo-muted">موقع گزارش مشکل، نسخه‌ها را هم بنویسید: GOD Plugins <bdi dir="ltr"><?php echo esc_html( GOD_SEO_VERSION ); ?></bdi>، وردپرس <bdi dir="ltr"><?php echo esc_html( get_bloginfo( 'version' ) ); ?></bdi>، PHP <bdi dir="ltr"><?php echo esc_html( PHP_VERSION ); ?></bdi>.</p>
+					<div class="god-help-support">
+						<a class="button" href="https://github.com/hami9/GOD-Plugin/blob/main/README.fa.md" target="_blank" rel="noopener">راهنمای کامل (فارسی)</a>
+						<a class="button" href="https://github.com/hami9/GOD-Plugin/issues" target="_blank" rel="noopener">گزارش مشکل در GitHub</a>
+						<a class="button" href="https://hami9.ir/" target="_blank" rel="noopener">وب‌سایت سازنده</a>
+					</div>
+				</div>
+			</section>
 
 			<?php God_Seo_Admin_Navigation::render_connections( $initial_tab, $initial_subfocus ); ?>
 

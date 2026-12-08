@@ -56,7 +56,7 @@ class God_Seo_Avalai_Client {
 	public function get_supported_models() {
 		return array(
 			'gpt-4o-mini'              => 'OpenAI GPT-4o Mini (سریع و اقتصادی - پیشنهادی AvalAI)',
-			'gpt-4o'                   => 'OpenAI GPT-4o (دقت فوق‌العاده برای تولید محتوا و سئو)',
+			'gpt-4o'                   => 'OpenAI GPT-4o (دقیق‌تر برای محتوا)',
 			'gemini-2.5-flash'         => 'Google Gemini 2.5 Flash (فوق‌سریع برای تحلیل GEO و کلمات کلیدی)',
 			'gemini-2.5-pro'           => 'Google Gemini 2.5 Pro (تحلیل عمیق رقبا و اسکیما)',
 			'claude-3-5-sonnet-latest' => 'Anthropic Claude 3.5 Sonnet (بهترین قلم فارسی و نگارش طبیعی)',

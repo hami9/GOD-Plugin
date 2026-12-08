@@ -25,7 +25,7 @@ class God_Seo_Admin_Navigation {
 
 	/** Product ownership is shared by menus, links, headers and the browser. */
 	public static function workspace_for( $view, $focus = '' ) {
-		if ( in_array( $view, array( 'modules', 'wizard', 'system', 'growth:settings', 'growth:updates' ), true ) ) {
+		if ( in_array( $view, array( 'modules', 'wizard', 'system', 'help', 'growth:settings', 'growth:updates' ), true ) ) {
 			return 'plugins';
 		}
 		if ( in_array( $view, array( 'speed', 'growth:speed', 'growth:assets' ), true ) ) {
@@ -93,7 +93,7 @@ class God_Seo_Admin_Navigation {
 			'god-seo-speed' => array( 'speed', '' ),
 			'god-seo-tools' => array( 'system', 'god-seo-card-status-tools' ),
 			'god-seo-wizard' => array( 'wizard', '' ),
-			'god-seo-help' => array( 'content-ai', '' ),
+			'god-seo-help' => array( 'help', '' ),
 			'god-seo-growth' => array( 'growth:strategy', '' ),
 			'god-seo-speed-doctor' => array( 'growth:speed', '' ),
 			'god-seo-snippets' => array( 'growth:snippets', '' ),
@@ -124,7 +124,7 @@ class God_Seo_Admin_Navigation {
 			array( 'seo', 'titles', 'god-seo-card-schema-templates', 'الگوهای اسکیما', 'schema templates' ),
 			array( 'seo', 'titles', 'god-seo-card-instant-indexing', 'نمایه‌سازی فوری', 'indexnow indexing' ),
 			array( 'seo', 'titles', 'god-seo-card-local-seo', 'تنظیمات سئو محلی', 'local nap گراف دانش آدرس تلفن' ),
-			array( 'seo', 'links-redirects', 'god-seo-lg-card-main', 'نابغه لینک', 'link genius لینک سازی' ),
+			array( 'seo', 'links-redirects', 'god-seo-lg-card-main', 'لینک‌سازی داخلی', 'link genius نابغه لینک لینک سازی' ),
 			array( 'seo', 'links-redirects', 'god-seo-card-redirections', 'تغییر مسیرها', 'redirect ریدایرکت 301' ),
 			array( 'seo', 'links-redirects', 'god-seo-card-404-monitor', 'مانیتور ۴۰۴', '404 errors خطا' ),
 			array( 'ai', 'ai-visibility', 'god-seo-card-ai-visibility', 'دیده شدن در هوش مصنوعی', 'ai visibility avalai' ),
@@ -145,14 +145,15 @@ class God_Seo_Admin_Navigation {
 			array( 'tools', 'seo-audit', 'god-seo-card-robots', 'ویرایش robots.txt', 'robots ربات خزنده' ),
 			array( 'plugins', 'system', 'god-seo-card-system', 'گزارش فنی سیستم', 'php server memory سرور حافظه' ),
 			array( 'tools', 'wizard', '', 'راه‌اندازی', 'setup wizard جادوگر' ),
+			array( 'plugins', 'help', '', 'تنظیمات و راهنما', 'help settings faq راهنما تنظیمات پشتیبانی سوال' ),
 		);
 		$tools = array();
 		foreach ( $rows as $row ) {
-			$cap = in_array( $row[1], array( 'ai-visibility', 'content-ai' ), true ) && ! in_array( $row[2], array( 'god-seo-card-ai-bots', 'god-seo-card-ai-settings' ), true ) ? 'edit_posts' : 'manage_options';
+			$cap = 'help' === $row[1] ? 'edit_posts' : ( in_array( $row[1], array( 'ai-visibility', 'content-ai' ), true ) && ! in_array( $row[2], array( 'god-seo-card-ai-bots', 'god-seo-card-ai-settings' ), true ) ? 'edit_posts' : 'manage_options' );
 			if ( ! current_user_can( $cap ) ) {
 				continue;
 			}
-			$groups = array( 'modules' => 'مدیریت مجموعه', 'titles' => 'تنظیمات سئو', 'links-redirects' => 'لینک‌ها و مسیرها', 'ai-visibility' => 'محتوا و هوش مصنوعی', 'content-ai' => 'محتوا و هوش مصنوعی', 'llms-txt' => 'محتوا و هوش مصنوعی', 'seo-audit' => 'گزارش‌ها و بررسی سئو', 'speed' => 'تنظیمات سرعت', 'system' => 'مدیریت و تنظیمات', 'wizard' => 'مدیریت و تنظیمات' );
+			$groups = array( 'modules' => 'مدیریت مجموعه', 'titles' => 'تنظیمات سئو', 'links-redirects' => 'لینک‌ها و مسیرها', 'ai-visibility' => 'محتوا و هوش مصنوعی', 'content-ai' => 'محتوا و هوش مصنوعی', 'llms-txt' => 'محتوا و هوش مصنوعی', 'seo-audit' => 'گزارش‌ها و بررسی سئو', 'speed' => 'تنظیمات سرعت', 'system' => 'مدیریت و تنظیمات', 'wizard' => 'مدیریت و تنظیمات', 'help' => 'مدیریت و تنظیمات' );
 			$workspace = self::workspace_for( $row[1], $row[2] );
 			$tools[] = array( 'section' => $workspace, 'workspace' => $workspace, 'group' => $groups[ $row[1] ], 'view' => $row[1], 'focus' => $row[2], 'label' => $row[3], 'keywords' => $row[4], 'url' => add_query_arg( array_filter( array( 'page' => 'god-seo', 'tab' => $row[1], 'focus' => $row[2] ) ), admin_url( 'admin.php' ) ) );
 		}

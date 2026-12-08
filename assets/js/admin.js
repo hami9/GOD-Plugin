@@ -481,7 +481,7 @@
 			else if (score < 80) topRing.classList.add('score-warn');
 		}
 		if (topStatus) {
-			topStatus.textContent = score >= 80 ? 'عالی — آماده رتبه ۱ گوگل' : (score >= 50 ? 'متوسط — قابل ارتقا با ۱ کلیک' : 'نیازمند بهینه‌سازی فوری');
+			topStatus.textContent = score >= 80 ? 'خوب' : (score >= 50 ? 'متوسط — قابل بهبود' : 'نیاز به بهبود');
 		}
 
 		const headingMatches = rawContent.match(/<h[2-4]\b[^>]*>/gi) || [];
@@ -1067,7 +1067,7 @@
 				}
 				autopilotBtn.disabled = true;
 				try {
-					showToast('در حال اجرای سئو خودکار ۱ کلیکی کل صفحه با AvalAI...');
+					showToast('در حال تکمیل خودکار سئو...');
 					const res = await apiPost('content-ai', {
 						task: 'autopilot',
 						title: postTitle,
@@ -1099,7 +1099,7 @@
 						}
 
 						runLiveAnalysis();
-						showToast('سئو خودکار ۱ کلیکی انجام شد: کلمه کلیدی، عنوان، متا، کلمات LSI، خلاصه GEO و سوالات متداول تکمیل شدند!');
+						showToast('پیشنهادها اضافه شد. قبل از ذخیره، کلمه کلیدی، عنوان، توضیحات و سوالات را بررسی کنید.');
 					}
 				} finally {
 					autopilotBtn.disabled = false;
