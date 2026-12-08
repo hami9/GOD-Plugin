@@ -603,26 +603,74 @@ class God_Seo_Security_Reports {
 			'ثبت قانون IP'
 		);
 
-		$rule_rows = array();
-		foreach ( array_merge( $rules['allow'], $rules['block'] ) as $rl ) {
-			$is_allow    = ( 'allow' === $rl['rule_type'] );
-			$rule_rows[] = array(
-				'type'    => God_Seo_Growth_Report::badge( $is_allow ? 'لیست سفید' : 'مسدود', $is_allow ? 'good' : 'bad' ),
-				'cidr'    => $rl['ip_cidr'],
-				'source'  => $rl['source'],
-				'hits'    => (int) $rl['hits'],
-				'expires' => $rl['expires_at'] ?: 'دائمی',
+		// Exact list of every IP / range blocked right now, with one-tap unblock and unblock + whitelist.
+		$my_ip       = God_Seo_Security_Loader::client_ip();
+		$block_rules = God_Seo_Security_Data::rules_detailed( 'block', 300 );
+		$ev_summary  = self::ip_event_summaries( wp_list_pluck( $block_rules, 'ip_cidr' ) );
+		$block_rows  = array();
+		foreach ( $block_rules as $rl ) {
+			$ip_c         = (string) $rl['ip_cidr'];
+			$sum          = isset( $ev_summary[ $ip_c ] ) ? $ev_summary[ $ip_c ] : null;
+			$block_rows[] = array(
+				'ip'        => $ip_c,
+				'source'    => God_Seo_Growth_Report::badge( self::source_label( $rl['source'] ), 'manual' === $rl['source'] ? 'warn' : 'bad' ),
+				'reason'    => $rl['note'] ? mb_substr( (string) $rl['note'], 0, 90, 'UTF-8' ) : '—',
+				'since'     => self::local_time( $rl['created_at'] ),
+				'remaining' => self::remaining_label( $rl['expires_at'] ),
+				'hits'      => (int) $rl['hits'],
+				'_args'     => array( 'id' => (int) $rl['id'] ),
+				'_title'    => 'جزئیات IP مسدود: ' . $ip_c,
+				'_copy'     => $ip_c,
+				'_detail'   => self::rule_detail_pairs( $rl, $sum, $my_ip ),
+			);
+		}
+		$r->table(
+			'IPهای مسدود فعال (دقیق) — رفع مسدودی و لیست سفید',
+			array( 'ip' => 'IP / رنج مسدود', 'source' => 'علت مسدودی', 'reason' => 'شرح دقیق', 'since' => 'زمان مسدودی', 'remaining' => 'باقی‌مانده', 'hits' => 'درخواست ردشده' ),
+			$block_rows,
+			'در حال حاضر هیچ IP یا رنجی مسدود نیست.',
+			'اگر IP کارمند اشتباهی بلاک شده، «رفع مسدودی + لیست سفید» را بزنید تا قفل ورود و سابقه بن هم پاک شود و دیگر هرگز خودکار بلاک نشود. روی موبایل دکمه «جزئیات» همه اطلاعات را در یک پنجره نشان می‌دهد.',
+			array(
+				array( 'label' => 'رفع مسدودی', 'action' => 'sec_ip_unblock', 'confirm' => 'این IP رفع مسدودی شود؟ (قفل ورود و سابقه بن هم پاک می‌شود)' ),
+				array( 'label' => 'رفع مسدودی + لیست سفید', 'action' => 'sec_ip_unblock_allow', 'confirm' => 'این IP رفع مسدودی و به لیست سفید (IP مطمئن) اضافه شود؟ IPهای لیست سفید هرگز بلاک نمی‌شوند.', 'tone' => 'good' ),
+			),
+			'blocked-ips'
+		);
+
+		$allow_rows = array();
+		foreach ( God_Seo_Security_Data::rules_detailed( 'allow', 300 ) as $rl ) {
+			$allow_rows[] = array(
+				'ip'      => (string) $rl['ip_cidr'],
 				'note'    => $rl['note'] ?: '—',
+				'since'   => self::local_time( $rl['created_at'] ),
+				'expires' => self::remaining_label( $rl['expires_at'] ),
+				'mine'    => ( '' !== $my_ip && God_Seo_Security_Firewall::ip_in_cidr( $my_ip, $rl['ip_cidr'] ) ) ? God_Seo_Growth_Report::badge( 'IP فعلی شما', 'good' ) : '—',
 				'_args'   => array( 'id' => (int) $rl['id'] ),
 			);
 		}
 		$r->table(
-			'قوانین فعال لیست سفید و سیاه IP',
-			array( 'type' => 'نوع', 'cidr' => 'IP / CIDR', 'source' => 'منبع', 'hits' => 'تعداد برخورد', 'expires' => 'انقضا (UTC)', 'note' => 'توضیح' ),
-			$rule_rows,
-			'هنوز قانون دستی یا مسدودسازی خودکار فعالی ثبت نشده است.',
+			'لیست سفید (IPهای مطمئن کارکنان و دفتر)',
+			array( 'ip' => 'IP / رنج', 'note' => 'توضیح', 'since' => 'زمان ثبت', 'expires' => 'اعتبار', 'mine' => 'شما' ),
+			$allow_rows,
+			'هنوز IP مطمئنی ثبت نشده است. IP دفتر یا کارکنان را اینجا اضافه کنید تا هرگز اشتباهی بلاک نشوند.',
 			'',
-			array( array( 'label' => 'حذف قانون', 'action' => 'sec_ip_rule_delete', 'confirm' => 'این قانون حذف شود؟' ) )
+			array( array( 'label' => 'حذف از لیست سفید', 'action' => 'sec_ip_rule_delete', 'confirm' => 'این IP از لیست سفید حذف شود؟' ) ),
+			'allowed-ips'
+		);
+
+		$r->actions(
+			array(
+				array( 'label' => 'افزودن IP فعلی من به لیست سفید' . ( '' !== $my_ip ? ' (' . $my_ip . ')' : '' ), 'action' => 'sec_allow_my_ip', 'confirm' => 'IP فعلی شما به لیست سفید اضافه شود؟' ),
+			)
+		);
+
+		$r->form(
+			'بررسی دقیق وضعیت یک IP (چرا بلاک شده؟)',
+			'sec_ip_lookup',
+			array(
+				array( 'name' => 'ip', 'label' => 'آدرس IP کارمند یا بازدیدکننده', 'type' => 'text', 'dir' => 'ltr', 'placeholder' => '203.0.113.25' ),
+			),
+			'بررسی وضعیت IP'
 		);
 
 		$r->form(
@@ -1078,6 +1126,232 @@ class God_Seo_Security_Reports {
 	}
 
 	/**
+	 * Human Persian label for a block rule source.
+	 *
+	 * @param string $source Rule source key.
+	 * @return string
+	 */
+	public static function source_label( $source ) {
+		$map = array(
+			'bruteforce' => 'ضد بروت‌فورس (ورود ناموفق)',
+			'waf'        => 'فایروال WAF (درخواست مشکوک)',
+			'flood_404'  => 'اسکن ۴۰۴ (صفحات ناموجود)',
+			'spam'       => 'اسپم دیدگاه',
+			'seo_shield' => 'سپر سئو',
+			'manual'     => 'دستی توسط مدیر',
+		);
+		$source = (string) $source;
+		return isset( $map[ $source ] ) ? $map[ $source ] : ( '' !== $source ? $source : 'نامشخص' );
+	}
+
+	/**
+	 * Convert a stored UTC datetime to the site's local time.
+	 *
+	 * @param string|null $utc UTC MySQL datetime.
+	 * @return string
+	 */
+	public static function local_time( $utc ) {
+		if ( empty( $utc ) || '0000-00-00 00:00:00' === $utc ) {
+			return '—';
+		}
+		return get_date_from_gmt( (string) $utc, 'Y-m-d H:i' );
+	}
+
+	/**
+	 * Remaining lifetime of a rule in plain Persian ("دائمی" when it never expires).
+	 *
+	 * @param string|null $expires_utc UTC expiry datetime.
+	 * @return string
+	 */
+	public static function remaining_label( $expires_utc ) {
+		if ( empty( $expires_utc ) ) {
+			return 'دائمی';
+		}
+		$secs = strtotime( $expires_utc . ' UTC' ) - time();
+		if ( $secs <= 0 ) {
+			return 'منقضی شده';
+		}
+		$mins = (int) ceil( $secs / 60 );
+		if ( $mins < 60 ) {
+			return $mins . ' دقیقه';
+		}
+		$hours = intdiv( $mins, 60 );
+		if ( $hours < 24 ) {
+			$rem = $mins % 60;
+			return $hours . ' ساعت' . ( $rem ? ' و ' . $rem . ' دقیقه' : '' );
+		}
+		$days = intdiv( $hours, 24 );
+		$remh = $hours % 24;
+		return $days . ' روز' . ( $remh ? ' و ' . $remh . ' ساعت' : '' );
+	}
+
+	/**
+	 * Latest event + 24h event count per exact IP (matched by ip_hash so it works with IP masking on).
+	 *
+	 * @param array $ips IPs or CIDRs (ranges are skipped).
+	 * @return array ip => {count_24h:int,last:array|null}
+	 */
+	public static function ip_event_summaries( $ips ) {
+		global $wpdb;
+		$by_hash = array();
+		foreach ( (array) $ips as $ip ) {
+			$ip = (string) $ip;
+			if ( false === strpos( $ip, '/' ) && filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+				$by_hash[ God_Seo_Security_Loader::ip_hash( $ip ) ] = $ip;
+			}
+		}
+		if ( empty( $by_hash ) ) {
+			return array();
+		}
+		$ev_t   = $wpdb->prefix . 'god_seo_security_events';
+		$hashes = array_keys( $by_hash );
+		$ph     = implode( ',', array_fill( 0, count( $hashes ), '%s' ) );
+		$since  = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$agg = $wpdb->get_results( $wpdb->prepare( "SELECT ip_hash, MAX(id) AS last_id, SUM(CASE WHEN created_at >= %s THEN 1 ELSE 0 END) AS c24 FROM {$ev_t} WHERE ip_hash IN ({$ph}) GROUP BY ip_hash", array_merge( array( $since ), $hashes ) ), ARRAY_A );
+		$out = array();
+		$ids = array();
+		foreach ( (array) $agg as $a ) {
+			$out[ $by_hash[ $a['ip_hash'] ] ] = array( 'count_24h' => (int) $a['c24'], 'last' => null );
+			$ids[ (int) $a['last_id'] ]       = $by_hash[ $a['ip_hash'] ];
+		}
+		if ( ! empty( $ids ) ) {
+			$idph = implode( ',', array_fill( 0, count( $ids ), '%d' ) );
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, event_type, username, method, uri, user_agent, reason, created_at FROM {$ev_t} WHERE id IN ({$idph})", array_keys( $ids ) ), ARRAY_A );
+			foreach ( (array) $rows as $row ) {
+				$out[ $ids[ (int) $row['id'] ] ]['last'] = $row;
+			}
+		}
+		// phpcs:enable
+		return $out;
+	}
+
+	/**
+	 * Label/value pairs describing exactly why a rule blocks (for the mobile detail sheet).
+	 *
+	 * @param array      $rl    Rule row.
+	 * @param array|null $sum   Event summary from ip_event_summaries().
+	 * @param string     $my_ip Current admin IP.
+	 * @return array
+	 */
+	public static function rule_detail_pairs( $rl, $sum, $my_ip ) {
+		$ip_c     = (string) $rl['ip_cidr'];
+		$is_range = false !== strpos( $ip_c, '/' );
+		$pairs    = array(
+			array( 'IP / رنج', $ip_c ),
+			array( 'نوع', $is_range ? self::range_label( $ip_c ) : 'تک IP دقیق' ),
+			array( 'علت مسدودی', self::source_label( $rl['source'] ) ),
+			array( 'شرح کامل', $rl['note'] ? (string) $rl['note'] : '—' ),
+			array( 'زمان مسدودی', self::local_time( $rl['created_at'] ) ),
+			array( 'پایان مسدودی', $rl['expires_at'] ? self::local_time( $rl['expires_at'] ) . ' (' . self::remaining_label( $rl['expires_at'] ) . ' دیگر)' : 'دائمی (تا رفع مسدودی دستی)' ),
+			array( 'درخواست‌های ردشده', (string) (int) $rl['hits'] ),
+		);
+		if ( ! $is_range ) {
+			$lock    = God_Seo_Security_Login::lockout_remaining( $ip_c );
+			$pairs[] = array( 'قفل صفحه ورود', $lock > 0 ? 'فعال — ' . (int) ceil( $lock / 60 ) . ' دقیقه باقی‌مانده' : 'ندارد' );
+		}
+		if ( $sum ) {
+			$pairs[] = array( 'رخدادهای ۲۴ ساعت اخیر', (string) (int) $sum['count_24h'] );
+			if ( ! empty( $sum['last'] ) ) {
+				$last    = $sum['last'];
+				$pairs[] = array( 'آخرین رخداد', self::local_time( $last['created_at'] ) . ' — ' . $last['event_type'] );
+				if ( '' !== (string) $last['username'] ) {
+					$pairs[] = array( 'نام کاربری استفاده‌شده', (string) $last['username'] );
+				}
+				if ( '' !== trim( (string) $last['uri'] ) ) {
+					$pairs[] = array( 'آخرین مسیر', trim( $last['method'] . ' ' . $last['uri'] ) );
+				}
+				if ( '' !== (string) $last['user_agent'] ) {
+					$pairs[] = array( 'مرورگر / دستگاه', (string) $last['user_agent'] );
+				}
+				$pairs[] = array( 'جزئیات رخداد', (string) $last['reason'] );
+			}
+		}
+		if ( '' !== $my_ip && God_Seo_Security_Firewall::ip_in_cidr( $my_ip, $ip_c ) ) {
+			$pairs[] = array( 'هشدار', 'IP فعلی شما داخل این قانون است.' );
+		}
+		return $pairs;
+	}
+
+	/**
+	 * Describe a CIDR range size.
+	 *
+	 * @param string $cidr CIDR.
+	 * @return string
+	 */
+	public static function range_label( $cidr ) {
+		$parts = explode( '/', (string) $cidr, 2 );
+		$bits  = isset( $parts[1] ) ? (int) $parts[1] : 0;
+		if ( filter_var( $parts[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+			return 'رنج IPv4 (' . number_format( pow( 2, 32 - $bits ) ) . ' آدرس)';
+		}
+		return 'رنج IPv6 /' . $bits;
+	}
+
+	/**
+	 * Build the detail-sheet response for one IP (lookup form).
+	 *
+	 * @param string $ip IP to inspect.
+	 * @return array
+	 */
+	public static function ip_lookup_response( $ip ) {
+		$ip = trim( sanitize_text_field( (string) $ip ) );
+		$st = God_Seo_Security_Data::ip_status( $ip );
+		if ( ! $st['valid'] ) {
+			return array( 'ok' => false, 'message' => 'یک آدرس IP دقیق وارد کنید (مثال: 203.0.113.25).' );
+		}
+		$sum   = self::ip_event_summaries( array( $ip ) );
+		$sum   = isset( $sum[ $ip ] ) ? $sum[ $ip ] : null;
+		$items = array(
+			array( 'IP', $ip ),
+			array( 'وضعیت', $st['whitelisted'] ? 'لیست سفید — هرگز بلاک نمی‌شود' : ( $st['blocked'] ? 'مسدود' : 'آزاد (مسدود نیست)' ) ),
+		);
+		foreach ( $st['block_rules'] as $br ) {
+			$items[] = array( 'قانون مسدودی', $br['ip_cidr'] . ' — ' . self::source_label( $br['source'] ) . ' — ' . self::remaining_label( $br['expires_at'] ) );
+			if ( $br['note'] ) {
+				$items[] = array( 'علت', (string) $br['note'] );
+			}
+		}
+		foreach ( $st['allow_rules'] as $ar ) {
+			$items[] = array( 'قانون لیست سفید', $ar['ip_cidr'] . ( $ar['note'] ? ' — ' . $ar['note'] : '' ) );
+		}
+		$items[] = array( 'قفل صفحه ورود', $st['lockout_secs'] > 0 ? 'فعال — ' . (int) ceil( $st['lockout_secs'] / 60 ) . ' دقیقه باقی‌مانده' : 'ندارد' );
+		$items[] = array( 'امتیاز مشکوک WAF', (string) $st['waf_score'] );
+		$items[] = array( 'سابقه بن (Strike)', (string) $st['strikes'] );
+		if ( $sum ) {
+			$items[] = array( 'رخدادهای ۲۴ ساعت اخیر', (string) $sum['count_24h'] );
+			if ( ! empty( $sum['last'] ) ) {
+				$items[] = array( 'آخرین رخداد', self::local_time( $sum['last']['created_at'] ) . ' — ' . $sum['last']['reason'] );
+			}
+		}
+
+		$actions = array();
+		if ( $st['blocked'] || $st['strikes'] > 0 || $st['waf_score'] > 0 ) {
+			$actions[] = array( 'label' => 'رفع مسدودی', 'action' => 'sec_ip_unblock', 'args' => array( 'ip' => $ip ), 'confirm' => 'این IP رفع مسدودی شود؟' );
+		}
+		if ( ! $st['whitelisted'] ) {
+			$actions[] = array( 'label' => $st['blocked'] ? 'رفع مسدودی + لیست سفید' : 'افزودن به لیست سفید', 'action' => 'sec_ip_unblock_allow', 'args' => array( 'ip' => $ip ), 'confirm' => 'این IP به لیست سفید (IP مطمئن) اضافه شود؟', 'tone' => 'good' );
+		} else {
+			foreach ( $st['allow_rules'] as $ar ) {
+				if ( $ar['ip_cidr'] === $ip ) {
+					$actions[] = array( 'label' => 'حذف از لیست سفید', 'action' => 'sec_ip_rule_delete', 'args' => array( 'id' => (int) $ar['id'] ), 'confirm' => 'این IP از لیست سفید حذف شود؟' );
+				}
+			}
+		}
+
+		return array(
+			'ok'      => true,
+			'message' => $st['whitelisted'] ? 'این IP در لیست سفید است.' : ( $st['blocked'] ? 'این IP مسدود است.' : 'این IP مسدود نیست.' ),
+			'sheet'   => array(
+				'title'   => 'وضعیت IP: ' . $ip,
+				'copy'    => $ip,
+				'items'   => $items,
+				'actions' => $actions,
+			),
+		);
+	}
+
+	/**
 	 * Dispatch all `sec_*` Growth Hub REST actions cleanly (called by God_Seo_Growth_Rest).
 	 *
 	 * @param string $action Action key.
@@ -1139,6 +1413,24 @@ class God_Seo_Security_Reports {
 			case 'sec_ip_rule_delete':
 				return God_Seo_Security_Data::delete_rule( (int) $s( 'id' ) );
 
+			case 'sec_ip_unblock':
+			case 'sec_ip_unblock_allow':
+				$target = (int) $s( 'id', 0 ) > 0 ? (int) $s( 'id' ) : (string) $s( 'ip' );
+				if ( '' === $target ) {
+					return array( 'ok' => false, 'message' => 'IP یا قانونی برای رفع مسدودی مشخص نشده است.' );
+				}
+				return God_Seo_Security_Data::unblock_ip( $target, 'sec_ip_unblock_allow' === $action );
+
+			case 'sec_ip_lookup':
+				return self::ip_lookup_response( (string) $s( 'ip' ) );
+
+			case 'sec_allow_my_ip':
+				$mine = God_Seo_Security_Loader::client_ip();
+				if ( '' === $mine ) {
+					return array( 'ok' => false, 'message' => 'IP فعلی شما قابل تشخیص نیست.' );
+				}
+				return God_Seo_Security_Data::unblock_ip( $mine, true, 'IP مدیر / دفتر (افزوده از پنل)' );
+
 			case 'sec_ban_event_ip':
 				$ip = trim( (string) $s( 'ip' ) );
 				if ( '' === $ip || '—' === $ip ) {
@@ -1151,7 +1443,8 @@ class God_Seo_Security_Reports {
 				if ( '' === $ip || '—' === $ip ) {
 					return array( 'ok' => false, 'message' => 'آی‌پی معتبری در این ردیف ثبت نشده است.' );
 				}
-				return God_Seo_Security_Data::add_rule( 'allow', $ip, 'افزوده به لیست سفید توسط مدیر', 'manual', 0 );
+				// Whitelisting from an event row also lifts any active ban, lockout and strike history.
+				return God_Seo_Security_Data::unblock_ip( $ip, true, 'افزوده به لیست سفید توسط مدیر' );
 
 			case 'sec_headers_preset_safe':
 				God_Seo_Security_Data::save_settings(

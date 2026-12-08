@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.2.5
+Stable tag: 2.7.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,12 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 
 == Changelog ==
 
+= 2.7.3 =
+* Added an exact **Blocked IPs** table in GOD Security → Firewall & IPs: every blocked IP/range with its cause (brute-force, WAF, 404 flood, comment spam, manual), full reason, block time, time remaining and rejected-request count.
+* Added one-tap **Unblock** and **Unblock + Whitelist** actions, a separate whitelist table, "Add my current IP to whitelist", and an **IP status lookup** that explains exactly why an IP is blocked.
+* Added a mobile-friendly detail sheet (bottom sheet on phones) with full IP details and the unblock / whitelist buttons.
+* Fixed: removing a block rule now also clears the login lockout, failed-attempt counter, strike escalation, WAF score and 404/spam counters, so a mistakenly blocked staff member can log in again immediately.
+
 = 2.7.2.5 =
 * Added built-in GitHub Releases Auto-Updater integrated with WordPress native `Plugins -> Update Now`, `plugins_api` changelog modal, automatic folder-name normalization, and SHA-256 checksum verification (`god-seo.zip.sha256`).
 * Added dedicated **Updates (GitHub)** admin screen (`GOD Plugins -> بروزرسانی خودکار (GitHub)`) with 1-click update button, release history table, channel selector (`stable`/`prerelease`), optional GitHub token support, and automatic GOD Security SHA-256 baseline refresh after verified updates.
@@ -81,6 +87,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.3 =
+Shows exactly which IPs are blocked and lets you unblock or whitelist them in one tap (desktop and mobile); unblocking now also lifts the login lockout.
 
 = 2.7.2.5 =
 Adds built-in 1-click GitHub Releases auto-updating with SHA-256 verification and prepares the public plugin directory readme.

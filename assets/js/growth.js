@@ -127,10 +127,57 @@
 		box.replaceChildren(h('p', { text: msg }));
 	}
 
-	function showOutput(title, text) {
-		document.getElementById('gsg-dialog-title').textContent = title || 'نتیجه';
-		document.getElementById('gsg-dialog-body').textContent = text || '';
+	const dialogBody = document.getElementById('gsg-dialog-body');
+	const sheetBox = h('div', { class: 'gsg-sheet', hidden: true });
+	dialogBody.after(sheetBox);
+	let sheetCopy = '';
+
+	function openDialog() {
+		if (dialog.open) return;
 		if (typeof dialog.showModal === 'function') dialog.showModal();
+	}
+
+	function showOutput(title, text) {
+		sheetCopy = '';
+		sheetBox.hidden = true;
+		dialogBody.hidden = false;
+		dialog.classList.remove('is-sheet');
+		document.getElementById('gsg-dialog-title').textContent = title || 'نتیجه';
+		dialogBody.textContent = text || '';
+		openDialog();
+	}
+
+	// Detail sheet: label/value list + action buttons (bottom sheet on mobile).
+	function openSheet(spec) {
+		sheetCopy = spec.copy || '';
+		document.getElementById('gsg-dialog-title').textContent = spec.title || 'جزئیات';
+		dialogBody.hidden = true;
+		const dl = h('dl', { class: 'gsg-sheet-list' });
+		(spec.items || []).forEach((pair) => {
+			dl.appendChild(h('div', { class: 'gsg-sheet-row' }, [
+				h('dt', { text: String(pair[0]) }),
+				h('dd', { dir: 'auto', text: pair[1] === null || pair[1] === undefined ? '—' : String(pair[1]) })
+			]));
+		});
+		const acts = (spec.actions || []).filter(allowed).map((a) => h('button', {
+			type: 'button',
+			class: 'gsg-btn' + (a.tone === 'good' ? ' gsg-btn-primary' : ''),
+			text: a.label,
+			onclick: async (e) => {
+				if (a.confirm && !window.confirm(a.confirm)) return;
+				const res = await runAction(a.action, a.args || {}, e.currentTarget);
+				if (res && res.ok && !res.output && !res.sheet) { dialog.close(); return; }
+				if (!res || !res.ok) {
+					const old = sheetBox.querySelector('.gsg-sheet-status');
+					if (old) old.remove();
+					sheetBox.prepend(h('div', { class: 'gsg-note is-bad gsg-sheet-status', role: 'alert' }, h('p', { text: (res && res.message) || 'عملیات ناموفق بود.' })));
+				}
+			}
+		}));
+		sheetBox.replaceChildren(...[dl, acts.length ? h('div', { class: 'gsg-sheet-actions' }, acts) : null].filter(Boolean));
+		sheetBox.hidden = false;
+		dialog.classList.add('is-sheet');
+		openDialog();
 	}
 
 	async function runAction(action, args, btn) {
@@ -142,7 +189,8 @@
 			toast(msg, !res.ok);
 			if (res.download) { download(res.download); showInlineStatus(msg, false); return res; }
 			if (res.output) showOutput(res.message, res.output);
-			if (res.ok && (res.refresh || !res.output)) await load(current, true);
+			if (res.sheet) openSheet(res.sheet);
+			if (res.ok && !res.sheet && (res.refresh || !res.output)) await load(current, true);
 			showInlineStatus(msg, !res.ok);
 			return res;
 		} catch (e) {
@@ -207,7 +255,8 @@
 		const id = 'gsg-t' + (++tableSeq);
 		const keys = Object.keys(sec.columns);
 		const rowActions = (sec.row_actions || []).filter(allowed);
-		const hasActions = rowActions.length > 0;
+		const hasDetail = sec.rows.some((r) => Array.isArray(r._detail) && r._detail.length);
+		const hasActions = rowActions.length > 0 || hasDetail;
 		const thead = h('thead', null, h('tr', null, [
 			...keys.map((k) => h('th', { scope: 'col', text: sec.columns[k] })),
 			hasActions ? h('th', { scope: 'col', text: 'عملیات' }) : null
@@ -221,9 +270,20 @@
 			});
 			if (hasActions) {
 				const td = h('td', { 'data-label': 'عملیات', class: 'gsg-row-actions' });
+				if (Array.isArray(row._detail) && row._detail.length) {
+					td.appendChild(h('button', {
+						type: 'button', class: 'gsg-btn gsg-btn-sm gsg-btn-ghost', text: 'جزئیات',
+						onclick: () => openSheet({
+							title: row._title || String((row[keys[0]] && row[keys[0]].text) || row[keys[0]] || ''),
+							copy: row._copy || '',
+							items: row._detail,
+							actions: rowActions.map((ra) => Object.assign({}, ra, { args: row._args || {} }))
+						})
+					}));
+				}
 				rowActions.forEach((ra) => {
 					td.appendChild(h('button', {
-						type: 'button', class: 'gsg-btn gsg-btn-sm' + (ra.ai ? ' is-ai' : ''), text: ra.label,
+						type: 'button', class: 'gsg-btn gsg-btn-sm' + (ra.ai ? ' is-ai' : '') + (ra.tone === 'good' ? ' is-good' : ''), text: ra.label,
 						onclick: (e) => {
 							if (ra.confirm && !window.confirm(ra.confirm)) return;
 							runAction(ra.action, row._args || {}, e.currentTarget);
@@ -498,7 +558,7 @@
 	document.getElementById('gsg-dialog-close').addEventListener('click', () => dialog.close());
 	document.getElementById('gsg-dialog-copy').addEventListener('click', async () => {
 		try {
-			await navigator.clipboard.writeText(document.getElementById('gsg-dialog-body').textContent);
+			await navigator.clipboard.writeText(sheetCopy || (sheetBox.hidden ? dialogBody.textContent : sheetBox.innerText));
 			toast('کپی شد.');
 		} catch (e) { toast('کپی ناموفق بود؛ متن را دستی انتخاب کنید.', true); }
 	});
