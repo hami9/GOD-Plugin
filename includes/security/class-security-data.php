@@ -556,11 +556,171 @@ class God_Seo_Security_Data {
 	public static function delete_rule( $id ) {
 		global $wpdb;
 		self::ensure_tables();
+		$rule = self::get_rule( (int) $id );
 		$wpdb->delete( $wpdb->prefix . 'god_seo_security_rules', array( 'id' => (int) $id ), array( '%d' ) );
 		delete_transient( 'god_seo_sec_active_rules' );
+		// A deleted block rule must not leave the login lockout / strike ladder behind.
+		if ( $rule && 'block' === $rule['rule_type'] && false === strpos( (string) $rule['ip_cidr'], '/' ) ) {
+			self::clear_ip_counters( (string) $rule['ip_cidr'] );
+		}
 		return array(
 			'ok'      => true,
 			'message' => 'قانون آی‌پی حذف شد.',
+		);
+	}
+
+	/**
+	 * Fetch one IP rule row by ID (any type, expired or not).
+	 *
+	 * @param int $id Rule ID.
+	 * @return array|null
+	 */
+	public static function get_rule( $id ) {
+		global $wpdb;
+		self::ensure_tables();
+		$table = $wpdb->prefix . 'god_seo_security_rules';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT id, rule_type, ip_cidr, note, source, hits, expires_at, created_at, created_by FROM {$table} WHERE id = %d", (int) $id ), ARRAY_A );
+		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * Active (non-expired) rules of one type with full detail columns, newest first (uncached).
+	 *
+	 * @param string $rule_type 'block'|'allow'.
+	 * @param int    $limit     Max rows.
+	 * @return array
+	 */
+	public static function rules_detailed( $rule_type = 'block', $limit = 300 ) {
+		global $wpdb;
+		self::ensure_tables();
+		$table = $wpdb->prefix . 'god_seo_security_rules';
+		$type  = ( 'allow' === $rule_type ) ? 'allow' : 'block';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, rule_type, ip_cidr, note, source, hits, expires_at, created_at, created_by FROM {$table} WHERE rule_type = %s AND ( expires_at IS NULL OR expires_at > %s ) ORDER BY id DESC LIMIT %d", $type, gmdate( 'Y-m-d H:i:s' ), max( 1, (int) $limit ) ), ARRAY_A );
+		return (array) $rows;
+	}
+
+	/**
+	 * Forget every per-IP counter that can lock or escalate an IP (login lockout, brute-force
+	 * attempts, strike ladders, WAF score, 404 flood, comment spam, log throttle).
+	 *
+	 * @param string $ip Exact IP address.
+	 */
+	public static function clear_ip_counters( $ip ) {
+		$ip = trim( (string) $ip );
+		if ( '' === $ip || ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return;
+		}
+		$hash = God_Seo_Security_Loader::ip_hash( $ip );
+		foreach ( array( 'god_sec_lock_', 'god_sec_bf_', 'god_sec_esc_', 'god_sec_waf_esc_', 'god_sec_score_', 'god_sec_404_', 'god_sec_404_esc_', 'god_sec_cspam_', 'god_sec_blklog_' ) as $prefix ) {
+			delete_transient( $prefix . $hash );
+		}
+	}
+
+	/**
+	 * Explain exactly why (or whether) an IP is blocked right now.
+	 *
+	 * @param string $ip Exact IP address.
+	 * @return array{valid:bool,ip:string,blocked:bool,whitelisted:bool,allow_rules:array,block_rules:array,lockout_secs:int,waf_score:int,strikes:int}
+	 */
+	public static function ip_status( $ip ) {
+		$ip  = trim( (string) $ip );
+		$out = array(
+			'valid'        => (bool) filter_var( $ip, FILTER_VALIDATE_IP ),
+			'ip'           => $ip,
+			'blocked'      => false,
+			'whitelisted'  => false,
+			'allow_rules'  => array(),
+			'block_rules'  => array(),
+			'lockout_secs' => 0,
+			'waf_score'    => 0,
+			'strikes'      => 0,
+		);
+		if ( ! $out['valid'] ) {
+			return $out;
+		}
+		foreach ( self::rules_detailed( 'allow' ) as $r ) {
+			if ( God_Seo_Security_Firewall::ip_in_cidr( $ip, $r['ip_cidr'] ) ) {
+				$out['allow_rules'][] = $r;
+			}
+		}
+		foreach ( self::rules_detailed( 'block' ) as $r ) {
+			if ( God_Seo_Security_Firewall::ip_in_cidr( $ip, $r['ip_cidr'] ) ) {
+				$out['block_rules'][] = $r;
+			}
+		}
+		$hash                = God_Seo_Security_Loader::ip_hash( $ip );
+		$until               = (int) get_transient( 'god_sec_lock_' . $hash );
+		$out['lockout_secs'] = $until > time() ? $until - time() : 0;
+		$out['waf_score']    = (int) get_transient( 'god_sec_score_' . $hash );
+		$out['strikes']      = max( (int) get_transient( 'god_sec_esc_' . $hash ), (int) get_transient( 'god_sec_waf_esc_' . $hash ), (int) get_transient( 'god_sec_404_esc_' . $hash ) );
+		$out['whitelisted']  = ! empty( $out['allow_rules'] );
+		$out['blocked']      = ! $out['whitelisted'] && ( ! empty( $out['block_rules'] ) || $out['lockout_secs'] > 0 );
+		return $out;
+	}
+
+	/**
+	 * Unblock an IP completely: delete its block rule(s), clear lockout/escalation counters and
+	 * optionally add it to the whitelist so it is never auto-banned again (e.g. staff office IP).
+	 *
+	 * @param int|string $target     Block rule ID (int) or exact IP address (string).
+	 * @param bool       $also_allow Add the IP to the whitelist after unblocking.
+	 * @param string     $note       Optional whitelist note.
+	 * @return array{ok:bool,message:string,ip?:string,removed?:int}
+	 */
+	public static function unblock_ip( $target, $also_allow = false, $note = '' ) {
+		global $wpdb;
+		self::ensure_tables();
+		$table = $wpdb->prefix . 'god_seo_security_rules';
+
+		if ( is_int( $target ) || ( is_string( $target ) && ctype_digit( $target ) ) ) {
+			$rule = self::get_rule( (int) $target );
+			if ( ! $rule || 'block' !== $rule['rule_type'] ) {
+				return array( 'ok' => false, 'message' => 'قانون مسدودسازی پیدا نشد (ممکن است منقضی یا قبلاً حذف شده باشد).' );
+			}
+			$value = (string) $rule['ip_cidr'];
+		} else {
+			$value = trim( sanitize_text_field( (string) $target ) );
+		}
+
+		if ( ! self::is_valid_ip_or_cidr( $value ) ) {
+			return array( 'ok' => false, 'message' => 'آدرس IP معتبر نیست (اگر IPها در گزارش ماسک شده‌اند، از جدول «IPهای مسدود فعال» استفاده کنید).' );
+		}
+		$is_range = false !== strpos( $value, '/' );
+		if ( $also_allow && $is_range ) {
+			return array( 'ok' => false, 'message' => 'برای امنیت، یک رنج کامل (' . $value . ') به لیست سفید اضافه نمی‌شود. فقط «رفع مسدودی» را بزنید و IP دقیق کارمند را جداگانه در لیست سفید ثبت کنید.' );
+		}
+
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$removed = (int) $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE rule_type = 'block' AND ip_cidr = %s", $value ) );
+		if ( ! $is_range ) {
+			self::clear_ip_counters( $value );
+		}
+		delete_transient( 'god_seo_sec_active_rules' );
+
+		$msg = 'رفع مسدودی انجام شد: ' . $value;
+		if ( $also_allow ) {
+			$allow = self::add_rule( 'allow', $value, '' !== trim( (string) $note ) ? $note : 'رفع مسدودی و افزودن به لیست سفید توسط مدیر (IP مطمئن / کارمند)', 'manual', 0 );
+			if ( empty( $allow['ok'] ) ) {
+				return $allow;
+			}
+			$msg = 'رفع مسدودی شد و به لیست سفید اضافه شد (دیگر هرگز خودکار بلاک نمی‌شود): ' . $value;
+		} elseif ( ! $is_range ) {
+			// Warn when a wider manual range still covers this IP.
+			$still = self::ip_status( $value );
+			if ( ! empty( $still['block_rules'] ) ) {
+				$msg .= ' — توجه: این IP هنوز داخل رنج مسدود ' . $still['block_rules'][0]['ip_cidr'] . ' است؛ برای دسترسی کامل «رفع مسدودی + لیست سفید» را بزنید.';
+			}
+		}
+
+		self::log_event( 'ip_unblocked', 'low', ( $also_allow ? 'رفع مسدودی + لیست سفید: ' : 'رفع مسدودی دستی: ' ) . $value, array( 'ip' => $is_range ? '' : $value ) );
+
+		return array(
+			'ok'      => true,
+			'ip'      => $value,
+			'removed' => $removed,
+			'message' => $msg,
 		);
 	}
 
