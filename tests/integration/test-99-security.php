@@ -145,7 +145,9 @@ god_test( 'Security: anti-brute-force pre-hash lockout, escalation, honey user s
 	$real_check = God_Seo_Security_Login::check_brute_force_before_auth( null, $admin->user_login, 'pass' );
 	god_assert( ! is_wp_error( $real_check ), 'Existing user cannot be locked out by honey username trap' );
 
+	add_filter( 'god_sec_is_bot_login_surface', '__return_true' ); // As on wp-login.php.
 	$trap_check = God_Seo_Security_Login::check_brute_force_before_auth( null, 'root', 'pass' );
+	remove_filter( 'god_sec_is_bot_login_surface', '__return_true' );
 	god_assert( is_wp_error( $trap_check ) && 'god_sec_honey_user' === $trap_check->get_error_code(), 'Nonexistent honey username triggers immediate ban' );
 
 	// 5. Honeypot field traps automated bots.

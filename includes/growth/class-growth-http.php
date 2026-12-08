@@ -346,8 +346,10 @@ class God_Seo_Growth_Http {
 			return $out;
 		}
 		try {
-			$responses = call_user_func( array( $class, 'request_multiple' ), $requests, $options );
-		} catch ( Exception $e ) {
+			$responses = self::can_parallel()
+				? call_user_func( array( $class, 'request_multiple' ), $requests, $options )
+				: self::request_sequential( $class, $requests, $options );
+		} catch ( Throwable $e ) {
 			return $out;
 		}
 		foreach ( $responses as $i => $resp ) {
@@ -367,6 +369,45 @@ class God_Seo_Growth_Http {
 				'type'     => isset( $resp->headers['content-type'] ) ? (string) $resp->headers['content-type'] : '',
 				'encoding' => isset( $resp->headers['content-encoding'] ) ? (string) $resp->headers['content-encoding'] : '',
 			);
+		}
+		return $out;
+	}
+
+	/**
+	 * Whether Requests can run parallel requests. Many shared hosts disable
+	 * curl_multi_* in disable_functions, and Requests::request_multiple() then
+	 * dies with "Call to undefined function curl_multi_init()".
+	 *
+	 * @return bool
+	 */
+	public static function can_parallel() {
+		$ok = function_exists( 'curl_multi_init' ) && function_exists( 'curl_multi_exec' ) && function_exists( 'curl_multi_select' );
+		return (bool) apply_filters( 'god_seo_http_parallel', $ok );
+	}
+
+	/**
+	 * One-by-one fallback for request_multiple(), with a shorter timeout and a
+	 * total time budget so a long asset list cannot hang the report.
+	 *
+	 * @param string $class    Requests class name.
+	 * @param array  $requests Index => {url, type, headers, options}.
+	 * @param array  $options  Shared options.
+	 * @return array Index => response object or null.
+	 */
+	private static function request_sequential( $class, $requests, $options ) {
+		$out      = array();
+		$deadline = microtime( true ) + 30;
+		$options['timeout'] = min( 5, (int) $options['timeout'] );
+		foreach ( $requests as $i => $r ) {
+			if ( microtime( true ) > $deadline ) {
+				$out[ $i ] = null;
+				continue;
+			}
+			try {
+				$out[ $i ] = call_user_func( array( $class, 'request' ), $r['url'], $r['headers'], array(), $r['type'], array_merge( $options, $r['options'] ) );
+			} catch ( Throwable $e ) {
+				$out[ $i ] = null;
+			}
 		}
 		return $out;
 	}

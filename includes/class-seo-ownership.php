@@ -164,6 +164,9 @@ class God_Seo_Ownership {
 			$indexable = false;
 		} elseif ( in_array( 'noindex', $rules, true ) ) {
 			$indexable = false;
+		} elseif ( self::is_wc_private_page( $post->ID ) ) {
+			// Cart / checkout / my-account: core's wp_robots (removed when GOD owns robots) noindexes them.
+			$indexable = false;
 		}
 
 		$manual    = get_post_meta( $post->ID, '_god_seo_canonical', true );
@@ -175,6 +178,25 @@ class God_Seo_Ownership {
 			'self_canonical' => self::same_url( $canonical, (string) get_permalink( $post ) ),
 			'rules'          => $rules,
 		);
+	}
+
+	/**
+	 * Is this the WooCommerce cart, checkout or my-account page?
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public static function is_wc_private_page( $post_id ) {
+		if ( ! function_exists( 'wc_get_page_id' ) ) {
+			return false;
+		}
+		foreach ( array( 'cart', 'checkout', 'myaccount' ) as $page ) {
+			$id = (int) wc_get_page_id( $page );
+			if ( $id > 0 && $id === (int) $post_id ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

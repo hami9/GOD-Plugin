@@ -17,6 +17,8 @@ class God_Seo_Security_Totp {
 	 */
 	public static function boot() {
 		add_action( 'login_form', array( __CLASS__, 'render_login_totp_field' ) );
+		// WooCommerce my-account login also runs `authenticate`; without the field 2FA users could never log in there.
+		add_action( 'woocommerce_login_form', array( __CLASS__, 'render_login_totp_field' ) );
 		add_filter( 'authenticate', array( __CLASS__, 'verify_login_totp' ), 35, 3 );
 		add_action( 'show_user_profile', array( __CLASS__, 'render_profile_2fa_section' ) );
 		add_action( 'edit_user_profile', array( __CLASS__, 'render_profile_2fa_section' ) );

@@ -37,6 +37,32 @@ class God_Seo_Ai_Visibility {
 	}
 
 	/**
+	 * Map an ai_bots_policy array onto the exact bot names (case-insensitive match).
+	 * Settings saved before 2.7.5 stored the keys lowercased ("gptbot"), which no
+	 * reader matched, so every "Disallow" was silently ignored.
+	 *
+	 * @param mixed $raw Stored or submitted policy.
+	 * @return array Bot name => 'allow'|'disallow' (known bots only).
+	 */
+	public static function normalize_bots_policy( $raw ) {
+		$out = array();
+		if ( ! is_array( $raw ) ) {
+			return $out;
+		}
+		$by_lower = array();
+		foreach ( array_keys( self::get_known_ai_bots() ) as $bot ) {
+			$by_lower[ strtolower( $bot ) ] = $bot;
+		}
+		foreach ( $raw as $k => $v ) {
+			$lk = strtolower( (string) $k );
+			if ( isset( $by_lower[ $lk ] ) ) {
+				$out[ $by_lower[ $lk ] ] = ( 'disallow' === strtolower( (string) $v ) ) ? 'disallow' : 'allow';
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Inject AI Crawler rules and llms.txt reference into WordPress virtual robots.txt.
 	 *
 	 * @param string $output Existing robots.txt content.
