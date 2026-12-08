@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.3
+Stable tag: 2.7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 
 == Changelog ==
 
+= 2.7.4 =
+* Fixed: changing a product or post permalink with WordPress's own "Edit" button no longer reverts to the old slug on save. The GOD snippet editor's slug field now only applies when you edit it, so the stray "new URL → old URL" redirect is no longer created. Renaming to that slug again removes any such stale redirect automatically.
+
 = 2.7.3 =
 * Added an exact **Blocked IPs** table in GOD Security → Firewall & IPs: every blocked IP/range with its cause (brute-force, WAF, 404 flood, comment spam, manual), full reason, block time, time remaining and rejected-request count.
 * Added one-tap **Unblock** and **Unblock + Whitelist** actions, a separate whitelist table, "Add my current IP to whitelist", and an **IP status lookup** that explains exactly why an IP is blocked.
@@ -87,6 +90,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.4 =
+Fixes permalink edits being reverted to the old slug (and a wrong redirect being added) when the slug is changed with WordPress's own Edit button.
 
 = 2.7.3 =
 Shows exactly which IPs are blocked and lets you unblock or whitelist them in one tap (desktop and mobile); unblocking now also lifts the login lockout.
