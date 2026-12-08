@@ -408,7 +408,7 @@ class God_Seo_Growth_Offpage {
 		// Internal link building summary.
 		$orphans = count( God_Seo_Link_Genius::get_orphan_pages() );
 		$c       = array();
-		$c[]     = God_Seo_Growth_Report::check( 0 === $orphans ? 'pass' : 'warn', 'صفحات یتیم (لینک‌سازی داخلی)', $orphans . ' صفحه بدون لینک داخلی ورودی (حداکثر ۵۰ مورد نمایش).', 'از نابغه لینک (AI Link Genius) و لینک‌دهی خودکار کلمات کلیدی استفاده کنید.', array( 'priority' => 'high', 'link' => array( 'label' => 'باز کردن AI Link Genius', 'url' => admin_url( 'admin.php?page=god-seo-links' ) ) ) );
+		$c[]     = God_Seo_Growth_Report::check( 0 === $orphans ? 'pass' : 'warn', 'صفحات یتیم (لینک‌سازی داخلی)', $orphans . ' صفحه بدون لینک داخلی ورودی (حداکثر ۵۰ مورد نمایش).', 'از بخش لینک‌سازی داخلی و لینک خودکار کلمات کلیدی استفاده کنید.', array( 'priority' => 'high', 'link' => array( 'label' => 'باز کردن AI Link Genius', 'url' => admin_url( 'admin.php?page=god-seo-links' ) ) ) );
 		$c[]     = God_Seo_Growth_Report::check( $lost ? 'warn' : 'pass', 'پایش لینک‌های از دست رفته', $lost . ' لینک از دست رفته.', 'با صاحب سایت تماس بگیرید یا هزینه رپورتاژ را پیگیری کنید.', array( 'priority' => 'medium' ) );
 		$c[]     = God_Seo_Growth_Report::check( count( $domains ) >= 10 ? 'pass' : 'warn', 'تنوع دامنه‌های ارجاع‌دهنده', count( $domains ) . ' دامنه یکتا.', 'تعداد دامنه‌های یکتا مهم‌تر از تعداد لینک است؛ از سایت‌های مرتبط با حوزه خود لینک بگیرید.', array( 'priority' => 'medium' ) );
 		$r->checks( 'وضعیت لینک‌سازی', $c );

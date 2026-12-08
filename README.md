@@ -14,7 +14,7 @@
 
 **GOD Package** brings GOD SEO, GOD Rocket, GOD Coder, GOD Security and GOD Statistics into one WordPress suite. GOD Sync is upcoming. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![Version](https://img.shields.io/badge/version-2.7.6-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.7.7-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
@@ -110,7 +110,7 @@ A page cache and asset optimization engine. Results depend on your theme, plugin
 - **Full-Page Disk HTML Cache**: cached pages are served in `template_redirect` after core canonical redirects (WordPress still boots, theme rendering is skipped). Separate mobile cache and an optional logged-in cache kept in an access-denied directory. Pages that set cookies, send `Cache-Control: private/no-store`, or define `DONOTCACHEPAGE` are never cached.
 - **Per-Post & Per-Product Optimization Metabox («تنظیمات GOD Rocket»)**:
   - Per-item cache bypass toggle (`_god_rocket_never_cache`).
-  - 9 granular per-post toggles: Minify CSS, Remove Unused CSS (RUCSS), Async CSS, Minify JS, Defer JS, Delay JS, LazyLoad Images, LazyLoad Iframes, and LazyLoad Background CSS.
+  - Per-post overrides for HTML minify, Async CSS, Defer JS and Delay JS. Each one follows the global GOD Rocket setting by default and can be forced on or off for that post.
   - **Post-Specific Critical Path CSS (CPCSS)**: 1-click generation or revert of page-specific Critical Path CSS for instant rendering.
 
 ![GOD Rocket Post Settings](assets/images/god-rocket-post-settings.png)
@@ -259,14 +259,14 @@ bash tests/run-tests.sh rocket     # only files whose name contains "rocket"
 KEEP=1 bash tests/run-tests.sh     # keep the stack running (http://localhost:8089)
 ```
 
-Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.6` (output in `dist/`).
+Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.7` (output in `dist/`).
 
-#### Latest test results (v2.7.6, 2026-12-08)
+#### Latest test results (v2.7.7, 2026-12-08)
 
 | Check | Environment | Result |
 | --- | --- | --- |
 | PHP syntax lint | PHP 8.3 (Docker CLI) | No syntax errors |
-| WordPress integration suite (`tests/integration/*`, 175 tests incl. new `test-99-fixes-276.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **175 passed, 0 failed**; `debug.log` clean |
+| WordPress integration suite (`tests/integration/*`, 182 tests incl. new `test-99-rocket-post-opts.php` and `test-99-settings-help.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **182 passed, 0 failed**; `debug.log` clean |
 | Live admin UI (`tests/browser/test-admin-ui.js`, v2.7.0 baseline) | Playwright 1.62.0 + Chromium, headless | **7 / 7 scenarios passed** |
 
 The browser run covers: five product workspaces and SEO navigation, focus links / keyboard search / Back button, legacy routes and the Rocket settings form, GEO links and anchors, related-product widgets, Statistics and the tool directory, and every core tool with RTL layout at **375, 768 and 1280 px** without horizontal overflow or JS page errors.

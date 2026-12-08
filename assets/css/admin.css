@@ -1769,3 +1769,17 @@ dialog::backdrop {
 }
 
 
+
+/* Settings & Help page */
+.god-help-links { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
+.god-help-link { display:flex; flex-direction:column; gap:3px; padding:12px 14px; border:1px solid #e2e8f0; border-radius:10px; background:#fff; color:#1e293b; text-decoration:none; }
+.god-help-link:hover, .god-help-link:focus { border-color:#6366f1; background:#f8fafc; color:#1e293b; }
+.god-help-link span { font-size:12px; color:#64748b; }
+.god-help-steps { margin:0; padding-right:20px; line-height:1.9; }
+.god-help-steps li { margin-bottom:8px; }
+.god-help-faq details { border-bottom:1px solid #e2e8f0; padding:10px 0; }
+.god-help-faq details:last-child { border-bottom:0; }
+.god-help-faq summary { cursor:pointer; font-weight:700; color:#1e293b; }
+.god-help-faq p { margin:8px 0 0; line-height:1.8; color:#475569; }
+.god-help-faq code, .god-help-steps code { direction:ltr; unicode-bidi:isolate; }
+.god-help-support { display:flex; flex-wrap:wrap; gap:8px; }

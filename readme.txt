@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.6
+Stable tag: 2.7.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,11 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 
 == Changelog ==
 
+= 2.7.7 =
+* New "Settings & Help" page (GOD Plugins menu): links to every settings screen, a six-step quick start, a short FAQ and support links.
+* Simpler admin wording: "one-click" and "PRO" labels, hype phrases and duplicated English text removed; the SEO box button is now "تکمیل خودکار سئو".
+* GOD Rocket: per-post options (HTML minify, Async CSS, Defer JS, Delay JS) now follow the global settings unless set to on or off for that post. Old per-post copies of the global settings are converted automatically.
+
 = 2.7.6 =
 * GOD Security: automatic Cloudflare / ArvanCloud detection. The real visitor IP is read only from the provider's own header on its official edge ranges, and a CDN edge IP is never auto-banned or locked (new setting, on by default).
 * GOD Security: panic lockdown no longer blocks bank payment callbacks (WooCommerce `wc-api`) or shop managers.
@@ -107,6 +112,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.7 =
+New Settings & Help page, simpler admin labels, and per-post GOD Rocket options that follow the global settings.
 
 = 2.7.6 =
 Cloudflare/ArvanCloud real-IP detection, bank callbacks allowed during lockdown, accurate Meta purchase events, safer .htaccess and snippet restores, clean paged canonicals.

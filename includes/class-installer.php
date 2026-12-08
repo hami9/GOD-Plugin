@@ -73,6 +73,9 @@ class God_Seo_Installer {
 			self::register_capabilities( $is_fresh );
 			self::migrate_safe_defaults();
 			self::repair_ai_bots_policy();
+			if ( class_exists( 'God_Seo_Speed_Engine' ) && version_compare( (string) $installed, '2.7.7', '<' ) && '' !== (string) $installed ) {
+				God_Seo_Speed_Engine::migrate_post_opts();
+			}
 			update_option( 'god_seo_db_version', GOD_SEO_VERSION );
 		}
 	}

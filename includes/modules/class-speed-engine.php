@@ -101,6 +101,76 @@ class God_Seo_Speed_Engine {
 	}
 
 	/**
+	 * Per-post overrides the engine honours: post option key => global setting key.
+	 *
+	 * @return array
+	 */
+	public static function post_override_keys() {
+		return array(
+			'minify'    => 'minify_html',
+			'async_css' => 'optimize_css_delivery',
+			'defer_js'  => 'defer_js',
+			'delay_js'  => 'delay_js_execution',
+		);
+	}
+
+	/**
+	 * Normalise stored per-post options to the honoured keys (0/1). Pre-2.7.7 meta used
+	 * minify_css/minify_js for the HTML minifier; other old keys had no effect and are dropped.
+	 *
+	 * @param mixed $raw Stored meta.
+	 * @return array
+	 */
+	public static function normalize_post_opts( $raw ) {
+		$out = array();
+		if ( ! is_array( $raw ) ) {
+			return $out;
+		}
+		if ( ! isset( $raw['minify'] ) && ( isset( $raw['minify_css'] ) || isset( $raw['minify_js'] ) ) ) {
+			$raw['minify'] = ( ! empty( $raw['minify_css'] ) || ! empty( $raw['minify_js'] ) ) ? 1 : 0;
+		}
+		foreach ( array_keys( self::post_override_keys() ) as $k ) {
+			if ( isset( $raw[ $k ] ) && '' !== $raw[ $k ] ) {
+				$out[ $k ] = ! empty( $raw[ $k ] ) ? 1 : 0;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * 2.7.7 migration: saves before 2.7.7 wrote every option into the post meta, so those posts
+	 * stopped following later global changes. Values equal to the current global setting become
+	 * "follow global"; values that differ are kept as deliberate overrides.
+	 *
+	 * @return int Posts updated.
+	 */
+	public static function migrate_post_opts() {
+		global $wpdb;
+		$global = self::get_settings();
+		$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_value FROM {$wpdb->postmeta} WHERE meta_key = %s", '_god_rocket_post_opts' ), ARRAY_A );
+		$done   = 0;
+		foreach ( (array) $rows as $row ) {
+			$raw  = maybe_unserialize( $row['meta_value'] );
+			$opts = self::normalize_post_opts( $raw );
+			foreach ( self::post_override_keys() as $k => $g ) {
+				if ( isset( $opts[ $k ] ) && (int) $opts[ $k ] === ( ! empty( $global[ $g ] ) ? 1 : 0 ) ) {
+					unset( $opts[ $k ] );
+				}
+			}
+			if ( $opts === $raw ) {
+				continue;
+			}
+			if ( empty( $opts ) ) {
+				delete_post_meta( (int) $row['post_id'], '_god_rocket_post_opts' );
+			} else {
+				update_post_meta( (int) $row['post_id'], '_god_rocket_post_opts', $opts );
+			}
+			$done++;
+		}
+		return $done;
+	}
+
+	/**
 	 * Sync scheduled DB cleanup and standalone advanced-cache.php config when Rocket settings change.
 	 */
 	public static function on_settings_updated_sync( $old = null, $new = null ) {
@@ -688,12 +758,12 @@ class God_Seo_Speed_Engine {
 			}
 		}
 
+		// A key present in the post meta is an explicit override; a missing key follows the global setting.
+		$post_opts    = self::normalize_post_opts( $post_opts );
 		$do_async_css = isset( $post_opts['async_css'] ) ? ! empty( $post_opts['async_css'] ) : ! empty( $this->settings['optimize_css_delivery'] );
 		$do_delay_js  = isset( $post_opts['delay_js'] ) ? ! empty( $post_opts['delay_js'] ) : ! empty( $this->settings['delay_js_execution'] );
 		$do_defer_js  = isset( $post_opts['defer_js'] ) ? ! empty( $post_opts['defer_js'] ) : ! empty( $this->settings['defer_js'] );
-		$do_minify    = ( isset( $post_opts['minify_css'] ) || isset( $post_opts['minify_js'] ) )
-			? ( ! empty( $post_opts['minify_css'] ) || ! empty( $post_opts['minify_js'] ) )
-			: ! empty( $this->settings['minify_html'] );
+		$do_minify    = isset( $post_opts['minify'] ) ? ! empty( $post_opts['minify'] ) : ! empty( $this->settings['minify_html'] );
 
 		// 0. Host Google Fonts Locally (.woff2), or fallback to display=swap.
 		if ( ! empty( $this->settings['host_google_fonts_locally'] ) && class_exists( 'God_Seo_Rocket_Optimizer' ) ) {

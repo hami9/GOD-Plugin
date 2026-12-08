@@ -94,7 +94,7 @@ class God_Seo_Security_Reports {
 			$integrity['uploads_protected'] ? 'pass' : 'warn',
 			"قفل اجرای PHP در پوشه \u{2066}wp-content/uploads (.htaccess)\u{2069}",
 			$integrity['uploads_protected'] ? 'دیوار دفاعی GOD Security برای uploads فعال است.' : "فایل \u{2066}.htaccess\u{2069} جلوگیری از اجرای PHP در uploads هنوز اعمال نشده است.",
-			"دکمه «محافظت \u{2066}.htaccess\u{2069} آپلودها» را بزنید (با بکاپ و بازگشت ۱ کلیکی).",
+			"دکمه «محافظت \u{2066}.htaccess\u{2069} آپلودها» را بزنید (با بکاپ و امکان بازگشت).",
 			array( 'priority' => 'high', 'action' => array( 'label' => "محافظت \u{2066}.htaccess\u{2069} آپلودها", 'action' => 'sec_uploads_protect' ) )
 		);
 		$checks[] = God_Seo_Growth_Report::check(

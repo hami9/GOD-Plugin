@@ -105,29 +105,14 @@ class God_Seo_Metabox {
 		$saved_opts   = get_post_meta( $post->ID, '_god_rocket_post_opts', true );
 		$custom_cpcss = (string) get_post_meta( $post->ID, '_god_rocket_post_cpcss', true );
 
-		$default_opts = array(
-			'minify_css'       => ! empty( $global_speed['minify_html'] ) ? 1 : 1,
-			'rucss'            => 1,
-			'async_css'        => ! empty( $global_speed['optimize_css_delivery'] ) ? 1 : 0,
-			'minify_js'        => ! empty( $global_speed['minify_html'] ) ? 1 : 0,
-			'defer_js'         => ! empty( $global_speed['defer_js'] ) ? 1 : 0,
-			'delay_js'         => ! empty( $global_speed['delay_js_execution'] ) ? 1 : 0,
-			'lazyload_images'  => ! empty( $global_speed['lazyload_images'] ) ? 1 : 0,
-			'lazyload_iframes' => ! empty( $global_speed['lazyload_iframes'] ) ? 1 : 0,
-			'lazyload_bg_css'  => ! empty( $global_speed['content_visibility_auto'] ) ? 1 : 0,
-		);
-		$opts = is_array( $saved_opts ) ? wp_parse_args( $saved_opts, $default_opts ) : $default_opts;
+		$overrides = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::post_override_keys() : array();
+		$opts      = class_exists( 'God_Seo_Speed_Engine' ) ? God_Seo_Speed_Engine::normalize_post_opts( $saved_opts ) : array();
 
 		$items = array(
-			'minify_css'       => 'فشرده‌سازی CSS',
-			'rucss'            => 'حذف CSS بدون استفاده',
-			'async_css'        => 'CSS را به صورت غیر همزمان بارگذاری کنید',
-			'minify_js'        => 'فشرده کردن/ترکیب جاوا اسکریپت',
-			'defer_js'         => 'بارگذاری جاوا اسکریپت به صورت تاخیری',
-			'delay_js'         => 'تاخیر اجرای جاوا اسکریپت',
-			'lazyload_images'  => 'بارگذاری با تاخیر تصاویر',
-			'lazyload_iframes' => 'بارگذاری با تاخیر آی‌فریم‌ها\ویدیوها',
-			'lazyload_bg_css'  => 'بارگذاری تنبل پس زمینه CSS',
+			'minify'    => 'فشرده‌سازی HTML و CSS/JS درون‌خطی',
+			'async_css' => 'بارگذاری غیرهمزمان CSS',
+			'defer_js'  => 'بارگذاری تاخیری جاوااسکریپت (Defer)',
+			'delay_js'  => 'تاخیر اجرای جاوااسکریپت تا تعامل کاربر',
 		);
 		?>
 		<div class="god-rocket-side-box" dir="rtl" style="font-size:12.5px;color:#1e293b;padding-top:4px;">
@@ -138,15 +123,20 @@ class God_Seo_Metabox {
 				<span>هرگز این برگه را کش نکن</span>
 			</label>
 
-			<div style="margin-bottom:8px;color:#334155;">فعال کردن این گزینه‌ها برای این نوشته:</div>
+			<div style="margin-bottom:8px;color:#334155;">تنظیم برای این نوشته (پیش‌فرض: پیروی از تنظیمات کلی GOD Rocket):</div>
 
-			<div id="god-rocket-side-opts-list" style="display:flex;flex-direction:column;gap:7px;margin-bottom:14px;<?php echo $never_cache ? 'opacity:0.45;pointer-events:none;' : ''; ?>">
+			<div id="god-rocket-side-opts-list" style="display:flex;flex-direction:column;gap:9px;margin-bottom:14px;<?php echo $never_cache ? 'opacity:0.45;pointer-events:none;' : ''; ?>">
 				<?php foreach ( $items as $o_key => $o_label ) :
-					$is_checked = ! empty( $opts[ $o_key ] );
+					$global_on = ! empty( $global_speed[ $overrides[ $o_key ] ] );
+					$current   = isset( $opts[ $o_key ] ) ? (string) $opts[ $o_key ] : '';
 					?>
-					<label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:<?php echo $is_checked ? '#0f172a' : '#64748b'; ?>;">
-						<input type="checkbox" class="god-rocket-side-opt-cb" name="god_rocket_post_opts[<?php echo esc_attr( $o_key ); ?>]" value="1" <?php checked( $is_checked ); ?> />
-						<span><?php echo esc_html( $o_label ); ?></span>
+					<label style="display:flex;flex-direction:column;gap:3px;">
+						<span style="color:#0f172a;"><?php echo esc_html( $o_label ); ?></span>
+						<select class="god-rocket-side-opt" name="god_rocket_post_opts[<?php echo esc_attr( $o_key ); ?>]" style="max-width:100%;">
+							<option value="" <?php selected( $current, '' ); ?>><?php echo esc_html( 'مثل تنظیمات کلی (' . ( $global_on ? 'روشن' : 'خاموش' ) . ')' ); ?></option>
+							<option value="1" <?php selected( $current, '1' ); ?>>روشن برای این نوشته</option>
+							<option value="0" <?php selected( $current, '0' ); ?>>خاموش برای این نوشته</option>
+						</select>
 					</label>
 				<?php endforeach; ?>
 			</div>
@@ -263,7 +253,7 @@ class God_Seo_Metabox {
 		<div class="god-seo-metabox-wrap" dir="rtl" data-post-id="<?php echo esc_attr( (string) $post->ID ); ?>" data-post-type="<?php echo esc_attr( $post->post_type ); ?>">
 
 			<!-- =========================================================
-			     SEO CO-PILOT COMMAND BAR (وضعیت لحظه‌ای + چی کم دارم؟ + سئو ۱ کلیکی)
+			     SEO command bar: live score, missing items, auto-fill
 			     ========================================================= -->
 			<div class="god-seo-copilot-bar">
 				<div class="god-seo-copilot-main">
@@ -273,8 +263,8 @@ class God_Seo_Metabox {
 					</div>
 					<div class="god-seo-copilot-info">
 						<div class="god-seo-copilot-title-row">
-							<strong>دستیار هوشمند سئو <?php echo $is_product ? 'محصول ووکامرس' : 'مقاله و صفحه'; ?></strong>
-							<span class="god-seo-status-tag" id="god-seo-top-status-tag">در حال آنالیز زنده...</span>
+							<strong>سئوی <?php echo $is_product ? 'محصول' : 'این صفحه'; ?></strong>
+							<span class="god-seo-status-tag" id="god-seo-top-status-tag">در حال بررسی...</span>
 						</div>
 						<div class="god-seo-live-metrics-strip">
 							<span><i class="dashicons dashicons-edit"></i> کلمات: <strong id="god-seo-metric-words">0</strong> <small>(هدف: <?php echo $is_product ? '600+' : '1200+'; ?>)</small></span>
@@ -290,11 +280,11 @@ class God_Seo_Metabox {
 					</div>
 				</div>
 				<div class="god-seo-copilot-actions">
-					<button type="button" class="god-seo-btn-autopilot" id="god-seo-1click-autopilot-btn" title="تولید خودکار کلمه کلیدی، عنوان سئو، توضیحات متا، کلمات LSI، خلاصه GEO و سوالات متداول در ۱ کلیک">
-						<span class="dashicons dashicons-superhero"></span> سئو خودکار ۱ کلیکی کل صفحه
+					<button type="button" class="god-seo-btn-autopilot" id="god-seo-1click-autopilot-btn" title="کلمه کلیدی، عنوان، توضیحات متا، خلاصه و سوالات متداول را با هوش مصنوعی پیشنهاد می‌دهد">
+						<span class="dashicons dashicons-lightbulb"></span> تکمیل خودکار سئو
 					</button>
-					<button type="button" class="god-seo-btn-sm" id="god-seo-ai-competitor-btn" title="مقایسه صفحه شما با ۳ رتبه اول گوگل و پیدا کردن شکاف محتوایی">
-						<span class="dashicons dashicons-chart-bar"></span> آنالیز رقبا و شکاف محتوا
+					<button type="button" class="god-seo-btn-sm" id="god-seo-ai-competitor-btn" title="مقایسه این صفحه با ۳ نتیجه اول گوگل">
+						<span class="dashicons dashicons-chart-bar"></span> مقایسه با رقبا
 					</button>
 				</div>
 			</div>
@@ -302,10 +292,10 @@ class God_Seo_Metabox {
 			<!-- Top Navigation Tabs -->
 			<div class="god-seo-mb-tabs" role="tablist">
 				<button type="button" class="god-seo-mb-tab active" data-tab="general">
-					<span class="dashicons dashicons-admin-generic"></span> عمومی و چک‌لیست سئو
+					<span class="dashicons dashicons-admin-generic"></span> عمومی
 				</button>
 				<button type="button" class="god-seo-mb-tab" data-tab="advanced">
-					<span class="dashicons dashicons-yes-alt"></span> پیشرفته و ربات‌ها
+					<span class="dashicons dashicons-yes-alt"></span> پیشرفته
 				</button>
 				<button type="button" class="god-seo-mb-tab" data-tab="schema">
 					<span class="dashicons <?php echo $is_product ? 'dashicons-cart' : 'dashicons-editor-code'; ?>"></span> طرحواره و <?php echo $is_product ? 'ترب/ایمالز' : 'FAQ'; ?>
@@ -314,7 +304,7 @@ class God_Seo_Metabox {
 					<span class="dashicons dashicons-share"></span> شبکه‌های اجتماعی
 				</button>
 				<button type="button" class="god-seo-mb-tab god-seo-mb-tab-ai" data-tab="ai">
-					<span class="dashicons dashicons-superhero"></span> هوش مصنوعی AvalAI، رقبا و GEO
+					<span class="dashicons dashicons-lightbulb"></span> هوش مصنوعی
 				</button>
 			</div>
 
@@ -326,7 +316,7 @@ class God_Seo_Metabox {
 				<!-- SERP Preview Section -->
 				<div class="god-seo-serp-section">
 					<div class="god-seo-serp-header">
-						<span class="god-seo-section-label">پیش‌نمایش زنده در نتایج گوگل (Google SERP)</span>
+						<span class="god-seo-section-label">پیش‌نمایش در گوگل</span>
 						<div class="god-seo-serp-device-toggle">
 							<button type="button" class="god-seo-device-btn active" data-serp-device="desktop"><span class="dashicons dashicons-desktop"></span> دسکتاپ</button>
 							<button type="button" class="god-seo-device-btn" data-serp-device="mobile"><span class="dashicons dashicons-smartphone"></span> موبایل</button>
@@ -338,9 +328,9 @@ class God_Seo_Metabox {
 						<div class="god-seo-serp-desc" id="god-seo-live-desc"><?php echo esc_html( $preview_desc ); ?></div>
 					</div>
 					<div class="god-seo-serp-actions">
-						<button type="button" class="god-seo-btn-primary" id="god-seo-open-snippet-modal"><span class="dashicons dashicons-edit"></span> ویرایش Snippet</button>
-						<button type="button" class="god-seo-btn-ai" id="god-seo-ai-quick-meta"><span class="dashicons dashicons-superhero-alt"></span> تولید خودکار Snippet با AvalAI</button>
-						<button type="button" class="god-seo-btn-sm" id="god-seo-ai-quick-pros-cons"><span class="dashicons dashicons-editor-table"></span> درج باکس مزایا و معایب در متن</button>
+						<button type="button" class="god-seo-btn-primary" id="god-seo-open-snippet-modal"><span class="dashicons dashicons-edit"></span> ویرایش عنوان و توضیحات</button>
+						<button type="button" class="god-seo-btn-ai" id="god-seo-ai-quick-meta"><span class="dashicons dashicons-lightbulb"></span> نوشتن با هوش مصنوعی</button>
+						<button type="button" class="god-seo-btn-sm" id="god-seo-ai-quick-pros-cons"><span class="dashicons dashicons-editor-table"></span> افزودن مزایا و معایب</button>
 					</div>
 				</div>
 
@@ -348,10 +338,10 @@ class God_Seo_Metabox {
 				<div class="god-seo-benchmark-card">
 					<div class="god-seo-benchmark-head">
 						<div>
-							<strong><span class="dashicons dashicons-awards" style="color:#6366f1;"></span> مقایسه زنده صفحه شما با میانگین ۳ رتبه اول گوگل (SERP Benchmark)</strong>
+							<strong><span class="dashicons dashicons-awards" style="color:#6366f1;"></span> مقایسه با ۳ نتیجه اول گوگل</strong>
 							<span class="god-seo-muted" style="display:block;font-size:12px;">معیارهای صفحه اول گوگل برای <?php echo $is_product ? 'صفحه محصول فروشگاهی' : 'مقاله و محتوای تخصصی'; ?></span>
 						</div>
-						<button type="button" class="god-seo-btn-sm" id="god-seo-run-gap-inline-btn"><span class="dashicons dashicons-search"></span> کشف شکاف محتوایی رقبا (AI Gap)</button>
+						<button type="button" class="god-seo-btn-sm" id="god-seo-run-gap-inline-btn"><span class="dashicons dashicons-search"></span> پیدا کردن کمبودهای محتوا</button>
 					</div>
 					<div class="god-seo-benchmark-grid">
 						<div class="god-seo-bench-item">
@@ -381,7 +371,7 @@ class God_Seo_Metabox {
 							کلمه کلیدی اصلی و کلمات فرعی (LSI)
 							<span class="god-seo-help-tip" title="اولین کلمه کلیدی با ستاره (★) به عنوان کلمه کلیدی اصلی در نظر گرفته می‌شود. برای افزودن کلمات کلیدی بعدی، عبارت را تایپ کرده و Enter بزنید.">?</span>
 						</label>
-						<button type="button" class="god-seo-trend-btn" id="god-seo-open-kw-research" title="تحقیق کلمات کلیدی و پیشنهادهای هوش مصنوعی AvalAI"><span class="dashicons dashicons-chart-line"></span> پیشنهاد کلمات کلیدی LSI</button>
+						<button type="button" class="god-seo-trend-btn" id="god-seo-open-kw-research" title="پیشنهاد کلمه کلیدی با هوش مصنوعی"><span class="dashicons dashicons-chart-line"></span> پیشنهاد کلمه کلیدی</button>
 					</div>
 
 					<div class="god-seo-kw-bar">
@@ -397,12 +387,12 @@ class God_Seo_Metabox {
 					</div>
 
 					<div class="god-seo-pillar-notice">
-						<span>برای کسب <strong>نمره 100/100</strong> موارد تیک نخورده در چک‌لیست زیر را کامل کنید یا روی دکمه <a href="#" id="god-seo-jump-to-ai">سئو خودکار ۱ کلیکی AvalAI</a> کلیک نمایید.</span>
+						<span>برای بالا بردن نمره، موارد تیک‌نخورده چک‌لیست زیر را کامل کنید یا از <a href="#" id="god-seo-jump-to-ai">تکمیل خودکار سئو</a> کمک بگیرید.</span>
 					</div>
 
 					<label class="god-seo-pillar-checkbox">
 						<input type="checkbox" name="god_seo_pillar_content" id="god-seo-pillar-content" value="1" <?php checked( $pillar ); ?> />
-						<span>این نوشته یک محتوای پایه (Pillar Content) است و در پیشنهادهای لینک داخلی اولویت بالایی دارد.</span>
+						<span>این نوشته محتوای اصلی (Pillar) است و در پیشنهاد لینک داخلی اولویت دارد.</span>
 					</label>
 				</div>
 
@@ -624,7 +614,7 @@ class God_Seo_Metabox {
 			<div class="god-seo-mb-panel" id="god-seo-mb-panel-schema">
 				<div class="god-seo-schema-top">
 					<div>
-						<h4 style="margin:0 0 4px 0;">طرحواره‌های در حال استفاده (Active Schemas)</h4>
+						<h4 style="margin:0 0 4px 0;">طرحواره‌های فعال</h4>
 						<p class="god-seo-muted" style="margin:0;">طرحواره اصلی صفحه و طرحواره‌های تکمیلی برای نمایش نتایج غنی گوگل و موتورهای هوش مصنوعی.</p>
 					</div>
 					<button type="button" class="god-seo-btn-primary" id="god-seo-open-schema-modal">تولید Schema</button>
@@ -656,7 +646,7 @@ class God_Seo_Metabox {
 
 				<!-- WooCommerce / Product Specific Schema & Torob/Emalls Metadata -->
 				<div class="god-seo-product-schema-box" style="margin-top:18px;padding:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
-					<h4 style="margin:0 0 12px 0;color:#1e293b;">اطلاعات تکمیلی اسکیمای محصول، ترب (Torob) و ایمالز (Emalls)</h4>
+					<h4 style="margin:0 0 12px 0;color:#1e293b;">اطلاعات محصول برای اسکیما، ترب و ایمالز</h4>
 					<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
 						<div>
 							<label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">برند محصول (Brand)</label>
@@ -680,10 +670,10 @@ class God_Seo_Metabox {
 				<!-- FAQ Schema Builder Section -->
 				<div style="margin-top:18px;padding:16px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
 					<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-						<h4 style="margin:0;">سوالات متداول این صفحه (FAQPage Schema خودکار)</h4>
+						<h4 style="margin:0;">سوالات متداول این صفحه</h4>
 						<div>
-							<button type="button" class="god-seo-btn-sm" id="god-seo-add-faq-row">+ افزودن سوال دستی</button>
-							<button type="button" class="god-seo-btn-ai" id="god-seo-ai-generate-faqs">تولید ۳ سوال متداول با AvalAI</button>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-add-faq-row">+ افزودن سوال</button>
+							<button type="button" class="god-seo-btn-ai" id="god-seo-ai-generate-faqs">پیشنهاد سوال با هوش مصنوعی</button>
 						</div>
 					</div>
 					<div id="god-seo-faq-rows-container"></div>
@@ -722,20 +712,20 @@ class God_Seo_Metabox {
 			<div class="god-seo-mb-panel" id="god-seo-mb-panel-ai">
 				<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
 					<div style="padding:18px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
-						<h4 style="margin-top:0;color:#1e293b;display:flex;align-items:center;gap:6px;"><span class="dashicons dashicons-superhero" style="color:#4f46e5;"></span> دستیار هوشمند سئو، محتوا و تحلیل رقبا (AvalAI)</h4>
-						<p style="font-size:12.5px;color:#475569;line-height:1.7;">تمام ابزارهای تخصصی یک کارشناس ارشد سئو برای رساندن سریع صفحه به رتبه ۱ گوگل:</p>
+						<h4 style="margin-top:0;color:#1e293b;display:flex;align-items:center;gap:6px;"><span class="dashicons dashicons-lightbulb" style="color:#4f46e5;"></span> ابزارهای هوش مصنوعی</h4>
+						<p style="font-size:12.5px;color:#475569;line-height:1.7;">هر دکمه یک بخش از سئوی این صفحه را با هوش مصنوعی پیشنهاد می‌دهد. نتیجه را قبل از ذخیره بخوانید.</p>
 						<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;">
 							<button type="button" class="god-seo-btn-ai" id="god-seo-ai-btn-meta"><span class="dashicons dashicons-edit"></span> تولید عنوان و توضیحات متا</button>
-							<button type="button" class="god-seo-btn-primary" id="god-seo-ai-btn-intro"><span class="dashicons dashicons-welcome-write-blog"></span> تولید پاراگراف مقدمه سئو شده</button>
-							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-pros-cons"><span class="dashicons dashicons-editor-table"></span> تولید باکس مزایا و معایب در متن</button>
-							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-gap"><span class="dashicons dashicons-chart-bar"></span> آنالیز شکاف محتوای رقبا (Content Gap)</button>
-							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-kw"><span class="dashicons dashicons-tag"></span> پیشنهاد کلمات کلیدی LSI و سوالات</button>
+							<button type="button" class="god-seo-btn-primary" id="god-seo-ai-btn-intro"><span class="dashicons dashicons-welcome-write-blog"></span> نوشتن مقدمه</button>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-pros-cons"><span class="dashicons dashicons-editor-table"></span> مزایا و معایب</button>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-gap"><span class="dashicons dashicons-chart-bar"></span> مقایسه با رقبا</button>
+							<button type="button" class="god-seo-btn-sm" id="god-seo-ai-btn-kw"><span class="dashicons dashicons-tag"></span> کلمات کلیدی مرتبط</button>
 						</div>
 						<div id="god-seo-ai-editor-output" style="margin-top:12px;display:none;padding:14px;background:#fff;border-radius:10px;border:1px solid #cbd5e1;font-size:13px;line-height:1.8;"></div>
 					</div>
 
 					<div style="padding:18px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;">
-						<h4 style="margin-top:0;color:#047857;display:flex;align-items:center;gap:6px;"><span class="dashicons dashicons-admin-site-alt3" style="color:#059669;"></span> خلاصه استناد موتورهای هوش مصنوعی (GEO AI Summary)</h4>
+						<h4 style="margin-top:0;color:#047857;display:flex;align-items:center;gap:6px;"><span class="dashicons dashicons-admin-site-alt3" style="color:#059669;"></span> خلاصه برای موتورهای هوش مصنوعی (GEO)</h4>
 						<p style="font-size:12.5px;color:#475569;line-height:1.7;">این خلاصه به صورت مستقیم در متاتگ <code>ai:summary</code> و فایل <code>/llms.txt</code> قرار می‌گیرد تا ChatGPT، Gemini و Perplexity دقیقاً به این صفحه استناد کنند.</p>
 						<textarea name="god_seo_ai_summary" id="god-seo-ai-summary-input" rows="4" class="god-seo-input-full" placeholder="خلاصه ۲ جمله‌ای دقیق از محصول یا مقاله برای ربات‌های هوش مصنوعی..."><?php echo esc_textarea( $ai_summary ); ?></textarea>
 					</div>
@@ -743,11 +733,11 @@ class God_Seo_Metabox {
 			</div>
 
 			<!-- =========================================================
-			     NATIVE MODAL 1: پیش نمایش اسنیپت ویرایشگر (Exact Match to Rank Math Snippet Editor Screenshot)
+			     NATIVE MODAL 1: ویرایش عنوان و توضیحات (Exact Match to Rank Math Snippet Editor Screenshot)
 			     ========================================================= -->
 			<dialog id="god-seo-snippet-dialog" class="god-seo-dialog god-seo-snippet-modal-exact" closedby="any" aria-labelledby="god-seo-snippet-dialog-title">
 				<div class="god-seo-dialog-header" style="padding:14px 20px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
-					<h2 id="god-seo-snippet-dialog-title" style="margin:0;font-size:15px;font-weight:800;color:#1e293b;">پیش نمایش اسنیپت ویرایشگر</h2>
+					<h2 id="god-seo-snippet-dialog-title" style="margin:0;font-size:15px;font-weight:800;color:#1e293b;">ویرایش عنوان و توضیحات</h2>
 					<button type="button" class="god-seo-dialog-close" data-close-dialog="god-seo-snippet-dialog" aria-label="بستن">✕</button>
 				</div>
 
@@ -1068,23 +1058,21 @@ class God_Seo_Metabox {
 			$never_cache = ! empty( $_POST['god_rocket_never_cache'] ) ? 1 : 0;
 			update_post_meta( $post_id, '_god_rocket_never_cache', $never_cache );
 
-			$opt_keys = array(
-				'minify_css',
-				'rucss',
-				'async_css',
-				'minify_js',
-				'defer_js',
-				'delay_js',
-				'lazyload_images',
-				'lazyload_iframes',
-				'lazyload_bg_css',
-			);
+			// Store only explicit overrides ('1' / '0'); "" means follow the global Rocket setting.
 			$raw_opts   = isset( $_POST['god_rocket_post_opts'] ) && is_array( $_POST['god_rocket_post_opts'] ) ? wp_unslash( $_POST['god_rocket_post_opts'] ) : array();
 			$clean_opts = array();
-			foreach ( $opt_keys as $ok ) {
-				$clean_opts[ $ok ] = ! empty( $raw_opts[ $ok ] ) ? 1 : 0;
+			$keys       = class_exists( 'God_Seo_Speed_Engine' ) ? array_keys( God_Seo_Speed_Engine::post_override_keys() ) : array();
+			foreach ( $keys as $ok ) {
+				$v = isset( $raw_opts[ $ok ] ) ? (string) $raw_opts[ $ok ] : '';
+				if ( '1' === $v || '0' === $v ) {
+					$clean_opts[ $ok ] = (int) $v;
+				}
 			}
-			update_post_meta( $post_id, '_god_rocket_post_opts', $clean_opts );
+			if ( empty( $clean_opts ) ) {
+				delete_post_meta( $post_id, '_god_rocket_post_opts' );
+			} else {
+				update_post_meta( $post_id, '_god_rocket_post_opts', $clean_opts );
+			}
 
 			if ( isset( $_POST['god_rocket_post_cpcss'] ) ) {
 				$clean_cpcss = str_ireplace( array( '</style', '<script' ), '', wp_strip_all_tags( wp_unslash( $_POST['god_rocket_post_cpcss'] ) ) );
