@@ -827,6 +827,7 @@ class God_Seo_Metabox {
 								</div>
 							</div>
 							<input type="text" name="god_seo_post_slug" id="god-seo-slug-input" value="<?php echo esc_attr( urldecode( (string) $post->post_name ) ); ?>" placeholder="product-or-post-slug" class="god-seo-input-full" dir="ltr" />
+							<input type="hidden" name="god_seo_post_slug_orig" value="<?php echo esc_attr( urldecode( (string) $post->post_name ) ); ?>" />
 							<div class="god-seo-snip-help">این URL یونیک این صفحه است که در نتایج جستجو در زیر عنوان نوشته نمایش داده می شود.</div>
 						</div>
 
@@ -1044,10 +1045,13 @@ class God_Seo_Metabox {
 			}
 		}
 
-		// Save Custom Permalink Slug from Snippet Editor if changed.
-		if ( ! empty( $_POST['god_seo_post_slug'] ) ) {
-			$new_slug = sanitize_title( wp_unslash( $_POST['god_seo_post_slug'] ) );
-			if ( ! empty( $new_slug ) && $new_slug !== $post->post_name ) {
+		// Save Custom Permalink Slug from Snippet Editor, only when the user edited this box.
+		// The box still holds the slug the page was loaded with, so comparing it to the saved
+		// post_name would revert a slug changed with WordPress's own permalink editor.
+		if ( ! empty( $_POST['god_seo_post_slug'] ) && isset( $_POST['god_seo_post_slug_orig'] ) ) {
+			$new_slug  = sanitize_title( wp_unslash( $_POST['god_seo_post_slug'] ) );
+			$orig_slug = sanitize_title( wp_unslash( $_POST['god_seo_post_slug_orig'] ) );
+			if ( ! empty( $new_slug ) && $new_slug !== $orig_slug && $new_slug !== $post->post_name ) {
 				remove_action( 'save_post', array( $this, 'save_metabox_data' ), 15 );
 				wp_update_post(
 					array(
