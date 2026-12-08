@@ -3,7 +3,7 @@
  * Plugin Name:       GOD Package
  * Plugin URI:        https://github.com/hami9/GOD-Plugin
  * Description:       All-in-one RTL-first SEO, Schema, Disk Cache, Firewall & 2FA Security, Privacy-First Analytics, and Code Snippets suite.
- * Version:           2.7.5
+ * Version:           2.7.6
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            hami
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'GOD_SEO_VERSION', '2.7.5' );
+define( 'GOD_SEO_VERSION', '2.7.6' );
 define( 'GOD_SEO_FILE', __FILE__ );
 define( 'GOD_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'GOD_SEO_URL', plugin_dir_url( __FILE__ ) );

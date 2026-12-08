@@ -161,6 +161,49 @@ class God_Seo_Security_Loader {
 	}
 
 	/**
+	 * Official edge ranges (https://www.cloudflare.com/ips/ and https://www.arvancloud.ir/fa/ips.txt, 2026-12).
+	 */
+	const CDN_RANGES = array(
+		'cloudflare' => array(
+			'173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18',
+			'108.162.192.0/18', '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17',
+			'162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+			'2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32',
+			'2a06:98c0::/29', '2c0f:f248::/32',
+		),
+		'arvancloud' => array(
+			'185.143.232.0/22', '188.229.116.16/30', '94.101.182.0/27', '2.144.3.128/28', '37.32.16.0/27',
+			'37.32.17.0/27', '37.32.18.0/27', '37.32.19.0/27', '185.215.232.0/22', '178.131.120.48/28',
+			'94.101.183.0/28', '78.157.36.112/28', '95.38.61.80/28', '193.24.119.0/29',
+		),
+	);
+
+	/**
+	 * Which CDN an IP (or a CIDR's base address) belongs to.
+	 *
+	 * @param string $ip IP or CIDR.
+	 * @return string 'cloudflare'|'arvancloud'|''.
+	 */
+	public static function cdn_provider( $ip ) {
+		$ip = trim( (string) $ip );
+		if ( false !== strpos( $ip, '/' ) ) {
+			$ip = substr( $ip, 0, strpos( $ip, '/' ) );
+		}
+		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return '';
+		}
+		$ranges = (array) apply_filters( 'god_sec_cdn_ranges', self::CDN_RANGES );
+		foreach ( $ranges as $provider => $list ) {
+			foreach ( (array) $list as $cidr ) {
+				if ( God_Seo_Security_Firewall::ip_in_cidr( $ip, $cidr ) ) {
+					return (string) $provider;
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * Reset resolved IP cache (for settings changes or tests).
 	 */
 	public static function reset_ip_cache() {
@@ -186,7 +229,16 @@ class God_Seo_Security_Loader {
 
 		$resolved = $remote;
 		$settings = God_Seo_Security_Data::settings();
-		if ( '' !== $remote && ! empty( $settings['trust_proxy_headers'] ) ) {
+
+		// Known CDN edge (official Cloudflare / ArvanCloud ranges): read only that provider's header.
+		$cdn = ( '' !== $remote && ! empty( $settings['cdn_auto_detect'] ) ) ? self::cdn_provider( $remote ) : '';
+		if ( '' !== $cdn ) {
+			$hdr  = 'cloudflare' === $cdn ? 'HTTP_CF_CONNECTING_IP' : 'HTTP_AR_REAL_IP';
+			$real = isset( $srv[ $hdr ] ) ? trim( (string) $srv[ $hdr ] ) : '';
+			if ( filter_var( $real, FILTER_VALIDATE_IP ) && '' === self::cdn_provider( $real ) ) {
+				$resolved = $real;
+			}
+		} elseif ( '' !== $remote && ! empty( $settings['trust_proxy_headers'] ) ) {
 			$trusted_raw = (string) $settings['trusted_proxies'];
 			$trusted     = array_filter( array_map( 'trim', preg_split( '/[\r\n,]+/', $trusted_raw ) ) );
 			$is_proxy    = false;

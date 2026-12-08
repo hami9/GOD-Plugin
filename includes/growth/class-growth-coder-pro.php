@@ -309,17 +309,35 @@ class God_Seo_Growth_Coder_Pro {
 		if ( empty( $all[ $snippet_id ] ) || empty( $revs[ $snippet_id ][ (int) $rev_index ] ) ) {
 			return array( 'ok' => false, 'message' => 'نسخه آرشیو موردنظر یافت نشد.' );
 		}
-		$rev = $revs[ $snippet_id ][ (int) $rev_index ];
-		return God_Seo_Growth_Snippets::save(
-			array(
-				'id'       => $snippet_id,
-				'title'    => $rev['title'],
-				'type'     => $rev['type'],
-				'location' => $rev['location'],
-				'code'     => $rev['code'],
-				'active'   => ! empty( $all[ $snippet_id ]['active'] ) ? 1 : 0,
-			)
+		$rev  = $revs[ $snippet_id ][ (int) $rev_index ];
+		$cur  = $all[ $snippet_id ];
+		$cond = isset( $cur['conditions'] ) && is_array( $cur['conditions'] ) ? $cur['conditions'] : array();
+		// Restore the code only: the snippet keeps its current conditions, priority and test mode
+		// (they are not part of a revision; dropping them made the code run site-wide).
+		// Restored PHP code stays off until the admin re-enables it.
+		$is_code = in_array( (string) $rev['type'], array( 'php', 'universal' ), true );
+		$args    = array(
+			'id'        => $snippet_id,
+			'title'     => $rev['title'],
+			'type'      => $rev['type'],
+			'location'  => $rev['location'],
+			'code'      => $rev['code'],
+			'priority'  => isset( $cur['priority'] ) ? (int) $cur['priority'] : 10,
+			'test_mode' => ! empty( $cur['test_mode'] ) ? 1 : 0,
+			'active'    => ( ! $is_code && ! empty( $cur['active'] ) ) ? 1 : 0,
 		);
+		foreach ( array( 'device', 'users', 'paragraph_num', 'css_selector', 'roles', 'schedule_from', 'schedule_until', 'url_pattern', 'wc_min_cart' ) as $k ) {
+			if ( isset( $cond[ $k ] ) ) {
+				$args[ $k ] = $cond[ $k ];
+			}
+		}
+		$args['post_types'] = isset( $cond['post_types'] ) ? (array) $cond['post_types'] : array();
+		$args['ids']        = isset( $cond['ids'] ) ? implode( ',', array_map( 'intval', (array) $cond['ids'] ) ) : '';
+		$res                = God_Seo_Growth_Snippets::save( $args );
+		if ( ! empty( $res['ok'] ) && $is_code && ! empty( $cur['active'] ) ) {
+			$res['message'] = 'نسخه قبلی بازگردانی شد. برای امنیت، اسنیپت PHP غیرفعال ماند؛ بعد از بررسی دوباره فعالش کنید.';
+		}
+		return $res;
 	}
 
 	/* ==================================================================
@@ -494,12 +512,17 @@ class God_Seo_Growth_Coder_Pro {
 		if ( ! $order ) {
 			return;
 		}
+		// Failed, cancelled and pending orders also reach the thank-you page: only paid orders are purchases.
+		if ( ! (bool) apply_filters( 'god_seo_pixel_order_is_purchase', $order->is_paid(), $order ) ) {
+			return;
+		}
 		$p        = self::get_pixels();
+		$event_id = 'order_' . $order_id; // Shared by browser pixel and CAPI so Meta counts it once.
 		$total    = (float) $order->get_total();
 		$currency = (string) $order->get_currency();
 
 		if ( '' !== $p['meta_pixel_id'] ) {
-			echo '<script>if(typeof fbq==="function"){fbq("track","Purchase",{value:' . (float) $total . ',currency:' . wp_json_encode( $currency ) . '});}</script>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo '<script>if(typeof fbq==="function"){fbq("track","Purchase",{value:' . (float) $total . ',currency:' . wp_json_encode( $currency ) . '},{eventID:' . wp_json_encode( $event_id ) . '});}</script>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 		if ( '' !== $p['ga4_pixel_id'] ) {
 			echo '<script>if(typeof gtag==="function"){gtag("event","purchase",{transaction_id:' . wp_json_encode( (string) $order_id ) . ',value:' . (float) $total . ',currency:' . wp_json_encode( $currency ) . '});}</script>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -508,7 +531,7 @@ class God_Seo_Growth_Coder_Pro {
 		// Server-side Meta Conversions API.
 		if ( '' !== $p['meta_pixel_id'] && '' !== $p['meta_capi_token'] && ! $order->get_meta( '_god_seo_capi_sent' ) ) {
 			$endpoint = 'https://graph.facebook.com/v19.0/' . rawurlencode( $p['meta_pixel_id'] ) . '/events';
-			God_Seo_Http_Policy::request(
+			$resp = God_Seo_Http_Policy::request(
 				$endpoint,
 				array(
 					'method'  => 'POST',
@@ -521,7 +544,7 @@ class God_Seo_Growth_Coder_Pro {
 								array(
 									'event_name'       => 'Purchase',
 									'event_time'       => time(),
-									'event_id'         => 'order_' . $order_id,
+									'event_id'         => $event_id,
 									'action_source'    => 'website',
 									'event_source_url' => $order->get_checkout_order_received_url(),
 									'user_data'        => array(
@@ -537,8 +560,12 @@ class God_Seo_Growth_Coder_Pro {
 					),
 				)
 			);
-			$order->update_meta_data( '_god_seo_capi_sent', 1 );
-			$order->save();
+			// Mark as sent only when Meta accepted it, so a failed send is retried on the next view.
+			$code = is_wp_error( $resp ) ? 0 : (int) wp_remote_retrieve_response_code( $resp );
+			if ( $code >= 200 && $code < 300 ) {
+				$order->update_meta_data( '_god_seo_capi_sent', 1 );
+				$order->save();
+			}
 		}
 	}
 

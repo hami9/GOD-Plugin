@@ -69,6 +69,7 @@ class God_Seo_Security_Data {
 			'waf_block_sqli_xss'        => 1,
 			'waf_auto_ban_score'        => 5,
 			'trust_proxy_headers'       => 0,
+			'cdn_auto_detect'           => 1,
 			'trusted_proxies'           => '',
 			'quarantined_rest_prefixes' => '',
 			'quarantined_ajax_actions'  => '',
@@ -175,6 +176,7 @@ class God_Seo_Security_Data {
 			'waf_block_probes',
 			'waf_block_sqli_xss',
 			'trust_proxy_headers',
+			'cdn_auto_detect',
 			'seo_block_search_spam',
 			'seo_block_scanners',
 			'seo_block_rest_users',
@@ -503,6 +505,15 @@ class God_Seo_Security_Data {
 			return array(
 				'ok'      => false,
 				'message' => 'آدرس IP یا رنج CIDR معتبر نیست (مثال: 192.0.2.1 یا 192.0.2.0/24).',
+			);
+		}
+
+		// Never auto-ban a Cloudflare / ArvanCloud edge server: behind a CDN that IP is shared by
+		// many real visitors (happens when the real-IP header is missing).
+		if ( 'block' === $rule_type && 'manual' !== $source && '' !== God_Seo_Security_Loader::cdn_provider( $ip_cidr ) ) {
+			return array(
+				'ok'      => false,
+				'message' => 'IP سرور CDN مسدود نمی‌شود؛ IP واقعی کاربر در هدر CDN نبود.',
 			);
 		}
 

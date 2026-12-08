@@ -201,8 +201,8 @@ class God_Seo_Security_Login {
 	 * @return int Lock duration in minutes.
 	 */
 	public static function apply_lockout( $ip, $reason = '' ) {
-		if ( '' === (string) $ip ) {
-			return 0;
+		if ( '' === (string) $ip || '' !== God_Seo_Security_Loader::cdn_provider( $ip ) ) {
+			return 0; // A CDN edge IP is shared by many visitors: never lock it.
 		}
 		$s         = God_Seo_Security_Data::settings();
 		$hash      = God_Seo_Security_Loader::ip_hash( $ip );

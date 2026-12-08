@@ -28,6 +28,28 @@ class God_Seo_Security_Firewall {
 	}
 
 	/**
+	 * Is this a payment gateway callback (WooCommerce `wc-api`)? Banks POST the payment result
+	 * there; blocking it during a lockdown leaves paid orders unverified.
+	 *
+	 * @param array $ctx Request context (path, query).
+	 * @return bool
+	 */
+	public static function is_payment_callback( $ctx ) {
+		$path  = isset( $ctx['path'] ) ? (string) $ctx['path'] : '';
+		$query = isset( $ctx['query'] ) ? (string) $ctx['query'] : '';
+		if ( preg_match( '#/wc-api/[A-Za-z0-9_\-]+#', $path ) ) {
+			return true;
+		}
+		if ( '' !== $query ) {
+			parse_str( ltrim( $query, '?' ), $q );
+			if ( ! empty( $q['wc-api'] ) && is_string( $q['wc-api'] ) ) {
+				return true;
+			}
+		}
+		return (bool) apply_filters( 'god_sec_is_payment_callback', false, $ctx );
+	}
+
+	/**
 	 * Binary IPv4 / IPv6 CIDR matcher.
 	 *
 	 * @param string $ip   Candidate IP.
@@ -107,6 +129,7 @@ class God_Seo_Security_Firewall {
 				'is_admin_path' => is_admin() && ! wp_doing_ajax(),
 				'is_login_path' => ( 'wp-login.php' === $script || 1 === preg_match( '#^/wp-login\.php(?:/|$)#i', $req_path ) ),
 				'is_user_admin' => current_user_can( 'manage_options' ),
+				'is_shop_mgr'   => current_user_can( 'manage_woocommerce' ),
 				'is_editor'     => current_user_can( 'edit_posts' ),
 				'safe_mode'     => God_Seo_Security_Loader::is_safe_mode(),
 			);
@@ -173,7 +196,7 @@ class God_Seo_Security_Firewall {
 		}
 
 		// 4. Panic Lockdown Mode (blocks unauthenticated write requests / XML-RPC / sensitive mutations while admins keep working).
-		if ( ! empty( $s['panic_lockdown'] ) && empty( $ctx['is_user_admin'] ) ) {
+		if ( ! empty( $s['panic_lockdown'] ) && empty( $ctx['is_user_admin'] ) && empty( $ctx['is_shop_mgr'] ) && ! self::is_payment_callback( $ctx ) ) {
 			$method          = isset( $ctx['method'] ) ? strtoupper( $ctx['method'] ) : 'GET';
 			$is_log          = ! empty( $ctx['is_login_path'] );
 			$is_collect_rest = (bool) preg_match( '#/(?:wp-json/)?god-seo/v1/growth/collect/?$#i', $req_path );
@@ -694,7 +717,7 @@ class God_Seo_Security_Firewall {
 		}
 
 		// 3. Panic Lockdown REST mutation protection.
-		if ( ! empty( $s['panic_lockdown'] ) && ! current_user_can( 'manage_options' ) && ! God_Seo_Security_Loader::is_safe_mode() ) {
+		if ( ! empty( $s['panic_lockdown'] ) && ! current_user_can( 'manage_options' ) && ! current_user_can( 'manage_woocommerce' ) && ! God_Seo_Security_Loader::is_safe_mode() ) {
 			if ( in_array( strtoupper( $request->get_method() ), array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) ) {
 				return new WP_Error( 'god_sec_lockdown', 'حالت قفل اضطراری فعال است.', array( 'status' => 503 ) );
 			}

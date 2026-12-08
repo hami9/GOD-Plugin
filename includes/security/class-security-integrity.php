@@ -258,17 +258,18 @@ class God_Seo_Security_Integrity {
 			clearstatcache( true, $hta );
 		}
 
-		if ( '__MISSING__' === $bak ) {
+		// Remove only the GOD block; other rules added since stay.
+		$cur   = file_exists( $hta ) && is_readable( $hta ) ? (string) file_get_contents( $hta ) : ''; // phpcs:ignore
+		$clean = trim( (string) preg_replace( '/# BEGIN god-security-uploads.*?# END god-security-uploads\s*/s', '', $cur ) );
+		if ( '' === $clean && ( '__MISSING__' === $bak || '' === trim( (string) $bak ) ) ) {
 			if ( file_exists( $hta ) ) {
 				wp_delete_file( $hta );
 				if ( file_exists( $hta ) ) {
 					return array( 'ok' => false, 'message' => 'امکان حذف فایل .htaccess ساخته شده نبود.' );
 				}
 			}
-		} else {
-			if ( false === @file_put_contents( $hta, (string) $bak ) ) { // phpcs:ignore
-				return array( 'ok' => false, 'message' => 'خطا در بازگردانی محتوای قبلی .htaccess.' );
-			}
+		} elseif ( file_exists( $hta ) && false === @file_put_contents( $hta, $clean . "\n" ) ) { // phpcs:ignore
+			return array( 'ok' => false, 'message' => 'خطا در بازگردانی محتوای قبلی .htaccess.' );
 		}
 		delete_option( God_Seo_Security_Data::HTA_BAK_OPT );
 		return array( 'ok' => true, 'message' => 'فایل .htaccess پوشه uploads با موفقیت به وضعیت قبل بازگردانده شد.' );
