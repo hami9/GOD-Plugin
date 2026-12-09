@@ -14,7 +14,7 @@
 
 **GOD Package** brings GOD SEO, GOD Rocket, GOD Coder, GOD Security and GOD Statistics into one WordPress suite. GOD Sync is upcoming. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![Version](https://img.shields.io/badge/version-2.7.8-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.7.9-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
@@ -259,14 +259,14 @@ bash tests/run-tests.sh rocket     # only files whose name contains "rocket"
 KEEP=1 bash tests/run-tests.sh     # keep the stack running (http://localhost:8089)
 ```
 
-Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.8` (output in `dist/`).
+Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.9` (output in `dist/`).
 
-#### Latest test results (v2.7.8, 2026-12-08)
+#### Latest test results (v2.7.9, 2026-12-09)
 
 | Check | Environment | Result |
 | --- | --- | --- |
 | PHP syntax lint | PHP 8.3 (Docker CLI) | No syntax errors |
-| WordPress integration suite (`tests/integration/*`, 183 tests incl. new `test-99-updater-link.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **183 passed, 0 failed**; `debug.log` clean |
+| WordPress integration suite (`tests/integration/*`, 185 tests incl. new `test-99-update-translations.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **185 passed, 0 failed**; `debug.log` clean |
 | Live admin UI (`tests/browser/test-admin-ui.js`, v2.7.0 baseline) | Playwright 1.62.0 + Chromium, headless | **7 / 7 scenarios passed** |
 
 The browser run covers: five product workspaces and SEO navigation, focus links / keyboard search / Back button, legacy routes and the Rocket settings form, GEO links and anchors, related-product widgets, Statistics and the tool directory, and every core tool with RTL layout at **375, 768 and 1280 px** without horizontal overflow or JS page errors.

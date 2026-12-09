@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.8
+Stable tag: 2.7.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 
 == Changelog ==
 
+= 2.7.9 =
+* Fixed: updating GOD Package from the Plugins page could show "Update failed: Download failed" although the update worked. A failed translation download in the same request is no longer reported as a failed plugin update.
+
 = 2.7.8 =
 * Fixed: the update button on the GOD Plugins GitHub update page showed "the link you followed has expired". Updating from the Plugins page was not affected.
 
@@ -115,6 +118,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.9 =
+No more false "update failed" message after updating from the Plugins page.
 
 = 2.7.8 =
 Fixes the update button on the GitHub update page. Install this one update from the Plugins page.
