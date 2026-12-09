@@ -619,9 +619,15 @@ class God_Seo_Github_Updater {
 		$r->kpi( 'وضعیت بروزرسانی', ! empty( $data['error'] ) ? 'خطای اتصال' : ( $has_new ? 'نسخه جدید آماده' : 'کاملاً به‌روز' ), ! empty( $data['error'] ) ? 'bad' : ( $has_new ? 'warn' : 'good' ) );
 		$r->kpi( 'راستی‌آزمایی SHA-256', ! empty( $s['verify_checksum'] ) ? 'فعال' : 'خاموش', ! empty( $s['verify_checksum'] ) ? 'good' : 'warn' );
 
-		$upgrade_url = wp_nonce_url(
-			self_admin_url( 'update.php?action=upgrade-plugin&plugin=' . rawurlencode( GOD_SEO_BASENAME ) ),
-			'upgrade-plugin_' . GOD_SEO_BASENAME
+		// Raw URL (not wp_nonce_url(), which HTML-escapes "&" to "&amp;"): the report
+		// escapes it once on output, a second escape broke the plugin/_wpnonce args.
+		$upgrade_url = add_query_arg(
+			array(
+				'action'   => 'upgrade-plugin',
+				'plugin'   => rawurlencode( GOD_SEO_BASENAME ),
+				'_wpnonce' => wp_create_nonce( 'upgrade-plugin_' . GOD_SEO_BASENAME ),
+			),
+			self_admin_url( 'update.php' )
 		);
 		$buttons = array();
 		if ( $has_new ) {
