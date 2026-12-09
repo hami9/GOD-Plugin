@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.7
+Stable tag: 2.7.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 
 == Changelog ==
 
+= 2.7.8 =
+* Fixed: the update button on the GOD Plugins GitHub update page showed "the link you followed has expired". Updating from the Plugins page was not affected.
+
 = 2.7.7 =
 * New "Settings & Help" page (GOD Plugins menu): links to every settings screen, a six-step quick start, a short FAQ and support links.
 * Simpler admin wording: "one-click" and "PRO" labels, hype phrases and duplicated English text removed; the SEO box button is now "تکمیل خودکار سئو".
@@ -112,6 +115,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.8 =
+Fixes the update button on the GitHub update page. Install this one update from the Plugins page.
 
 = 2.7.7 =
 New Settings & Help page, simpler admin labels, and per-post GOD Rocket options that follow the global settings.
