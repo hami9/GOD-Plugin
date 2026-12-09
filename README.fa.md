@@ -14,7 +14,7 @@
 
 <p align="center"><b>سئو</b> · <b>سرعت و کش</b> · <b>امنیت و فایروال</b> · <b>آمار بازدید</b> · <b>مدیریت کد</b> — در یک افزونه رایگان و متن‌باز</p>
 
-![Version](https://img.shields.io/badge/version-2.7.8-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.7.9-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)

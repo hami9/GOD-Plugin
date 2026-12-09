@@ -577,6 +577,15 @@ class God_Seo_Github_Updater {
 		if ( ! empty( $s['auto_refresh_baseline'] ) && class_exists( 'God_Seo_Security_Integrity' ) ) {
 			God_Seo_Security_Integrity::save_file_baseline();
 		}
+
+		// "Update now" on the Plugins page runs through the AJAX skin, and WordPress then
+		// downloads every pending translation (priority 20) into that same skin. A failed
+		// translation download (wordpress.org often answers 403/404 to some hosts) is
+		// reported as "update failed" for GOD Package although the update worked. Leave
+		// translations to WordPress's own schedule and the Updates screen for this request.
+		if ( class_exists( 'WP_Ajax_Upgrader_Skin' ) && is_object( $upgrader ) && isset( $upgrader->skin ) && $upgrader->skin instanceof WP_Ajax_Upgrader_Skin ) {
+			add_filter( 'async_update_translation', '__return_false', 99 );
+		}
 	}
 
 	/**
