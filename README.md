@@ -14,7 +14,7 @@
 
 **GOD Package** brings GOD SEO, GOD Rocket, GOD Coder, GOD Security and GOD Statistics into one WordPress suite. GOD Sync is upcoming. Built for WooCommerce and the Iranian web ecosystem by [hami](https://hami9.ir/).
 
-![Version](https://img.shields.io/badge/version-2.7.9-6366f1.svg)
+![Version](https://img.shields.io/badge/version-2.7.10-6366f1.svg)
 ![License](https://img.shields.io/badge/license-GPLv2%2B-blue.svg)
 ![WooCommerce](https://img.shields.io/badge/WooCommerce-HPOS%20ready-96588a.svg)
 ![WordPress](https://img.shields.io/badge/WordPress-6.0+-21759b.svg)
@@ -84,9 +84,9 @@ Designed specifically for Iranian e-commerce and content publishers, it includes
 - **Dynamic XML Sitemaps**: Fast, responsive XML sitemaps with custom XSLT styling (`/sitemap_index.xml`), dedicated Google News sitemaps, and Aparat/YouTube video sitemaps.
 - **Rich Schema Generator & Schema Templates PRO**: Automated JSON-LD schemas for 20+ schema types plus reusable global **Schema Templates** with display conditions (`all_products`, `all_posts`, `all_pages`, `entire_site`).
 - **Advanced Redirections**: 301, 302, 307, 410, and 451 redirect manager with Regex support and automatic 301 redirection on slug changes.
-- **404 Error Monitor**: Logs live 404 hits with user-agent details and 1-click redirect creation.
+- **404 Error Monitor**: Logs live 404 hits with the referring page and 1-click redirect creation, with scanner probes in a separate list.
 - **AI Link Genius 2.0 (6-Tab Link Auditor & Auto-Linker)**:
-  - **Overview & Link Status Audit**: Full-site link crawler checking live HTTP status codes (`Working 2xx`, `Broken 404`, `Redirects 3xx`, `Robots Blocked`, `Marked Safe`, `Unchecked`) with a visual SVG Status Distribution donut chart.
+  - **Overview & Link Status Audit**: Full-site link crawler checking live HTTP status codes (`Working 2xx`, `Broken 404`, `Redirects 3xx`, `Robots Blocked`, `Marked Safe`, `No answer`, `Unchecked`) with a visual SVG Status Distribution donut chart.
   - **Crawl, Posts, Links, Bulk Update & Keyword Maps**: Inline broken link URL editor, 1-click `Mark Safe`, bulk site-wide link replacement, orphaned page detector, and automated keyword variations auto-linking.
 - **Keyword Rank Tracker**: Track target keyword positions, impressions, and CTR inside WordPress with 1-click migration from Yoast and Rank Math.
 
@@ -259,14 +259,14 @@ bash tests/run-tests.sh rocket     # only files whose name contains "rocket"
 KEEP=1 bash tests/run-tests.sh     # keep the stack running (http://localhost:8089)
 ```
 
-Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.9` (output in `dist/`).
+Build the installable ZIP from a commit or tag with `bash bin/build-zip.sh v2.7.10` (output in `dist/`).
 
-#### Latest test results (v2.7.9, 2026-12-09)
+#### Latest test results (v2.7.10, 2026-12-13)
 
 | Check | Environment | Result |
 | --- | --- | --- |
 | PHP syntax lint | PHP 8.3 (Docker CLI) | No syntax errors |
-| WordPress integration suite (`tests/integration/*`, 185 tests incl. new `test-99-update-translations.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **185 passed, 0 failed**; `debug.log` clean |
+| WordPress integration suite (`tests/integration/*`, 204 tests incl. new `test-99-links-404.php`) | WordPress on PHP 8.3 + MariaDB 10.11 | **204 passed, 0 failed**; `debug.log` clean |
 | Live admin UI (`tests/browser/test-admin-ui.js`, v2.7.0 baseline) | Playwright 1.62.0 + Chromium, headless | **7 / 7 scenarios passed** |
 
 The browser run covers: five product workspaces and SEO navigation, focus links / keyboard search / Back button, legacy routes and the Rocket settings form, GEO links and anchors, related-product widgets, Statistics and the tool directory, and every core tool with RTL layout at **375, 768 and 1280 px** without horizontal overflow or JS page errors.

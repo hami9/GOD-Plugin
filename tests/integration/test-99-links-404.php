@@ -396,3 +396,14 @@ god_test( 'Links: the audit header goes only to this exact site', function () {
 		}
 	} );
 } );
+
+god_test( '404: updating from 2.7.9 cleans the old source-map rows', function () {
+	god_404_clean( function ( $table ) {
+		global $wpdb;
+		god_404_seed( $table, array( '/a.min.js.map?ver=1' => array( 1, '' ), '/contact-us' => array( 1, '' ) ) );
+		update_option( 'god_seo_db_version', '2.7.9' );
+		God_Seo_Installer::maybe_upgrade();
+		god_assert_same( array( '/contact-us' ), $wpdb->get_col( "SELECT uri FROM {$table}" ) ); // phpcs:ignore
+		god_assert_same( GOD_SEO_VERSION, get_option( 'god_seo_db_version' ) );
+	} );
+} );
