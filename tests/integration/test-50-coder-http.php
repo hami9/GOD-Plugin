@@ -246,6 +246,7 @@ god_test( 'F29: link scan keeps a cursor so repeated runs continue', function ()
 	$before = get_option( 'god_seo_link_scan_cursor', '__missing__' );
 	update_option( 'god_seo_link_scan_cursor', 0 );
 	$res = God_Seo_Link_Genius::crawl_and_audit_all( 0 );
+	delete_option( 'god_seo_link_audit_started' );
 	god_assert( isset( $res['scanned_posts'] ), 'scan ran' );
 	god_assert( 0 === (int) get_option( 'god_seo_link_scan_cursor' ) || $res['scanned_posts'] >= 300, 'cursor resets when the end is reached' );
 	if ( '__missing__' === $before ) {

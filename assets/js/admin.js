@@ -1701,9 +1701,26 @@
 				btn.disabled = true;
 				try {
 					showToast('در حال خزش نوشته‌ها و بررسی وضعیت HTTP لینک‌ها...');
-					const res = await apiPost('auto-links', { sub_action: 'crawl_and_audit' });
+					const bar = document.getElementById('god-seo-lg-progress-bar');
+					const label = btn.textContent;
+					let res = await apiPost('auto-links', { sub_action: 'crawl_and_audit' });
+					let total = 0;
+					let idle = 0;
+					let best = Infinity;
+					// The server works in short steps; keep asking until it reports the end or stops getting closer.
+					while (res && res.success && !res.data.done && idle < 3) {
+						const left = res.data.remaining;
+						total = Math.max(total, left + res.data.audited_links);
+						const pct = total ? Math.floor(((total - left) / total) * 100) : 0;
+						if (bar) bar.style.width = pct + '%';
+						btn.textContent = 'در حال بررسی… ' + pct + '٪';
+						idle = (left < best || res.data.scanned_posts) ? 0 : idle + 1;
+						best = Math.min(best, left);
+						res = await apiPost('auto-links', { sub_action: 'crawl_and_audit', continue: true });
+					}
+					btn.textContent = label;
 					if (res && res.success) {
-						showToast(res.message);
+						showToast(res.message, !res.data.done);
 						setTimeout(() => window.location.reload(), 900);
 					}
 				} finally {

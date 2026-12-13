@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.9
+Stable tag: 2.7.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,13 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 
 == Changelog ==
 
+= 2.7.10 =
+* Fixed: the link audit never finished and still said "Complete". It now checks every link, keeps earlier results and "safe" marks, and shows the true progress.
+* Fixed: timeouts were reported as 404 and some blocked pages as healthy. Links that do not answer have their own "no answer" list.
+* Fixed: source map requests filled the 404 log. Old rows are removed during the update.
+* New: the 404 monitor has paging, sorting, the referring page, and a separate list for scanner probes.
+* Fixed: checking many dead links could make the 404 flood limiter ban the server's own IP.
+
 = 2.7.9 =
 * Fixed: updating GOD Package from the Plugins page could show "Update failed: Download failed" although the update worked. A failed translation download in the same request is no longer reported as a failed plugin update.
 
@@ -118,6 +125,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.10 =
+The link audit now finishes and shows real results, and the 404 log is free of noise. Run the link audit once after updating.
 
 = 2.7.9 =
 No more false "update failed" message after updating from the Plugins page.

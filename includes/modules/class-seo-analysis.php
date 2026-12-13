@@ -156,9 +156,7 @@ class God_Seo_Analysis {
 			'ماژول سئو تصاویر را از داشبورد فعال کنید.'
 		);
 
-		$table_404 = $wpdb->prefix . 'god_seo_404_logs';
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$count_404 = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table_404}" );
+		$count_404 = God_Seo_Monitor_404::query_logs()['total'];
 		$add_check(
 			'technical',
 			'وضعیت خطاهای ۴۰۴ ثبت‌شده در سایت',

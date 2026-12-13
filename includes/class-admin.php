@@ -455,16 +455,24 @@ class God_Seo_Admin {
 
 			// Load Redirections, 404 logs, Auto-Links, Orphan Pages, and Tracked Keywords.
 			$t_redir    = $wpdb->prefix . 'god_seo_redirections';
-			$t_404      = $wpdb->prefix . 'god_seo_404_logs';
 			$t_autolink = $wpdb->prefix . 'god_seo_auto_links';
 			$t_analytic = $wpdb->prefix . 'god_seo_analytics';
 
 			// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$redirections   = $wpdb->get_results( "SELECT * FROM {$t_redir} ORDER BY id DESC LIMIT 50", ARRAY_A );
-			$logs_404       = $wpdb->get_results( "SELECT * FROM {$t_404} ORDER BY accessed_at DESC LIMIT 50", ARRAY_A );
 			$auto_links     = $wpdb->get_results( "SELECT * FROM {$t_autolink} ORDER BY id DESC LIMIT 50", ARRAY_A );
 			$tracked_kws    = $wpdb->get_results( "SELECT * FROM {$t_analytic} ORDER BY id DESC LIMIT 50", ARRAY_A );
 			// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			// Read-only list filters.
+			$m404_view      = isset( $_GET['m404_view'] ) && 'bot' === $_GET['m404_view'] ? 'bot' : 'real'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$m404_sort      = isset( $_GET['m404_sort'] ) && 'recent' === $_GET['m404_sort'] ? 'recent' : 'hits'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$m404           = God_Seo_Monitor_404::query_logs(
+				array(
+					'view' => $m404_view,
+					'sort' => $m404_sort,
+					'page' => isset( $_GET['m404_paged'] ) ? absint( $_GET['m404_paged'] ) : 1, // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+				)
+			);
 			$orphan_pages   = God_Seo_Link_Genius::get_orphan_pages();
 			$bot_policies   = isset( $options['ai_bots_policy'] ) && is_array( $options['ai_bots_policy'] ) ? $options['ai_bots_policy'] : array();
 		}
@@ -857,7 +865,11 @@ class God_Seo_Admin {
 							<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:10px;">
 								<div style="display:flex;align-items:center;gap:10px;">
 									<strong style="font-size:15px;color:#0f172a;">Link Status Audit (ممیزی وضعیت لینک‌های سایت)</strong>
-									<span style="color:#10b981;font-weight:700;font-size:12.5px;">✔ Link Status Audit Complete</span>
+									<?php if ( $lg_dash['complete'] ) : ?>
+										<span style="color:#047857;font-weight:700;font-size:12.5px;">✔ Link Status Audit Complete</span>
+									<?php elseif ( $lg_dash['total'] > 0 ) : ?>
+										<span style="color:#b45309;font-weight:700;font-size:12.5px;">بررسی کامل نشده: <?php echo esc_html( number_format_i18n( $lg_dash['unchecked'] ) ); ?> لینک باقی مانده</span>
+									<?php endif; ?>
 								</div>
 								<div style="display:flex;align-items:center;gap:18px;font-size:12.5px;color:#475569;" dir="ltr">
 									<span>Total: <strong><?php echo esc_html( number_format_i18n( $lg_dash['total'] ) ); ?></strong> (unique <?php echo esc_html( number_format_i18n( $lg_dash['unique'] ) ); ?>)</span>
@@ -912,11 +924,12 @@ class God_Seo_Admin {
 								<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-bottom:1px solid #e2e8f0;padding-bottom:10px;margin-bottom:12px;">
 									<h3 style="margin:0;">سلامت لینک‌ها</h3>
 									<div style="display:flex;gap:6px;flex-wrap:wrap;">
-										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn is-active" data-lh-filter="broken">Broken (<?php echo esc_html( (string) count( $lg_dash['broken_rows'] ) ); ?>)</button>
-										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="redirects">Redirects (<?php echo esc_html( (string) count( $lg_dash['redirect_rows'] ) ); ?>)</button>
-										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="unchecked">Unchecked (<?php echo esc_html( (string) count( $lg_dash['unchecked_rows'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn is-active" data-lh-filter="broken">Broken (<?php echo esc_html( number_format_i18n( $lg_dash['broken'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="redirects">Redirects (<?php echo esc_html( number_format_i18n( $lg_dash['redirects'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="no_answer">بدون پاسخ (<?php echo esc_html( number_format_i18n( $lg_dash['no_answer'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="unchecked">Unchecked (<?php echo esc_html( number_format_i18n( $lg_dash['unchecked'] ) ); ?>)</button>
 										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="top">Top Linked (<?php echo esc_html( (string) count( $lg_dash['top_linked'] ) ); ?>)</button>
-										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="safe">Marked Safe (<?php echo esc_html( (string) count( $lg_dash['safe_rows'] ) ); ?>)</button>
+										<button type="button" class="god-seo-btn-sm god-seo-lh-filter-btn" data-lh-filter="safe">Marked Safe (<?php echo esc_html( number_format_i18n( $lg_dash['marked_safe'] ) ); ?>)</button>
 									</div>
 								</div>
 
@@ -924,18 +937,22 @@ class God_Seo_Admin {
 								$lh_groups = array(
 									'broken'    => $lg_dash['broken_rows'],
 									'redirects' => $lg_dash['redirect_rows'],
+									'no_answer' => $lg_dash['no_answer_rows'],
 									'unchecked' => $lg_dash['unchecked_rows'],
 									'safe'      => $lg_dash['safe_rows'],
 								);
 								foreach ( $lh_groups as $g_key => $g_rows ) :
 									?>
 									<div class="god-seo-lh-list" id="god-seo-lh-list-<?php echo esc_attr( $g_key ); ?>" style="<?php echo 'broken' === $g_key ? '' : 'display:none;'; ?>max-height:380px;overflow-y:auto;">
+										<?php if ( 'no_answer' === $g_key && ! empty( $g_rows ) ) : ?>
+											<p class="god-seo-muted">این سایت‌ها به سرور شما پاسخ ندادند یا ربات‌ها را رد می‌کنند. شاید در مرورگر سالم باشند؛ دستی بازشان کنید.</p>
+										<?php endif; ?>
 										<?php if ( ! empty( $g_rows ) ) : ?>
 											<?php foreach ( $g_rows as $lr ) :
 												$code       = (int) $lr['status_code'];
 												$badge_bg   = $code >= 400 ? '#fee2e2' : ( $code >= 300 ? '#fef3c7' : '#e2e8f0' );
 												$badge_col  = $code >= 400 ? '#dc2626' : ( $code >= 300 ? '#d97706' : '#475569' );
-												$code_label = $code > 0 ? (string) $code : 'PENDING';
+												$code_label = $code > 0 ? (string) $code : ( $lr['checked_at'] ? 'NO ANSWER' : 'PENDING' );
 												?>
 												<div class="god-seo-lh-item" style="padding:12px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;">
 													<div style="flex:1;min-width:0;">
@@ -1003,7 +1020,8 @@ class God_Seo_Admin {
 										<div><span style="display:inline-block;width:10px;height:10px;background:#10b981;border-radius:2px;margin-right:6px;"></span>Success (2xx): <strong><?php echo esc_html( $lg_dash['working'] . ' (' . $lg_dash['pct_working'] . '%)' ); ?></strong></div>
 										<div><span style="display:inline-block;width:10px;height:10px;background:#ef4444;border-radius:2px;margin-right:6px;"></span>Broken Links: <strong><?php echo esc_html( $lg_dash['broken'] . ' (' . $lg_dash['pct_broken'] . '%)' ); ?></strong></div>
 										<div><span style="display:inline-block;width:10px;height:10px;background:#f59e0b;border-radius:2px;margin-right:6px;"></span>Redirects (3xx): <strong><?php echo esc_html( $lg_dash['redirects'] . ' (' . $lg_dash['pct_redirects'] . '%)' ); ?></strong></div>
-										<div><span style="display:inline-block;width:10px;height:10px;background:#94a3b8;border-radius:2px;margin-right:6px;"></span>Unchecked: <strong><?php echo esc_html( $lg_dash['unchecked'] . ' (' . $lg_dash['pct_unchecked'] . '%)' ); ?></strong></div>
+										<div><span style="display:inline-block;width:10px;height:10px;background:#cbd5e1;border-radius:2px;margin-right:6px;"></span>No answer: <strong><?php echo esc_html( $lg_dash['no_answer'] . ' (' . $lg_dash['pct_no_answer'] . '%)' ); ?></strong></div>
+										<div><span style="display:inline-block;width:10px;height:10px;background:#cbd5e1;border-radius:2px;margin-right:6px;"></span>Unchecked: <strong><?php echo esc_html( $lg_dash['unchecked'] . ' (' . $lg_dash['pct_unchecked'] . '%)' ); ?></strong></div>
 									</div>
 								</div>
 							</div>
@@ -1213,26 +1231,66 @@ class God_Seo_Admin {
 							<h2>خطاهای ۴۰۴</h2>
 							<button type="button" class="god-seo-btn-sm" id="god-seo-clear-404-btn">پاکسازی کل لاگ ۴۰۴</button>
 						</div>
-						<p class="god-seo-muted">آدرس‌های ناموجودی که بازدید شده‌اند. هر کدام را می‌توانید به یک صفحه دیگر ریدایرکت کنید:</p>
+						<p class="god-seo-muted">آدرس‌های ناموجودی که بازدید شده‌اند. هر کدام را می‌توانید به یک صفحه دیگر ریدایرکت کنید. این عدد با سرچ کنسول برابر نیست: اینجا بازدیدهای زنده ثبت می‌شود، گوگل آخرین خزش خودش را نشان می‌دهد.</p>
+						<?php
+						$m404_url = function ( $args ) use ( $m404_view, $m404_sort ) {
+							return add_query_arg(
+								array_merge(
+									array(
+										'page'      => 'god-seo',
+										'tab'       => 'links-redirects',
+										'focus'     => 'god-seo-card-404-monitor',
+										'm404_view' => $m404_view,
+										'm404_sort' => $m404_sort,
+									),
+									$args
+								),
+								admin_url( 'admin.php' )
+							);
+						};
+						$m404_links = array(
+							array( array( 'm404_view' => 'real' ), sprintf( 'خطاهای واقعی (%s)', number_format_i18n( $m404['counts']['real'] ) ), 'real' === $m404_view ),
+							array( array( 'm404_view' => 'bot' ), sprintf( 'اسکن ربات‌ها (%s)', number_format_i18n( $m404['counts']['bot'] ) ), 'bot' === $m404_view ),
+							array( array( 'm404_sort' => 'hits' ), 'پربرخوردترین', 'hits' === $m404_sort ),
+							array( array( 'm404_sort' => 'recent' ), 'جدیدترین', 'recent' === $m404_sort ),
+						);
+						?>
+						<nav aria-label="فیلتر خطاهای ۴۰۴" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+							<?php foreach ( $m404_links as $ml ) : ?>
+								<a class="god-seo-btn-sm<?php echo $ml[2] ? ' is-active' : ''; ?>" href="<?php echo esc_url( $m404_url( $ml[0] ) ); ?>"<?php echo $ml[2] ? ' aria-current="true"' : ''; ?>><?php echo esc_html( $ml[1] ); ?></a>
+							<?php endforeach; ?>
+						</nav>
 						<div tabindex="0" role="region" aria-label="لاگ خطاهای ۴۰۴" class="god-seo-table-wrapper">
 							<table class="god-seo-table">
-								<thead><tr><th>آدرس خطای ۴۰۴</th><th>تعداد برخورد</th><th>آخرین زمان</th><th>ریدایرکت</th></tr></thead>
+								<thead><tr><th>آدرس خطای ۴۰۴</th><th>تعداد برخورد</th><th>از کدام صفحه</th><th>آخرین زمان</th><th>ریدایرکت</th></tr></thead>
 								<tbody>
-									<?php if ( ! empty( $logs_404 ) ) : ?>
-										<?php foreach ( $logs_404 as $l404 ) : ?>
+									<?php if ( ! empty( $m404['rows'] ) ) : ?>
+										<?php foreach ( $m404['rows'] as $l404 ) : ?>
 											<tr>
 												<th dir="ltr"><code><?php echo esc_html( $l404['uri'] ); ?></code></th>
 												<td><strong><?php echo esc_html( (string) $l404['hits'] ); ?></strong></td>
-												<td><?php echo esc_html( $l404['accessed_at'] ); ?></td>
+												<td dir="ltr"><?php if ( '' !== (string) $l404['referer'] ) : ?><a href="<?php echo esc_url( $l404['referer'] ); ?>" target="_blank" rel="noopener noreferrer" style="word-break:break-all;"><?php echo esc_html( rawurldecode( $l404['referer'] ) ); ?></a><?php else : ?>—<?php endif; ?></td>
+												<td dir="ltr"><?php echo esc_html( get_date_from_gmt( $l404['accessed_at'], 'Y-m-d H:i' ) ); ?></td>
 												<td><button type="button" class="god-seo-btn-sm god-seo-404-to-redir" data-uri="<?php echo esc_attr( $l404['uri'] ); ?>">↪ ریدایرکت ۳۰۱</button></td>
 											</tr>
 										<?php endforeach; ?>
 									<?php else : ?>
-										<tr><th colspan="4">هیچ خطای ۴۰۴ در سایت ثبت نشده است. عالی!</th></tr>
+										<tr><th colspan="5">در این فهرست خطای ۴۰۴ ثبت نشده است.</th></tr>
 									<?php endif; ?>
 								</tbody>
 							</table>
 						</div>
+						<?php if ( $m404['pages'] > 1 ) : ?>
+							<nav aria-label="صفحه‌های لاگ ۴۰۴" style="display:flex;gap:10px;align-items:center;margin-top:10px;">
+								<?php if ( $m404['page'] > 1 ) : ?>
+									<a class="god-seo-btn-sm" href="<?php echo esc_url( $m404_url( array( 'm404_paged' => $m404['page'] - 1 ) ) ); ?>">قبلی</a>
+								<?php endif; ?>
+								<span>صفحه <?php echo esc_html( number_format_i18n( $m404['page'] ) ); ?> از <?php echo esc_html( number_format_i18n( $m404['pages'] ) ); ?></span>
+								<?php if ( $m404['page'] < $m404['pages'] ) : ?>
+									<a class="god-seo-btn-sm" href="<?php echo esc_url( $m404_url( array( 'm404_paged' => $m404['page'] + 1 ) ) ); ?>">بعدی</a>
+								<?php endif; ?>
+							</nav>
+						<?php endif; ?>
 					</div>
 				</div>
 			</section>

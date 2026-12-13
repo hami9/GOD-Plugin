@@ -372,6 +372,12 @@
 	cursor: pointer;
 }
 
+a.god-seo-btn-sm.is-active {
+	background: #e0e7ff;
+	color: #1e3a8a;
+	border-color: #2563eb;
+}
+
 .god-seo-btn-sm:hover {
 	background: #e2e8f0;
 	color: #0f172a;
