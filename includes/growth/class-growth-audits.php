@@ -316,8 +316,8 @@ class God_Seo_Growth_Audits {
 		$rows_404 = array();
 		$n404     = 0;
 		if ( God_Seo_Growth_Data::table_ready( 'god_seo_404_logs' ) ) {
-			$n404 = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}god_seo_404_logs WHERE accessed_at >= %s", gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ) ) );
-			$logs = $wpdb->get_results( "SELECT uri, hits, referer, accessed_at FROM {$wpdb->prefix}god_seo_404_logs ORDER BY hits DESC, accessed_at DESC LIMIT 30", ARRAY_A ); // phpcs:ignore
+			$n404 = God_Seo_Monitor_404::query_logs( array( 'since' => gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ) ) )['total'];
+			$logs = God_Seo_Monitor_404::query_logs( array( 'sort' => 'hits', 'per_page' => 30 ) )['rows'];
 			foreach ( (array) $logs as $l ) {
 				$sug        = self::suggest_target( $l['uri'] );
 				$rows_404[] = array(
@@ -338,8 +338,8 @@ class God_Seo_Growth_Audits {
 		$broken = array();
 		$nbroken = 0;
 		if ( God_Seo_Growth_Data::table_ready( 'god_seo_links' ) ) {
-			$nbroken = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}god_seo_links WHERE status_code >= 400" ); // phpcs:ignore
-			$b       = $wpdb->get_results( "SELECT l.url, l.status_code, l.link_type, p.ID, p.post_title FROM {$wpdb->prefix}god_seo_links l LEFT JOIN {$wpdb->posts} p ON p.ID = l.post_id WHERE l.status_code >= 400 ORDER BY l.link_type ASC, l.id DESC LIMIT 25", ARRAY_A ); // phpcs:ignore
+			$nbroken = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}god_seo_links WHERE " . God_Seo_Link_Genius::SQL_BROKEN ); // phpcs:ignore
+			$b       = $wpdb->get_results( "SELECT l.url, l.status_code, l.link_type, p.ID, p.post_title FROM {$wpdb->prefix}god_seo_links l LEFT JOIN {$wpdb->posts} p ON p.ID = l.post_id WHERE " . God_Seo_Link_Genius::SQL_BROKEN . ' ORDER BY l.link_type ASC, l.id DESC LIMIT 25', ARRAY_A ); // phpcs:ignore
 			foreach ( (array) $b as $x ) {
 				$broken[] = array(
 					'url'    => rawurldecode( $x['url'] ),

@@ -20,7 +20,7 @@ class God_Seo_Growth_Strategy {
 		$today = current_time( 'Y-m-d' );
 		$cur   = God_Seo_Growth_Tracker::channel_totals( gmdate( 'Y-m-d', strtotime( $today ) - 6 * DAY_IN_SECONDS ), $today );
 		$vit   = God_Seo_Growth_Tracker::vitals_p75( 28, 'mobile' );
-		$n404  = God_Seo_Growth_Data::table_ready( 'god_seo_404_logs' ) ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->prefix}god_seo_404_logs WHERE accessed_at >= %s", gmdate( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS ) ) ) : 0;
+		$n404  = God_Seo_Growth_Data::table_ready( 'god_seo_404_logs' ) ? God_Seo_Monitor_404::query_logs( array( 'since' => gmdate( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS ) ) )['total'] : 0;
 		return array(
 			'organic_7d' => isset( $cur['organic'] ) ? $cur['organic']['entries'] : 0,
 			'ai_7d'      => isset( $cur['ai'] ) ? $cur['ai']['entries'] : 0,

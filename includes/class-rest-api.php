@@ -614,12 +614,14 @@ class God_Seo_Rest_Api {
 		}
 
 		if ( 'crawl_and_audit' === $sub_action ) {
-			$res = God_Seo_Link_Genius::crawl_and_audit_all( 40 );
+			$res = God_Seo_Link_Genius::crawl_and_audit_all( 40, (bool) $request->get_param( 'continue' ) );
 			return rest_ensure_response(
 				array(
 					'success'   => true,
 					'data'      => $res,
-					'message'   => sprintf( 'خزش و بررسی سلامت لینک‌ها کامل شد (%d نوشته اسکن و %d لینک بررسی شد).', $res['scanned_posts'], $res['audited_links'] ),
+					'message'   => $res['done']
+						? sprintf( 'بررسی لینک‌ها کامل شد: %1$d شکسته، %2$d بدون پاسخ.', $res['dashboard']['broken'], $res['dashboard']['no_answer'] )
+						: sprintf( 'بررسی ادامه دارد: %d آدرس باقی مانده است.', $res['remaining'] ),
 				)
 			);
 		}

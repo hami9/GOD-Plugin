@@ -425,7 +425,8 @@ class God_Seo_Security_Monitor {
 		if ( is_admin() || is_user_logged_in() || wp_doing_ajax() || wp_doing_cron() || God_Seo_Security_Loader::is_safe_mode() ) {
 			return;
 		}
-		if ( ! is_404() ) {
+		// Our own link checker visits dead links on purpose: never ban this server for it.
+		if ( ! is_404() || God_Seo_Link_Genius::is_own_audit_request() ) {
 			return;
 		}
 		$ua = isset( $_SERVER['HTTP_USER_AGENT'] ) ? (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) : ''; // phpcs:ignore

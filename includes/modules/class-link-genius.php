@@ -9,6 +9,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class God_Seo_Link_Genius {
 
+	/** Links an HTTP check could not judge: no answer at all, or the server refuses bots. */
+	const SQL_NO_ANSWER = '(is_safe = 0 AND checked_at IS NOT NULL AND status_code IN (0, 401, 403, 407, 408, 429, 999))';
+
+	/** Links that really are dead. */
+	const SQL_BROKEN = '(is_safe = 0 AND status_code >= 400 AND status_code NOT IN (401, 403, 407, 408, 429, 999))';
+
+	/** Time budget of one audit step; the last HTTP check may overrun it by two 6-second timeouts. */
+	const STEP_SECONDS = 12;
+
 	/**
 	 * Constructor.
 	 */
@@ -76,6 +85,15 @@ class God_Seo_Link_Genius {
 		global $wpdb;
 		$table = $wpdb->prefix . 'god_seo_links';
 
+		// Rows are rebuilt below; keep what earlier checks found out about each address.
+		self::ensure_link_columns();
+		$known = array();
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$old = $wpdb->get_results( $wpdb->prepare( "SELECT url, status_code, checked_at, is_safe, robots_blocked FROM {$table} WHERE post_id = %d ORDER BY id ASC", $post_id ), ARRAY_A );
+		foreach ( (array) $old as $o ) {
+			$known[ $o['url'] ][] = $o;
+		}
+
 		$wpdb->delete( $table, array( 'post_id' => $post_id ), array( '%d' ) );
 
 		$post_status = isset( $post->post_status ) ? (string) $post->post_status : (string) get_post_status( $post_id );
@@ -120,8 +138,9 @@ class God_Seo_Link_Genius {
 				$int_count++;
 				$full_url  = ( 0 === strpos( $url, '/' ) ) ? home_url( $url ) : $url;
 				$target_id = url_to_postid( $full_url );
-				if ( $target_id > 0 || trailingslashit( $full_url ) === trailingslashit( home_url( '/' ) ) ) {
-					$status_code = 200;
+				$local     = self::local_status( $full_url, $target_id );
+				if ( $local > 0 ) {
+					$status_code = $local;
 					$checked_at  = current_time( 'mysql' );
 				} else {
 					// Check if it matches a redirection rule or is a valid taxonomy/archive URL
@@ -138,17 +157,26 @@ class God_Seo_Link_Genius {
 				$ext_count++;
 			}
 
+			$stored_url = esc_url_raw( $url );
+			$prev       = ! empty( $known[ $stored_url ] ) ? array_shift( $known[ $stored_url ] ) : null;
+			$robots     = 0;
+			if ( $prev && null === $checked_at ) {
+				$status_code = (int) $prev['status_code'];
+				$checked_at  = $prev['checked_at'];
+				$robots      = (int) $prev['robots_blocked'];
+			}
+
 			$wpdb->insert(
 				$table,
 				array(
 					'post_id'        => $post_id,
 					'target_post_id' => $target_id,
-					'url'            => esc_url_raw( $url ),
+					'url'            => $stored_url,
 					'anchor'         => mb_substr( sanitize_text_field( $anchor ), 0, 250, 'UTF-8' ),
 					'link_type'      => $type,
 					'is_nofollow'    => $nofollow,
-					'is_safe'        => 0,
-					'robots_blocked' => 0,
+					'is_safe'        => $prev ? (int) $prev['is_safe'] : 0,
+					'robots_blocked' => $robots,
 					'status_code'    => $status_code,
 					'checked_at'     => $checked_at,
 					'updated_at'     => current_time( 'mysql' ),
@@ -403,178 +431,241 @@ class God_Seo_Link_Genius {
 	}
 
 	/**
-	 * Crawl all published posts, pages, and products to index every link and run HTTP status audit.
+	 * One step of a full link audit: index links of published content, then check addresses.
 	 *
-	 * @param int $audit_batch Number of unchecked links to HTTP-audit immediately.
+	 * The caller repeats with $continue = true until 'done'. Every address is checked
+	 * once per run; results of earlier runs stay visible until they are replaced.
+	 *
+	 * @param int  $audit_batch Max addresses to check in this step.
+	 * @param bool $continue    Continue the current run instead of starting a new one.
 	 * @return array
 	 */
-	public static function crawl_and_audit_all( $audit_batch = 35 ) {
+	public static function crawl_and_audit_all( $audit_batch = 35, $continue = false ) {
 		global $wpdb;
 
-		// Resumable scan: continue below the last processed post ID; wrap to the start when finished.
-		$cursor = (int) get_option( 'god_seo_link_scan_cursor', 0 );
-		$limit  = 300;
-		$posts  = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT ID, post_type, post_status, post_content FROM {$wpdb->posts}
-				 WHERE post_status = 'publish'
-				   AND post_type IN ('post', 'page', 'product')
-				   AND ( %d = 0 OR ID < %d )
-				 ORDER BY ID DESC
-				 LIMIT %d",
-				$cursor,
-				$cursor,
-				$limit
-			)
-		);
-
-		$scanner       = new self();
-		$scanned_posts = 0;
-		if ( is_array( $posts ) ) {
-			foreach ( $posts as $p ) {
-				$scanner->scan_post_links( (int) $p->ID, $p );
-				$scanned_posts++;
-				$last_id = (int) $p->ID;
-			}
+		$started  = $continue ? (string) get_option( 'god_seo_link_audit_started', '' ) : '';
+		$new_run  = ( '' === $started );
+		$cursor   = (int) get_option( 'god_seo_link_scan_cursor', 0 );
+		$limit    = 300;
+		$deadline = microtime( true ) + (float) apply_filters( 'god_seo_link_audit_seconds', self::STEP_SECONDS );
+		if ( $new_run ) {
+			$started = current_time( 'mysql' );
+			update_option( 'god_seo_link_audit_started', $started, false );
 		}
-		// A short page means the traversal reached the end: restart from the top next time.
-		update_option( 'god_seo_link_scan_cursor', ( $scanned_posts >= $limit && isset( $last_id ) ) ? $last_id : 0, false );
 
-		$audited = self::audit_unchecked_links( $audit_batch );
+		$scanned_posts = 0;
+		// Cursor 0 on a continued run means the content pass is already finished.
+		if ( $new_run || $cursor > 0 ) {
+			$posts = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT ID, post_type, post_status, post_content FROM {$wpdb->posts}
+					 WHERE post_status = 'publish'
+					   AND post_type IN ('post', 'page', 'product')
+					   AND ( %d = 0 OR ID < %d )
+					 ORDER BY ID DESC
+					 LIMIT %d",
+					$cursor,
+					$cursor,
+					$limit
+				)
+			);
+
+			$scanner = new self();
+			if ( is_array( $posts ) ) {
+				foreach ( $posts as $p ) {
+					$scanner->scan_post_links( (int) $p->ID, $p );
+					$scanned_posts++;
+					$last_id = (int) $p->ID;
+					if ( microtime( true ) >= $deadline ) {
+						break;
+					}
+				}
+			}
+			// Every post of a short page scanned means the traversal reached the end: start from the top next time.
+			$finished = count( (array) $posts ) < $limit && count( (array) $posts ) === $scanned_posts;
+			$cursor   = ( ! $finished && isset( $last_id ) ) ? $last_id : 0;
+			update_option( 'god_seo_link_scan_cursor', $cursor, false );
+		}
+
+		// Content first: addresses are only checked once the whole list is known.
+		$audited   = 0;
+		if ( 0 === $cursor && ( 0 === $scanned_posts || microtime( true ) < $deadline ) ) {
+			$audited = self::audit_links( $audit_batch, $started, $deadline );
+		}
+		$remaining = self::count_due( $started );
 
 		return array(
 			'scanned_posts' => $scanned_posts,
-			'scan_complete' => ( 0 === (int) get_option( 'god_seo_link_scan_cursor', 0 ) ),
+			'scan_complete' => ( 0 === $cursor ),
 			'audited_links' => $audited,
+			'remaining'     => $remaining,
+			'done'          => ( 0 === $cursor && 0 === $remaining ),
 			'dashboard'     => self::get_link_audit_dashboard(),
 		);
 	}
 
 	/**
-	 * Perform HTTP status check on unchecked links (or re-verify links) in god_seo_links.
+	 * Addresses not yet checked since $since.
 	 *
-	 * @param int $limit Max links to check in one batch.
-	 * @return int Number of links checked.
+	 * @param string $since Site-local MySQL datetime.
+	 * @return int
 	 */
-	public static function audit_unchecked_links( $limit = 35 ) {
+	private static function count_due( $since ) {
+		global $wpdb;
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(DISTINCT CAST(url AS BINARY)) FROM {$wpdb->prefix}god_seo_links WHERE is_safe = 0 AND ( checked_at IS NULL OR checked_at < %s )",
+				$since
+			)
+		);
+	}
+
+	/**
+	 * Status of an own URL WordPress can answer without HTTP.
+	 *
+	 * @param string $full_url Absolute URL.
+	 * @param int    $post_id  Result of url_to_postid().
+	 * @return int 200, 404, or 0 when only a request can tell.
+	 */
+	private static function local_status( $full_url, $post_id ) {
+		if ( $post_id > 0 ) {
+			return 'publish' === get_post_status( $post_id ) ? 200 : 404;
+		}
+		return trailingslashit( $full_url ) === trailingslashit( home_url( '/' ) ) ? 200 : 0;
+	}
+
+	/**
+	 * Is the current request one of our own link checks? Signed with the site's salt,
+	 * so visitors cannot use it to hide from the 404 log or the flood limiter.
+	 *
+	 * @return bool
+	 */
+	public static function is_own_audit_request() {
+		$sent = isset( $_SERVER['HTTP_X_GOD_SEO_AUDIT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_GOD_SEO_AUDIT'] ) ) : '';
+		return '' !== $sent && hash_equals( self::audit_token(), $sent );
+	}
+
+	/**
+	 * Scheme, host and port of this site.
+	 *
+	 * @return string e.g. https://example.com
+	 */
+	private static function home_origin() {
+		$p = wp_parse_url( home_url() );
+		return $p['scheme'] . '://' . $p['host'] . ( isset( $p['port'] ) ? ':' . $p['port'] : '' );
+	}
+
+	/**
+	 * Value of the X-God-Seo-Audit header sent to this site only.
+	 *
+	 * @return string
+	 */
+	public static function audit_token() {
+		return wp_hash( 'god-seo-link-audit' );
+	}
+
+	/**
+	 * Check up to $limit distinct addresses, never-checked ones first, then the oldest results.
+	 *
+	 * @param int    $limit    Max addresses.
+	 * @param string $since    Only addresses last checked before this site-local datetime.
+	 * @param float  $deadline Stop after the address during which this microtime() passes.
+	 * @return int Number of addresses checked.
+	 */
+	public static function audit_links( $limit, $since, $deadline ) {
 		global $wpdb;
 		$table = $wpdb->prefix . 'god_seo_links';
 
 		// Ensure schema has new columns even before dbDelta runs.
 		self::ensure_link_columns();
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT id, url, link_type, is_safe FROM {$table} WHERE is_safe = 0 AND (status_code = 0 OR checked_at IS NULL) ORDER BY id DESC LIMIT %d",
+				"SELECT MIN(url) AS url, MIN(link_type) AS link_type, MIN(checked_at) AS last_check, MAX(checked_at IS NULL) AS is_new FROM {$table}
+				 WHERE is_safe = 0 AND ( checked_at IS NULL OR checked_at < %s )
+				 GROUP BY CAST(url AS BINARY)
+				 ORDER BY is_new DESC, last_check ASC
+				 LIMIT %d",
+				$since,
 				$limit
 			),
 			ARRAY_A
 		);
 
-		if ( empty( $rows ) ) {
-			// If all links were already checked, re-verify up to 15 older links.
-			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$rows = $wpdb->get_results(
-				"SELECT id, url, link_type, is_safe FROM {$table} WHERE is_safe = 0 ORDER BY checked_at ASC LIMIT 15",
-				ARRAY_A
+		$checked = 0;
+		foreach ( (array) $rows as $row ) {
+			$result = self::check_address( trim( (string) $row['url'] ), 'internal' === $row['link_type'] );
+			$wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$table} SET status_code = %d, robots_blocked = %d, checked_at = %s WHERE is_safe = 0 AND CAST(url AS BINARY) = CAST(%s AS BINARY)",
+					$result['code'],
+					$result['robots'],
+					current_time( 'mysql' ),
+					$row['url']
+				)
 			);
-		}
-
-		if ( empty( $rows ) ) {
-			return 0;
-		}
-
-		$checked_count = 0;
-		$url_cache     = array();
-
-		foreach ( $rows as $row ) {
-			$raw_url  = trim( (string) $row['url'] );
-			$full_url = ( 0 === strpos( $raw_url, '/' ) ) ? home_url( $raw_url ) : $raw_url;
-
-			if ( isset( $url_cache[ $full_url ] ) ) {
-				$res_code       = $url_cache[ $full_url ]['code'];
-				$robots_blocked = $url_cache[ $full_url ]['robots'];
-			} else {
-				$res_code       = 200;
-				$robots_blocked = 0;
-
-				if ( 'internal' === $row['link_type'] ) {
-					$pid = url_to_postid( $full_url );
-					if ( $pid > 0 ) {
-						$p_status = get_post_status( $pid );
-						$res_code = ( 'publish' === $p_status ) ? 200 : 404;
-					} elseif ( trailingslashit( $full_url ) === trailingslashit( home_url( '/' ) ) ) {
-						$res_code = 200;
-					} else {
-						$resp = God_Seo_Http_Policy::request(
-							$full_url,
-							array(
-								'method'      => 'HEAD',
-								'timeout'     => 4,
-								'redirection' => 0,
-							),
-							array( 'allow_self' => true )
-						);
-						if ( ! is_wp_error( $resp ) ) {
-							$res_code  = (int) wp_remote_retrieve_response_code( $resp );
-							$x_hdr     = wp_remote_retrieve_header( $resp, 'x-robots-tag' );
-							$x_robots  = is_array( $x_hdr ) ? implode( ', ', array_map( 'strval', $x_hdr ) ) : (string) $x_hdr;
-							if ( false !== stripos( $x_robots, 'noindex' ) || false !== stripos( $x_robots, 'none' ) ) {
-								$robots_blocked = 1;
-							}
-						} else {
-							$res_code = 404;
-						}
-					}
-				} else {
-					// External links are author-controlled: public hosts only (policy blocks private/loopback/odd ports).
-					$resp = God_Seo_Http_Policy::request(
-						$full_url,
-						array(
-							'method'      => 'HEAD',
-							'timeout'     => 4,
-							'redirection' => 0,
-							'user-agent'  => 'Mozilla/5.0 (compatible; GODSeoLinkGenius/2.2; +' . home_url( '/' ) . ')',
-						),
-						array( 'allow_self' => true )
-					);
-					if ( ! is_wp_error( $resp ) ) {
-						$res_code = (int) wp_remote_retrieve_response_code( $resp );
-						if ( 405 === $res_code || 403 === $res_code ) {
-							// Many servers block HEAD; treat 403/405 on external CDNs/Apple/etc. or fallback to GET
-							$res_code = 200;
-						}
-					} else {
-						$res_code = 404;
-					}
-				}
-
-				if ( $res_code <= 0 ) {
-					$res_code = 404;
-				}
-
-				$url_cache[ $full_url ] = array(
-					'code'   => $res_code,
-					'robots' => $robots_blocked,
-				);
+			$checked++;
+			if ( microtime( true ) >= $deadline ) {
+				break;
 			}
+		}
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-			$wpdb->update(
-				$table,
-				array(
-					'status_code'    => $res_code,
-					'robots_blocked' => $robots_blocked,
-					'checked_at'     => current_time( 'mysql' ),
-				),
-				array( 'id' => (int) $row['id'] ),
-				array( '%d', '%d', '%s' ),
-				array( '%d' )
-			);
-			$checked_count++;
+		return $checked;
+	}
+
+	/**
+	 * Find the HTTP status of one address.
+	 *
+	 * @param string $url      Link as stored.
+	 * @param bool   $internal Link to this site.
+	 * @return array code (0 = no answer), robots (0|1).
+	 */
+	private static function check_address( $url, $internal ) {
+		if ( 0 === strpos( $url, '//' ) ) {
+			$full_url = 'https:' . $url;
+		} else {
+			$full_url = 0 === strpos( $url, '/' ) ? home_url( $url ) : $url;
+		}
+		$args     = array(
+			'method'              => 'HEAD',
+			'timeout'             => 6,
+			'redirection'         => 0,
+			'limit_response_size' => 64 * KB_IN_BYTES,
+		);
+
+		if ( $internal ) {
+			$local = self::local_status( $full_url, url_to_postid( $full_url ) );
+			if ( $local > 0 ) {
+				return array( 'code' => $local, 'robots' => 0 );
+			}
+			// Not to another scheme or port of this host: that may be a different service.
+			if ( 0 === stripos( trailingslashit( $full_url ), self::home_origin() . '/' ) ) {
+				$args['headers'] = array( 'X-God-Seo-Audit' => self::audit_token() );
+			}
+		} else {
+			// External links are author-controlled: public hosts only (policy blocks private/loopback/odd ports).
+			$args['user-agent'] = 'Mozilla/5.0 (compatible; GODSeoLinkGenius/2.2; +' . home_url( '/' ) . ')';
 		}
 
-		return $checked_count;
+		$resp = God_Seo_Http_Policy::request( $full_url, $args, array( 'allow_self' => true ) );
+		if ( ! is_wp_error( $resp ) && (int) wp_remote_retrieve_response_code( $resp ) >= 400 ) {
+			// Many servers answer HEAD wrongly: only a GET proves an error.
+			$args['method'] = 'GET';
+			$resp           = God_Seo_Http_Policy::request( $full_url, $args, array( 'allow_self' => true ) );
+		}
+		if ( is_wp_error( $resp ) ) {
+			return array( 'code' => 0, 'robots' => 0 );
+		}
+
+		$robots = 0;
+		if ( $internal ) {
+			$x_hdr    = wp_remote_retrieve_header( $resp, 'x-robots-tag' );
+			$x_robots = is_array( $x_hdr ) ? implode( ', ', array_map( 'strval', $x_hdr ) ) : (string) $x_hdr;
+			$robots   = ( false !== stripos( $x_robots, 'noindex' ) || false !== stripos( $x_robots, 'none' ) ) ? 1 : 0;
+		}
+		return array( 'code' => (int) wp_remote_retrieve_response_code( $resp ), 'robots' => $robots );
 	}
 
 	/**
@@ -680,18 +771,7 @@ class God_Seo_Link_Genius {
 					);
 				}
 			}
-			// scan_post_links() runs on save_post and rebuilds rows; update matching target row(s) cleanly.
-			$wpdb->update(
-				$table,
-				array(
-					'url'         => $clean_new_url,
-					'status_code' => 200,
-					'checked_at'  => current_time( 'mysql' ),
-				),
-				array( 'post_id' => (int) $row['post_id'], 'url' => $clean_new_url ),
-				array( '%s', '%d', '%s' ),
-				array( '%d', '%s' )
-			);
+			// scan_post_links() ran on save_post: the new address is checked by the next audit.
 			return array( 'success' => true, 'message' => 'آدرس لینک در نوشته با موفقیت ویرایش شد.' );
 		}
 
@@ -713,25 +793,35 @@ class God_Seo_Link_Genius {
 		$unique_links   = (int) $wpdb->get_var( "SELECT COUNT(DISTINCT url) FROM {$table}" );
 		$working_links  = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status_code >= 200 AND status_code < 300" );
 		$redirect_links = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status_code >= 300 AND status_code < 400" );
-		$broken_links   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status_code >= 400 AND is_safe = 0" );
+		$broken_links   = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE " . self::SQL_BROKEN );
+		$no_answer      = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE " . self::SQL_NO_ANSWER );
 		$robots_blocked = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE robots_blocked = 1" );
 		$marked_safe    = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE is_safe = 1" );
-		$unchecked      = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE status_code = 0" );
+		$unchecked      = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE checked_at IS NULL AND is_safe = 0" );
 
 		$processed    = max( 0, $total_links - $unchecked );
-		$progress_pct = $total_links > 0 ? min( 100, (int) round( ( $processed / $total_links ) * 100 ) ) : 100;
+		$progress_pct = $total_links > 0 ? (int) floor( ( $processed / $total_links ) * 100 ) : 100;
 
 		$denom         = max( 1, $total_links );
 		$pct_working   = round( ( $working_links / $denom ) * 100, 1 );
 		$pct_broken    = round( ( $broken_links / $denom ) * 100, 1 );
 		$pct_redirects = round( ( $redirect_links / $denom ) * 100, 1 );
+		$pct_no_answer = round( ( $no_answer / $denom ) * 100, 1 );
 		$pct_unchecked = round( ( $unchecked / $denom ) * 100, 1 );
 
 		$broken_rows = $wpdb->get_results(
 			"SELECT l.*, p.post_title FROM {$table} l
 			 LEFT JOIN {$wpdb->posts} p ON l.post_id = p.ID
-			 WHERE l.status_code >= 400 AND l.is_safe = 0
-			 ORDER BY l.updated_at DESC LIMIT 40",
+			 WHERE " . self::SQL_BROKEN . '
+			 ORDER BY l.updated_at DESC LIMIT 40',
+			ARRAY_A
+		);
+
+		$no_answer_rows = $wpdb->get_results(
+			"SELECT l.*, p.post_title FROM {$table} l
+			 LEFT JOIN {$wpdb->posts} p ON l.post_id = p.ID
+			 WHERE " . self::SQL_NO_ANSWER . '
+			 ORDER BY l.updated_at DESC LIMIT 40',
 			ARRAY_A
 		);
 
@@ -746,7 +836,7 @@ class God_Seo_Link_Genius {
 		$unchecked_rows = $wpdb->get_results(
 			"SELECT l.*, p.post_title FROM {$table} l
 			 LEFT JOIN {$wpdb->posts} p ON l.post_id = p.ID
-			 WHERE l.status_code = 0
+			 WHERE l.checked_at IS NULL AND l.is_safe = 0
 			 ORDER BY l.id DESC LIMIT 40",
 			ARRAY_A
 		);
@@ -794,6 +884,10 @@ class God_Seo_Link_Genius {
 			'processed'      => $processed,
 			'failed'         => $broken_links,
 			'progress_pct'   => $progress_pct,
+			'complete'       => ( $total_links > 0 && 0 === $unchecked && 0 === (int) get_option( 'god_seo_link_scan_cursor', 0 ) ),
+			'no_answer'      => $no_answer,
+			'pct_no_answer'  => $pct_no_answer,
+			'no_answer_rows' => is_array( $no_answer_rows ) ? $no_answer_rows : array(),
 			'working'        => $working_links,
 			'broken'         => $broken_links,
 			'redirects'      => $redirect_links,

@@ -76,6 +76,9 @@ class God_Seo_Installer {
 			if ( class_exists( 'God_Seo_Speed_Engine' ) && version_compare( (string) $installed, '2.7.7', '<' ) && '' !== (string) $installed ) {
 				God_Seo_Speed_Engine::migrate_post_opts();
 			}
+			if ( class_exists( 'God_Seo_Monitor_404' ) ) {
+				God_Seo_Monitor_404::prune_noise();
+			}
 			update_option( 'god_seo_db_version', GOD_SEO_VERSION );
 		}
 	}
