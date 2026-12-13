@@ -407,3 +407,96 @@ god_test( '404: updating from 2.7.9 cleans the old source-map rows', function ()
 		god_assert_same( GOD_SEO_VERSION, get_option( 'god_seo_db_version' ) );
 	} );
 } );
+
+// 2.7.11: scanners send the address they ask for as its own referrer; that is not a page linking to it.
+
+/** Address on this site as a scanner writes it: without www, which the site itself may use. */
+function god_404_bare( $path ) {
+	return str_replace( '://www.', '://', home_url( $path ) );
+}
+
+god_test( '404 scanners: rows seen on a live site are split correctly', function () {
+	$bots = array(
+		'/wordpress'     => god_404_bare( '/WordPress' ),
+		'/old'           => god_404_bare( '/OLD' ),
+		'/backup'        => god_404_bare( '/BACKUP' ),
+		'/backup/'       => god_404_bare( '/backup/' ),
+		'/Site/'         => god_404_bare( '/site/' ),
+		'/2023/'         => god_404_bare( '/2023/' ),
+		'/site1/'        => god_404_bare( '/site1/' ),
+		'/v2/'           => god_404_bare( '/v2/' ),
+		'/blog2/'        => god_404_bare( '/blog2/' ),
+		'/new'           => god_404_bare( '/NEW' ),
+		'/news/'         => god_404_bare( '/news/' ),
+		'/en/'           => god_404_bare( '/en/' ),
+		'/phpinfo.php'   => god_404_bare( '/phpinfo.php' ),
+		'/test.php'      => god_404_bare( '/test.php' ),
+		'/info.php'      => '',
+		'/images/images/cache.php' => 'http://www.google.com',
+	);
+	foreach ( $bots as $uri => $ref ) {
+		god_assert_same( true, God_Seo_Monitor_404::is_probe( $uri, $ref ), $uri );
+	}
+	$real = array(
+		'/contact-us'    => '',
+		'/about-us'      => '',
+		'/product/powerology-qx-45w-gan-adapter/' => '',
+		'/uploads/image/rootimage/451/bc6f.jpg' => god_404_bare( '/uploads/image/rootimage/451/bc6f.jpg' ),
+		'/product/%DA%AF%D9%88%D8%B4%DB%8C' => god_404_bare( '/product/%DA%AF%D9%88%D8%B4%DB%8C' ),
+		'/news'          => '',
+		'/en/'           => home_url( '/' ),
+		'/backup'        => home_url( '/about/' ),
+		'/old'           => 'https://blog.example/old',
+		'/2023'          => 'https://www.google.com/',
+	);
+	foreach ( $real as $uri => $ref ) {
+		god_assert_same( false, God_Seo_Monitor_404::is_probe( $uri, $ref ), $uri );
+	}
+} );
+
+god_test( '404 scanners: only the very same address counts as its own referrer', function () {
+	god_assert_same( '', God_Seo_Monitor_404::source_page( '/x/', god_404_bare( '/X' ) ) );
+	god_assert_same( '', God_Seo_Monitor_404::source_page( '/x?a=1', home_url( '/x?a=1' ) ) );
+	god_assert_same( home_url( '/' ), God_Seo_Monitor_404::source_page( '/?p=999', home_url( '/' ) ), 'front page linking to a plain permalink' );
+	god_assert_same( home_url( '/shop/' ), God_Seo_Monitor_404::source_page( '/shop/?color=red', home_url( '/shop/' ) ) );
+	god_assert_same( 'https://blog.example/x/', God_Seo_Monitor_404::source_page( '/x/', 'https://blog.example/x/' ), 'same path on another site' );
+	god_assert_same( '', God_Seo_Monitor_404::source_page( '/x/', 'http://www.google.com' ), 'browsers always send a path' );
+	$long = '/product/' . str_repeat( '%DA%AF', 50 ) . '/';
+	god_assert_same( '', God_Seo_Monitor_404::source_page( substr( $long, 0, 250 ), substr( home_url( $long ), 0, 250 ) ), 'both cut to the column size' );
+	god_assert_same( '', God_Seo_Monitor_404::source_page( substr( $long, 0, 250 ), home_url( $long ) ), 'at logging time only the address is cut' );
+	god_assert_same( home_url( '/product/' ), God_Seo_Monitor_404::source_page( substr( $long, 0, 250 ), home_url( '/product/' ) ), 'a parent page linking to a long address' );
+	god_assert_same( false, God_Seo_Monitor_404::is_probe( '/news', substr( home_url( '/news' . $long ), 0, 250 ) ), 'a long page linking to a short address' );
+} );
+
+god_test( '404 scanners: a scanner does not replace the page known to link here', function () {
+	god_404_clean( function ( $table ) {
+		global $wpdb;
+		$ref = function () use ( $wpdb, $table ) {
+			return $wpdb->get_var( "SELECT referer FROM {$table} WHERE uri = '/news'" ); // phpcs:ignore
+		};
+		god_404_hit( '/news', home_url( '/news' ) );
+		god_assert_same( 1, God_Seo_Monitor_404::query_logs()['counts']['bot'] );
+		god_404_hit( '/news' );
+		god_assert_same( 1, God_Seo_Monitor_404::query_logs()['counts']['real'], 'a later visitor makes it a real error' );
+		god_404_hit( '/news', home_url( '/about/' ) );
+		god_404_hit( '/news', home_url( '/news' ) );
+		god_404_hit( '/news' );
+		god_assert_same( home_url( '/about/' ), $ref() );
+		god_assert_same( 1, God_Seo_Monitor_404::query_logs()['counts']['real'] );
+	} );
+} );
+
+god_test( '404 scanners: the list does not name an address as its own source page', function () {
+	god_404_clean( function ( $table ) {
+		god_404_seed( $table, array(
+			'/backup'        => array( 5, god_404_bare( '/BACKUP' ) ),
+			'/uploads/a.jpg' => array( 2, god_404_bare( '/uploads/a.jpg' ) ),
+			'/contact-us'    => array( 1, home_url( '/about/' ) ),
+		) );
+		$real = God_Seo_Monitor_404::query_logs( array( 'sort' => 'hits' ) );
+		god_assert_same( array( '', home_url( '/about/' ) ), wp_list_pluck( $real['rows'], 'referer' ) );
+		$bot = God_Seo_Monitor_404::query_logs( array( 'view' => 'bot' ) );
+		god_assert_same( array( '/backup' ), wp_list_pluck( $bot['rows'], 'uri' ) );
+		god_assert_same( '', $bot['rows'][0]['referer'] );
+	} );
+} );

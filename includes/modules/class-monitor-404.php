@@ -13,7 +13,10 @@ class God_Seo_Monitor_404 {
 	const STATIC_NOISE_RX = '/\.(?:map|ico|woff2?)$/i';
 
 	/** Paths scanners guess. Only exact paths, so e.g. /backup-charger stays a real error. */
-	const PROBE_RX = '#^/(?:(?:19|20)\d{2}|backups?|bak|bac|bk|bc|back|old|old-?(?:site|website|wp)|new-?site|main|www|site|sites|sito|sitio|website|demo|dev|test|tests|testing|tmp|temp|staging|beta|wp|wordpress|wp1|wp2|cms|administrator|phpmyadmin|pma|ads\.txt|app-ads\.txt|ai\.txt|sellers\.json|xmlrpc\.php)/?$|(?:^|/)\.(?:env|git|svn|aws|ssh|vscode|ds_store|htaccess|htpasswd)|/wp-config\.|/wlwmanifest\.xml$|\.(?:sql|bak|swp)$#i';
+	const PROBE_RX = '#^/(?:(?:19|20)\d{2}|backups?|bak|bac|bk|bc|back|old|old-?(?:site|website|wp)|new-?site|main|www|site\d?|sites|sito|sitio|website|demo|dev|test|tests|testing|tmp|temp|staging|beta|wp|wordpress|wp1|wp2|v\d|blog\d|cms|administrator|phpmyadmin|pma|ads\.txt|app-ads\.txt|ai\.txt|sellers\.json|xmlrpc\.php)/?$|(?:^|/)\.(?:env|git|svn|aws|ssh|vscode|ds_store|htaccess|htpasswd)|/wp-config\.|/(?:phpinfo|info|test|cache)\.php$|/wlwmanifest\.xml$|\.(?:sql|bak|swp)$#i';
+
+	/** Ordinary section names: a scanner only when the request also names itself as its referrer. */
+	const FORGED_PROBE_RX = '#^/(?:new|news|en|press|media|store|content|portal|home|web|blog|shop)/?$#i';
 
 	/**
 	 * Constructor.
@@ -54,7 +57,7 @@ class God_Seo_Monitor_404 {
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		$existing = $wpdb->get_row(
-			$wpdb->prepare( "SELECT id, hits FROM {$wpdb->prefix}god_seo_404_logs WHERE uri = %s LIMIT 1", $uri ),
+			$wpdb->prepare( "SELECT id, hits, referer FROM {$wpdb->prefix}god_seo_404_logs WHERE uri = %s LIMIT 1", $uri ),
 			ARRAY_A
 		);
 
@@ -64,8 +67,8 @@ class God_Seo_Monitor_404 {
 				'user_agent'  => mb_substr( $ua, 0, 250, 'UTF-8' ),
 				'accessed_at' => $now_gmt,
 			);
-			// A visit without a referrer must not erase the page we know links here.
-			if ( '' !== $referer ) {
+			// A visit without a source page must not erase the page we know links here.
+			if ( '' !== self::source_page( $uri, $referer ) || '' === self::source_page( $uri, $existing['referer'] ) ) {
 				$data['referer'] = mb_substr( $referer, 0, 250, 'UTF-8' );
 			}
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -120,6 +123,34 @@ class God_Seo_Monitor_404 {
 	}
 
 	/**
+	 * The page that links to a logged address, or '' when the referrer names none: scanners send the
+	 * requested address itself, or a bare "http://www.google.com" (browsers always send a path).
+	 *
+	 * @param string $uri     Logged URI.
+	 * @param string $referer Logged referrer.
+	 * @return string
+	 */
+	public static function source_page( $uri, $referer ) {
+		$ref = wp_parse_url( (string) $referer );
+		if ( empty( $ref['host'] ) || empty( $ref['path'] ) ) {
+			return '';
+		}
+		$ref_uri = $ref['path'] . ( isset( $ref['query'] ) ? '?' . $ref['query'] : '' );
+		$uri     = (string) $uri;
+		// The log keeps 250 characters of each: compare a cut address up to its cut, a complete one in full.
+		$len = min( strlen( $uri ), strlen( $ref_uri ) );
+		if ( ( mb_strlen( $uri, 'UTF-8' ) >= 250 && strlen( $uri ) === $len ) || ( mb_strlen( $referer, 'UTF-8' ) >= 250 && strlen( $ref_uri ) === $len ) ) {
+			$uri     = substr( $uri, 0, $len );
+			$ref_uri = substr( $ref_uri, 0, $len );
+		}
+		$norm    = function ( $u ) {
+			$parts = explode( '?', rawurldecode( (string) $u ), 2 );
+			return mb_strtolower( rtrim( $parts[0], '/' ) . ( isset( $parts[1] ) ? '?' . $parts[1] : '' ), 'UTF-8' );
+		};
+		return ( God_Seo_Http_Policy::is_own_host( $ref['host'] ) && $norm( $ref_uri ) === $norm( $uri ) ) ? '' : (string) $referer;
+	}
+
+	/**
 	 * Is this log row a scanner guessing paths? A row somebody links to (own page, Google, backlink) never is.
 	 *
 	 * @param string $uri     Logged URI.
@@ -127,7 +158,12 @@ class God_Seo_Monitor_404 {
 	 * @return bool
 	 */
 	public static function is_probe( $uri, $referer = '' ) {
-		return '' === (string) $referer && 1 === preg_match( self::PROBE_RX, self::path_of( $uri ) );
+		if ( '' !== self::source_page( $uri, $referer ) ) {
+			return false;
+		}
+		$path = self::path_of( $uri );
+		return 1 === preg_match( self::PROBE_RX, $path )
+			|| ( '' !== (string) $referer && 1 === preg_match( self::FORGED_PROBE_RX, $path ) );
 	}
 
 	/**
@@ -158,7 +194,9 @@ class God_Seo_Monitor_404 {
 		);
 		foreach ( (array) $all as $row ) {
 			if ( ! self::is_static_noise( $row['uri'] ) ) {
-				$groups[ self::is_probe( $row['uri'], $row['referer'] ) ? 'bot' : 'real' ][] = $row;
+				$group              = self::is_probe( $row['uri'], $row['referer'] ) ? 'bot' : 'real';
+				$row['referer']     = self::source_page( $row['uri'], $row['referer'] );
+				$groups[ $group ][] = $row;
 			}
 		}
 		$rows     = $groups[ 'bot' === $args['view'] ? 'bot' : 'real' ];
