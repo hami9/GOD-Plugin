@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.10
+Stable tag: 2.7.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -63,6 +63,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 5. GOD Coder workspace — managed code snippets with conditional rules and safe recovery.
 
 == Changelog ==
+
+= 2.7.11 =
+* Fixed: the 404 monitor listed most scanner probes as real errors, because scanners send the requested address as its own referring page. Existing rows are sorted correctly right after the update.
 
 = 2.7.10 =
 * Fixed: the link audit never finished and still said "Complete". It now checks every link, keeps earlier results and "safe" marks, and shows the true progress.
@@ -125,6 +128,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.11 =
+The 404 monitor now recognises scanners that fake their referring page.
 
 = 2.7.10 =
 The link audit now finishes and shows real results, and the 404 log is free of noise. Run the link audit once after updating.
