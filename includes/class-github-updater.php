@@ -20,7 +20,7 @@ class God_Seo_Github_Updater {
 	const OPTION_KEY       = 'god_seo_updater';
 	const CACHE_KEY        = 'god_seo_gh_releases_v1';
 	const DEFAULT_REPO     = 'hami9/GOD-Plugin';
-	const CACHE_TTL        = 21600; // 6 hours.
+	const CACHE_TTL        = HOUR_IN_SECONDS;
 	const ASSET_ZIP_NAME   = 'god-seo.zip';
 	const ASSET_SHA_NAME   = 'god-seo.zip.sha256';
 
@@ -39,6 +39,7 @@ class God_Seo_Github_Updater {
 			return;
 		}
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'inject_update_transient' ) );
+		add_filter( 'site_transient_update_plugins', array( __CLASS__, 'inject_known_release' ) );
 		add_filter( 'plugins_api', array( __CLASS__, 'filter_plugin_info' ), 20, 3 );
 		add_filter( 'upgrader_pre_download', array( __CLASS__, 'maybe_download_and_verify' ), 10, 4 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'normalize_extracted_folder' ), 10, 4 );
@@ -231,18 +232,34 @@ class God_Seo_Github_Updater {
 	}
 
 	/**
-	 * Fetch GitHub releases (cached for 6h unless `$force` is true).
+	 * The last GitHub answer for the configured repository, whatever its age, or null.
+	 *
+	 * @return array|null
+	 */
+	private static function remembered_releases() {
+		$s      = self::settings();
+		$cached = get_transient( self::CACHE_KEY );
+		if ( ! is_array( $cached ) || ! isset( $cached['repo'], $cached['releases'] ) || $cached['repo'] !== $s['repo'] ) {
+			return null;
+		}
+		$cached['latest'] = self::select_latest_release( $cached['releases'], $s['channel'] );
+		return $cached;
+	}
+
+	/**
+	 * Fetch GitHub releases (cached for `CACHE_TTL`, a failure for 10 minutes, unless `$force` is true).
+	 * A failed answer keeps the releases found before.
 	 *
 	 * @param bool $force Bypass transient cache.
 	 * @return array{ok:bool,checked_at:int,repo:string,releases:array,latest:array|null,error:string}
 	 */
 	public static function fetch_releases( $force = false ) {
-		$s = self::settings();
-		if ( ! $force ) {
-			$cached = get_transient( self::CACHE_KEY );
-			if ( is_array( $cached ) && isset( $cached['repo'] ) && $cached['repo'] === $s['repo'] && isset( $cached['releases'] ) ) {
-				$cached['latest'] = self::select_latest_release( $cached['releases'], $s['channel'] );
-				return $cached;
+		$s     = self::settings();
+		$known = self::remembered_releases();
+		if ( ! $force && null !== $known ) {
+			$ttl = empty( $known['ok'] ) ? 10 * MINUTE_IN_SECONDS : self::CACHE_TTL;
+			if ( time() - (int) ( $known['checked_at'] ?? 0 ) <= $ttl ) {
+				return $known;
 			}
 		}
 
@@ -270,14 +287,14 @@ class God_Seo_Github_Updater {
 			'ok'         => false,
 			'checked_at' => time(),
 			'repo'       => $s['repo'],
-			'releases'   => array(),
-			'latest'     => null,
+			'releases'   => null !== $known ? $known['releases'] : array(),
+			'latest'     => null !== $known ? $known['latest'] : null,
 			'error'      => '',
 		);
 
 		if ( is_wp_error( $res ) ) {
 			$result['error'] = 'خطا در ارتباط با GitHub API: ' . $res->get_error_message();
-			set_transient( self::CACHE_KEY, $result, 10 * MINUTE_IN_SECONDS );
+			set_transient( self::CACHE_KEY, $result, WEEK_IN_SECONDS );
 			return $result;
 		}
 
@@ -285,14 +302,14 @@ class God_Seo_Github_Updater {
 		if ( 200 !== $code ) {
 			$hint            = 403 === $code ? ' (احتمال محدودیت نرخ GitHub — می‌توانید توکن اختیاری وارد کنید)' : ( 404 === $code ? ' (مخزن یافت نشد یا خصوصی است)' : '' );
 			$result['error'] = sprintf( 'پاسخ ناموفق از GitHub API (HTTP %d)%s', $code, $hint );
-			set_transient( self::CACHE_KEY, $result, 10 * MINUTE_IN_SECONDS );
+			set_transient( self::CACHE_KEY, $result, WEEK_IN_SECONDS );
 			return $result;
 		}
 
 		$decoded = json_decode( (string) wp_remote_retrieve_body( $res ), true );
 		if ( ! is_array( $decoded ) ) {
 			$result['error'] = 'پاسخ JSON معتبر از GitHub دریافت نشد.';
-			set_transient( self::CACHE_KEY, $result, 10 * MINUTE_IN_SECONDS );
+			set_transient( self::CACHE_KEY, $result, WEEK_IN_SECONDS );
 			return $result;
 		}
 
@@ -301,7 +318,7 @@ class God_Seo_Github_Updater {
 		$result['releases'] = $releases;
 		$result['latest']   = self::select_latest_release( $releases, $s['channel'] );
 
-		set_transient( self::CACHE_KEY, $result, self::CACHE_TTL );
+		set_transient( self::CACHE_KEY, $result, WEEK_IN_SECONDS );
 		return $result;
 	}
 
@@ -316,8 +333,35 @@ class God_Seo_Github_Updater {
 			return $transient;
 		}
 
-		$data = self::fetch_releases( false );
-		if ( empty( $data['ok'] ) || empty( $data['latest'] ) ) {
+		// "Check again" on the Updates screen means now. WordPress saves this list twice per check, so ask GitHub only once.
+		// phpcs:ignore WordPress.Security.NonceVerification
+		$again = ! empty( $_GET['force-check'] ) && current_user_can( 'update_plugins' );
+		$known = $again ? self::remembered_releases() : null;
+		return self::with_release( $transient, self::fetch_releases( $again && ( null === $known || time() - (int) ( $known['checked_at'] ?? 0 ) >= MINUTE_IN_SECONDS ) ) );
+	}
+
+	/**
+	 * Show a release the plugin already knows about without waiting for the next WordPress check. Never asks GitHub.
+	 *
+	 * @param object|false $transient WordPress update_plugins transient.
+	 * @return object|false
+	 */
+	public static function inject_known_release( $transient ) {
+		if ( ! is_object( $transient ) || empty( $transient->checked ) ) {
+			return $transient;
+		}
+		return self::with_release( $transient, self::remembered_releases() );
+	}
+
+	/**
+	 * Put our newest release into the update list.
+	 *
+	 * @param object     $transient WordPress update_plugins transient.
+	 * @param array|null $data      Result of fetch_releases().
+	 * @return object
+	 */
+	private static function with_release( $transient, $data ) {
+		if ( empty( $data['latest'] ) ) {
 			return $transient;
 		}
 
@@ -756,8 +800,8 @@ class God_Seo_Github_Updater {
 	 */
 	public static function handle_action( $action, $args ) {
 		if ( 'updater_check' === $action ) {
-			self::clear_cache();
 			$data = self::fetch_releases( true );
+			delete_site_transient( 'update_plugins' );
 			wp_update_plugins();
 			if ( empty( $data['ok'] ) ) {
 				return array( 'ok' => false, 'refresh' => true, 'message' => (string) $data['error'] );
