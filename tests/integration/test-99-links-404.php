@@ -500,3 +500,46 @@ god_test( '404 scanners: the list does not name an address as its own source pag
 		god_assert_same( '', $bot['rows'][0]['referer'] );
 	} );
 } );
+
+// 2.7.12: scans for secret files, server tools and other CMSs, taken from all 638 "real" rows of a live log.
+
+god_test( '404 scanners: secret files, server tools and other CMSs are scans', function () {
+	$scans = array(
+		'/credentials.json', '/docker-compose.yml', '/config/database.yml', '/debug.php', '/server-status.php', '/app/etc/env.php',
+		'/storage/logs/laravel.log', '/server.key', '/settings.py', '/secrets.toml', '/config/master.key', '/config.xml',
+		'/.npmrc', '/.bash_history', '/.claude/agents/', '/.vault-token', '/.well-knownold/', '/.streamlit/secrets.toml', '/sub/.env.production',
+		'/wp-content/plugins/ninja-forms/', '/wp-content/mu-plugins/', '/wp-admin/meta/', '/wp-includes/random_compat/',
+		'/wp-content/plugins/apikey/apikey.php?test=1', '/plugins/content/apismtp/apismtp.php.suspected',
+		'/administrator/components/com_zoo/zoo.xml', '/components/com_fabrik/', '/modules/mod_simplefileuploadv1.3/elements',
+		'/actuator/health', '/actuator', '/_ignition/execute-solution', '/_profiler/phpinfo', '/vendor/phpunit/phpunit/src/Util/PHP/', '/vault/v1/secret/', '/CVS/Root',
+		'/api/v1/config/', '/api/settings', '/api/admin/settings/email', '/api/session/properties', '/admin/settings/smtp', '/admin/uploads/images/',
+		'/aws/credentials', '/bedrock-api-key.txt', '/id_rsa', '/secrets', '/server-info', '/Dockerfile', '/application.properties',
+		'/assets/', '/vendor/', '/Public/', '/upload/image/', '/images/stories/', '/sites/default/files/', '/ALFA_DATA/',
+		'/www.zip', '/public_html.zip', '/dump.zip',
+	);
+	foreach ( $scans as $uri ) {
+		god_assert_same( true, God_Seo_Monitor_404::is_probe( $uri ), $uri );
+	}
+	// Scanners also name the front page as their referrer; nothing ever links to these files.
+	god_assert_same( true, God_Seo_Monitor_404::is_probe( '/aws.env', home_url( '/' ) ) );
+	god_assert_same( true, God_Seo_Monitor_404::is_probe( '/.flaskenv', home_url( '/' ) ) );
+} );
+
+god_test( '404 scanners: pages, shop addresses and old-platform links stay real errors', function () {
+	$real = array(
+		'/contact-us', '/login', '/admin', '/home', '/support', '/tamas/', '/repairs/', '/search?q=linex', '/category/news/page/2/',
+		'/product/hdci-wallet-case-for-iphone-17-2', '/product/%DA%AF%D9%88%D8%B4%DB%8C', '/product/secrets', '/product/config', '/blog/api-key',
+		'/online/index.html?t=1770681600020', '/online/tamas.html', '/online/images/logo.png', '/uploads/image/rootimage/451/bc6f.jpg',
+		'/page03.aspx?codea=1', '/Default.aspx', '/vendor/acme', '/telescope/', '/shop/.925-silver', '/product.php?id=5', '/sitemap_index.xml', '/page-sitemap.xml', '/llms-full.txt',
+		'/files/manual.zip', '/wp-content/uploads/2026/catalog.pdf', '/.well-known/assetlinks.json', '/assets-guide/', '/api-docs',
+	);
+	foreach ( $real as $uri ) {
+		god_assert_same( false, God_Seo_Monitor_404::is_probe( $uri ), $uri );
+	}
+	// A page that links to it makes it a real error.
+	$page = home_url( '/about/' );
+	foreach ( array( '/manifest.json', '/old-form.php', '/assets/', '/wp-content/themes/shop/data.json', '/www.zip' ) as $uri ) {
+		god_assert_same( false, God_Seo_Monitor_404::is_probe( $uri, $page ), $uri . ' linked from a page' );
+	}
+	god_assert_same( false, God_Seo_Monitor_404::is_probe( '/old-form.php', 'https://www.google.com/' ) );
+} );

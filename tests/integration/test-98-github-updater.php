@@ -139,3 +139,113 @@ god_test( 'Updater: settings validation, token masking/persistence, release pars
 		update_option( God_Seo_Github_Updater::OPTION_KEY, $orig, false );
 	}
 } );
+
+// 2.7.12: a new release must show up without waiting for a six-hour-old answer.
+
+/** Run $fn with the GitHub API answering "latest is v9.8.0"; returns how many times it was asked. */
+function god_updater_mock( $fn ) {
+	$calls = 0;
+	$mock  = function ( $pre, $args, $url ) use ( &$calls ) {
+		if ( false === strpos( $url, 'api.github.com' ) ) {
+			return $pre;
+		}
+		$calls++;
+		$body = array( array( 'tag_name' => 'v9.8.0', 'draft' => false, 'prerelease' => false, 'zipball_url' => 'https://api.github.com/repos/hami9/GOD-Plugin/zipball/v9.8.0', 'assets' => array() ) );
+		return array( 'headers' => array(), 'body' => wp_json_encode( $body ), 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+	};
+	add_filter( 'pre_http_request', $mock, 10, 3 );
+	try {
+		$fn();
+	} finally {
+		remove_filter( 'pre_http_request', $mock, 10 );
+		delete_transient( God_Seo_Github_Updater::CACHE_KEY );
+		unset( $_GET['force-check'] );
+	}
+	return $calls;
+}
+
+/** Remember an answer, $age seconds old, in which the installed version was still the latest. */
+function god_updater_old_answer( $age ) {
+	$rel = God_Seo_Github_Updater::parse_releases_payload( array( array( 'tag_name' => 'v' . GOD_SEO_VERSION, 'zipball_url' => 'https://api.github.com/repos/hami9/GOD-Plugin/zipball/x' ) ), 'hami9/GOD-Plugin' );
+	set_transient(
+		God_Seo_Github_Updater::CACHE_KEY,
+		array( 'ok' => true, 'checked_at' => time() - $age, 'repo' => God_Seo_Github_Updater::settings()['repo'], 'releases' => $rel, 'latest' => $rel[0], 'error' => '' ),
+		6 * HOUR_IN_SECONDS
+	);
+}
+
+function god_updater_checked() {
+	return (object) array( 'checked' => array( GOD_SEO_BASENAME => GOD_SEO_VERSION ) );
+}
+
+god_test( 'Updater freshness: "Check again" on the Updates screen asks GitHub, once', function () {
+	god_as_user( 'administrator' );
+	$calls = god_updater_mock( function () {
+		god_updater_old_answer( 600 );
+		$plain = God_Seo_Github_Updater::inject_update_transient( god_updater_checked() );
+		god_assert( empty( $plain->response[ GOD_SEO_BASENAME ] ), 'a normal check uses the remembered answer' );
+
+		$_GET['force-check'] = '1';
+		God_Seo_Github_Updater::inject_update_transient( god_updater_checked() );
+		$again = God_Seo_Github_Updater::inject_update_transient( god_updater_checked() );
+		god_assert_same( '9.8.0', $again->response[ GOD_SEO_BASENAME ]->new_version );
+	} );
+	god_assert_same( 1, $calls, 'WordPress saves the list twice per check; GitHub is asked once' );
+} );
+
+god_test( 'Updater freshness: an answer older than an hour is asked again', function () {
+	$calls = god_updater_mock( function () {
+		god_updater_old_answer( HOUR_IN_SECONDS + 5 );
+		god_assert_same( '9.8.0', God_Seo_Github_Updater::fetch_releases()['latest']['version'] );
+		god_updater_old_answer( HOUR_IN_SECONDS - 60 );
+		god_assert_same( GOD_SEO_VERSION, God_Seo_Github_Updater::fetch_releases()['latest']['version'] );
+	} );
+	god_assert_same( 1, $calls );
+} );
+
+god_test( 'Updater freshness: a release the plugin already knows about shows on the Plugins screen', function () {
+	$keep  = get_site_transient( 'update_plugins' );
+	$calls = god_updater_mock( function () {
+		// WordPress checked before the release came out and will not check again for hours.
+		god_updater_old_answer( 0 );
+		set_site_transient( 'update_plugins', (object) array( 'last_checked' => time(), 'checked' => array( GOD_SEO_BASENAME => GOD_SEO_VERSION ), 'response' => array(), 'no_update' => array() ) );
+		god_assert( empty( get_site_transient( 'update_plugins' )->response[ GOD_SEO_BASENAME ] ) );
+
+		God_Seo_Github_Updater::fetch_releases( true );
+		god_assert_same( '9.8.0', get_site_transient( 'update_plugins' )->response[ GOD_SEO_BASENAME ]->new_version );
+
+		// Reading the list never waits for GitHub.
+		delete_transient( God_Seo_Github_Updater::CACHE_KEY );
+		get_site_transient( 'update_plugins' );
+	} );
+	set_site_transient( 'update_plugins', $keep );
+	delete_transient( God_Seo_Github_Updater::CACHE_KEY );
+	god_assert_same( 1, $calls );
+} );
+
+god_test( 'Updater freshness: a failed check never hides a release already found', function () {
+	god_as_user( 'administrator' );
+	$down  = false;
+	$limit = function ( $res, $args, $url ) use ( &$down ) {
+		return $down && false !== strpos( $url, 'api.github.com' ) ? new WP_Error( 'http_request_failed', 'offline' ) : $res;
+	};
+	add_filter( 'pre_http_request', $limit, 20, 3 );
+	try {
+		god_updater_mock( function () use ( &$down ) {
+			God_Seo_Github_Updater::fetch_releases( true );
+			$down = true;
+			$data = God_Seo_Github_Updater::fetch_releases( true );
+			god_assert_same( false, $data['ok'], 'the failure is still reported' );
+			god_assert( '' !== $data['error'] );
+			$list = God_Seo_Github_Updater::inject_update_transient( god_updater_checked() );
+			god_assert_same( '9.8.0', $list->response[ GOD_SEO_BASENAME ]->new_version );
+
+			$res = God_Seo_Github_Updater::handle_action( 'updater_check', array() );
+			god_assert_same( false, $res['ok'] );
+			$list = God_Seo_Github_Updater::inject_known_release( god_updater_checked() );
+			god_assert_same( '9.8.0', $list->response[ GOD_SEO_BASENAME ]->new_version );
+		} );
+	} finally {
+		remove_filter( 'pre_http_request', $limit, 20 );
+	}
+} );

@@ -15,6 +15,28 @@ class God_Seo_Monitor_404 {
 	/** Paths scanners guess. Only exact paths, so e.g. /backup-charger stays a real error. */
 	const PROBE_RX = '#^/(?:(?:19|20)\d{2}|backups?|bak|bac|bk|bc|back|old|old-?(?:site|website|wp)|new-?site|main|www|site\d?|sites|sito|sitio|website|demo|dev|test|tests|testing|tmp|temp|staging|beta|wp|wordpress|wp1|wp2|v\d|blog\d|cms|administrator|phpmyadmin|pma|ads\.txt|app-ads\.txt|ai\.txt|sellers\.json|xmlrpc\.php)/?$|(?:^|/)\.(?:env|git|svn|aws|ssh|vscode|ds_store|htaccess|htpasswd)|/wp-config\.|/(?:phpinfo|info|test|cache)\.php$|/wlwmanifest\.xml$|\.(?:sql|bak|swp)$#i';
 
+	/** Secret files that no page ever links to: a scan whatever the referrer says (scanners also name the front page). */
+	const SECRET_RX = '#(?:^|/)\.(?!well-known(?:/|$))[a-z_]|\.(?:env|pem|pwd|s3cfg|tfvars|tfstate|sql|bak|swp|suspected|alfa)$|/wp-config\.#i';
+
+	/** Scans for server files, admin tools and other CMSs: only when no page links to the address. */
+	const SCAN_RX = array(
+		// Source and configuration files.
+		'#\.(?:php\d?|phtml|phar|py|json|ya?ml|toml|ini|config|conf|properties|lock|db|sqlite|dist|log|key|lic|aws|mail|old|orig|save)$#i',
+		'#^/(?:wp-content|wp-includes|plugins)/.*\.php\d?$#i',
+		// Site copies left in the root.
+		'#^/(?:backups?|www|wwwroot|htdocs|public(?:_html)?|html|web|site|old|db|database|dump|archive|wp|wordpress)\.(?:zip|rar|7z|tar|t?gz)$#i',
+		// Bare folders: readers never open them, scanners look for a file list.
+		'#^/wp-(?:content|includes|admin)/(?:[^.]*/)?$#i',
+		'#^/(?:assets|template|system|modules|local|vendor|public|images|uploads?|files|js|css|components|include|includes|plugins|php|cache|alfa_data)/(?:(?:images?|stories)/)?$#i',
+		// Other systems and server tools.
+		'#^/(?:administrator|vendor/(?:phpunit|composer|laravel)|sites/default)/.#i',
+		'#^/(?:components|modules|plugins)/(?:com_|mod_|content/)#i',
+		'#^/(?:actuator|artisan|vault|cvs/root|autodiscover|dockerfile|id_rsa|phpinfo|server-(?:status|info)|wpadmin|webroot|_vti_pvt|_ignition|_profiler|_debugbar|__debug__|_environment)(?:/|$)#i',
+		'#^/admin/.#i',
+		'#^/(?:api|mail|vault)/(?:.*/)?(?:config|settings?|env|health|secrets?|credentials|version|variables|properties|email|json)(?:/|$)#i',
+		'#^/(?:config/|aws[/-]|bedrock[/-]|my/|credentials/)?(?:secrets|credentials|(?:open)?ai-?key|api-key|config\.xml)(?:\.txt|/|$)#i',
+	);
+
 	/** Ordinary section names: a scanner only when the request also names itself as its referrer. */
 	const FORGED_PROBE_RX = '#^/(?:new|news|en|press|media|store|content|portal|home|web|blog|shop)/?$#i';
 
@@ -151,19 +173,31 @@ class God_Seo_Monitor_404 {
 	}
 
 	/**
-	 * Is this log row a scanner guessing paths? A row somebody links to (own page, Google, backlink) never is.
+	 * Is this log row a scanner guessing paths? A row somebody links to (own page, Google, backlink)
+	 * never is, except for secret files.
 	 *
 	 * @param string $uri     Logged URI.
 	 * @param string $referer Logged referrer.
 	 * @return bool
 	 */
 	public static function is_probe( $uri, $referer = '' ) {
-		if ( '' !== self::source_page( $uri, $referer ) ) {
+		$path = self::path_of( $uri );
+		if ( 1 === preg_match( self::SECRET_RX, $path ) ) {
+			return true;
+		}
+		if ( '' !== self::source_page( $uri, $referer ) || 0 === strpos( $path, '/.well-known/' ) ) {
 			return false;
 		}
-		$path = self::path_of( $uri );
-		return 1 === preg_match( self::PROBE_RX, $path )
-			|| ( '' !== (string) $referer && 1 === preg_match( self::FORGED_PROBE_RX, $path ) );
+		if ( 1 === preg_match( self::PROBE_RX, $path ) || ( '' !== (string) $referer && 1 === preg_match( self::FORGED_PROBE_RX, $path ) ) ) {
+			return true;
+		}
+		foreach ( self::SCAN_RX as $i => $rx ) {
+			// An old platform's page (/product.php?id=5) carries a query; a file scan does not.
+			if ( ( 0 !== $i || $path === (string) $uri ) && 1 === preg_match( $rx, $path ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
