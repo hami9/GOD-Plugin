@@ -68,7 +68,7 @@ class God_Seo_Local_Seo {
 		$local = get_option( 'god_seo_local', array() );
 		$local = is_array( $local ) ? $local : array();
 		$type  = ! empty( $local['business_type'] ) ? $local['business_type'] : 'LocalBusiness';
-		$name  = ! empty( $local['business_name'] ) ? $local['business_name'] : get_bloginfo( 'name' );
+		$name  = God_Seo_Helper::decode_entities( ! empty( $local['business_name'] ) ? $local['business_name'] : get_bloginfo( 'name' ) );
 
 		$same_as = array();
 		foreach ( array( 'instagram_url', 'telegram_url', 'aparat_url', 'linkedin_url', 'enamad_url', 'map_url' ) as $social_key ) {

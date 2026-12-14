@@ -79,6 +79,11 @@ class God_Seo_Installer {
 			if ( class_exists( 'God_Seo_Monitor_404' ) ) {
 				God_Seo_Monitor_404::prune_noise();
 			}
+			// Rules for categories without their base are built by this plugin and stored by WordPress:
+			// drop them so the next request stores the ones of the new version.
+			if ( God_Seo_Helper::get_opt( 'god_seo_options', 'remove_category_base', 0 ) || God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_category_base', 0 ) ) {
+				delete_option( 'rewrite_rules' );
+			}
 			update_option( 'god_seo_db_version', GOD_SEO_VERSION );
 		}
 	}

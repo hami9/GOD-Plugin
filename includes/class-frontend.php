@@ -92,9 +92,31 @@ class God_Seo_Frontend {
 					return God_Seo_Helper::replace_vars( $t_title );
 				}
 			}
+		} else {
+			$shop   = self::shop_page();
+			$custom = $shop ? (string) get_post_meta( $shop->ID, '_god_seo_title', true ) : '';
+			if ( '' !== $custom ) {
+				$paged = max( 1, (int) get_query_var( 'paged' ) );
+				return God_Seo_Helper::replace_vars( $custom, $shop ) . ( $paged > 1 ? ' - صفحه ' . number_format_i18n( $paged ) : '' );
+			}
 		}
 
 		return $title;
+	}
+
+	/**
+	 * The page chosen as WooCommerce shop when its product archive is shown, else null.
+	 * WordPress treats that URL as a post type archive, so the page itself is never queried.
+	 *
+	 * @return WP_Post|null
+	 */
+	private static function shop_page() {
+		if ( is_search() || ! is_post_type_archive( 'product' ) || ! function_exists( 'wc_get_page_id' ) ) {
+			return null;
+		}
+		$id   = (int) wc_get_page_id( 'shop' );
+		$post = $id > 0 ? get_post( $id ) : null;
+		return $post instanceof WP_Post ? $post : null;
 	}
 
 	/**
@@ -240,6 +262,11 @@ class God_Seo_Frontend {
 			if ( is_post_type_archive() ) {
 				$pt_obj = get_queried_object();
 				$base   = ( $pt_obj instanceof WP_Post_Type ) ? get_post_type_archive_link( $pt_obj->name ) : '';
+				$shop   = self::shop_page();
+				if ( $shop ) {
+					$description = God_Seo_Helper::replace_vars( (string) get_post_meta( $shop->ID, '_god_seo_description', true ), $shop );
+					$og_desc     = $description;
+				}
 			} elseif ( is_author() ) {
 				$base = get_author_posts_url( (int) get_queried_object_id() );
 				if ( God_Seo_Helper::get_opt( 'god_seo_titles', 'noindex_author', 0 ) ) {

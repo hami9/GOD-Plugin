@@ -41,9 +41,10 @@ class God_Seo_Woocommerce {
 			add_filter( 'post_type_link', array( $this, 'strip_product_base_link' ), 10, 2 );
 			add_filter( 'request', array( $this, 'resolve_stripped_product_request' ), 1 );
 		}
+		// Always hooked: the request that switches the option on or off also rebuilds the rules.
+		add_filter( 'product_cat_rewrite_rules', array( $this, 'product_cat_without_base_rewrite_rules' ) );
 		if ( God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_category_base', 0 ) ) {
 			add_filter( 'term_link', array( $this, 'strip_product_cat_base_link' ), 10, 3 );
-			add_filter( 'product_cat_rewrite_rules', array( $this, 'product_cat_without_base_rewrite_rules' ) );
 			add_action( 'created_product_cat', 'flush_rewrite_rules' );
 			add_action( 'edited_product_cat', 'flush_rewrite_rules' );
 			add_action( 'delete_product_cat', 'flush_rewrite_rules' );
@@ -126,6 +127,9 @@ class God_Seo_Woocommerce {
 	 * @return array
 	 */
 	public function product_cat_without_base_rewrite_rules( $rules ) {
+		if ( ! God_Seo_Helper::get_opt( 'god_seo_options', 'wc_remove_category_base', 0 ) ) {
+			return $rules;
+		}
 		$terms = get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => false ) );
 		if ( empty( $terms ) || is_wp_error( $terms ) ) {
 			return $rules;
@@ -147,9 +151,9 @@ class God_Seo_Woocommerce {
 					$path = implode( '/', $segs ) . '/' . $path;
 				}
 			}
-			$rx                                      = preg_quote( trim( $path, '/' ), '#' );
+			$rx = God_Seo_Helper::rewrite_path_regex( $path );
 			$out[ "({$rx})/page/?([0-9]{1,})/?$" ] = 'index.php?product_cat=$matches[1]&paged=$matches[2]';
-			$out[ "({$rx})/?$" ]                     = 'index.php?product_cat=$matches[1]';
+			$out[ "({$rx})/?$" ]                   = 'index.php?product_cat=$matches[1]';
 		}
 		return $out + $rules;
 	}
@@ -420,9 +424,9 @@ class God_Seo_Woocommerce {
 			return array();
 		}
 		$permalink  = get_permalink( $post );
-		$title      = get_the_title( $post );
+		$title      = God_Seo_Helper::decode_entities( get_the_title( $post ) );
 		$desc       = get_post_meta( $post->ID, '_god_seo_description', true );
-		$desc       = ! empty( $desc ) ? God_Seo_Helper::replace_vars( $desc, $post ) : God_Seo_Helper::replace_vars( '%excerpt%', $post );
+		$desc       = God_Seo_Helper::decode_entities( God_Seo_Helper::replace_vars( ! empty( $desc ) ? $desc : '%excerpt%', $post ) );
 		$thumb_url  = get_the_post_thumbnail_url( $post, 'full' );
 
 		$product = function_exists( 'wc_get_product' ) ? wc_get_product( $post->ID ) : null;
@@ -453,7 +457,7 @@ class God_Seo_Woocommerce {
 		$fix_irr  = (bool) God_Seo_Helper::get_opt( 'god_seo_options', 'wc_fix_irr_currency', 1 );
 		$seller   = array(
 			'@type' => 'Organization',
-			'name'  => get_bloginfo( 'name' ),
+			'name'  => God_Seo_Helper::decode_entities( get_bloginfo( 'name' ) ),
 		);
 
 		$node = array(
@@ -469,7 +473,7 @@ class God_Seo_Woocommerce {
 		if ( ! empty( $brand_name ) ) {
 			$node['brand'] = array(
 				'@type' => 'Brand',
-				'name'  => $brand_name,
+				'name'  => God_Seo_Helper::decode_entities( $brand_name ),
 			);
 		}
 
@@ -567,7 +571,7 @@ class God_Seo_Woocommerce {
 		if ( class_exists( 'God_Seo_Growth_Taxonomy' ) ) {
 			$primary_cat = God_Seo_Growth_Taxonomy::primary_term( $post->ID, 'product_cat' );
 			if ( $primary_cat ) {
-				$node['category'] = implode( ' > ', wp_list_pluck( God_Seo_Growth_Taxonomy::term_path( $primary_cat ), 'name' ) );
+				$node['category'] = God_Seo_Helper::decode_entities( implode( ' > ', wp_list_pluck( God_Seo_Growth_Taxonomy::term_path( $primary_cat ), 'name' ) ) );
 			}
 		}
 		if ( ! empty( $gtin ) ) {

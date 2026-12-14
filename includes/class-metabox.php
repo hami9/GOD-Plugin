@@ -209,6 +209,10 @@ class God_Seo_Metabox {
 			$redir_type = 301;
 		}
 		$redir_url        = get_post_meta( $post->ID, '_god_seo_redirect_url', true );
+		$redir_rule       = $redir_enable ? self::stored_inline_redirect( $post->ID ) : null;
+		if ( $redir_rule && '' !== $redir_rule['target'] ) {
+			$redir_url = $redir_rule['target'];
+		}
 
 		// Schema Tab meta.
 		$schema_type      = get_post_meta( $post->ID, '_god_seo_schema_type', true );
@@ -921,6 +925,75 @@ class God_Seo_Metabox {
 	}
 
 	/**
+	 * The rule the inline redirect of a post wrote last time, or null.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return array|null array( source, target, code, own )
+	 */
+	private static function stored_inline_redirect( $post_id ) {
+		$rule = get_post_meta( $post_id, '_god_seo_redirect_rule', true );
+		if ( is_array( $rule ) && isset( $rule['source'], $rule['target'], $rule['code'], $rule['own'] ) ) {
+			return $rule;
+		}
+		// Versions before 2.7.13 did not remember the rule and removed percent codes from the saved
+		// destination, so look for the rule of this URL that looks the same after that clean-up.
+		if ( ! get_post_meta( $post_id, '_god_seo_redirect_enable', true ) || ! class_exists( 'God_Seo_Redirections' ) ) {
+			return null;
+		}
+		$source = (string) wp_parse_url( get_permalink( $post_id ), PHP_URL_PATH );
+		$code   = (int) get_post_meta( $post_id, '_god_seo_redirect_type', true );
+		$code   = $code ? $code : 301;
+		$url    = in_array( $code, array( 410, 451 ), true ) ? '' : (string) get_post_meta( $post_id, '_god_seo_redirect_url', true );
+		$row    = God_Seo_Redirections::active_exact_rule( $source );
+		if ( null === $row || $code !== (int) $row['header_code'] || ! in_array( $url, array( $row['target_url'], sanitize_textarea_field( $row['target_url'] ) ), true ) ) {
+			return null;
+		}
+		return array(
+			'source' => $source,
+			'target' => $row['target_url'],
+			'code'   => $code,
+			'own'    => 1,
+		);
+	}
+
+	/**
+	 * ID of the active rule that is exactly this one; 0 when it was deleted, changed or switched off.
+	 *
+	 * @param array $rule array( source, target, code ).
+	 * @return int
+	 */
+	private static function find_inline_rule( $rule ) {
+		$row = God_Seo_Redirections::active_exact_rule( $rule['source'] );
+		return $row && $row['target_url'] === $rule['target'] && (int) $row['header_code'] === (int) $rule['code'] ? (int) $row['id'] : 0;
+	}
+
+	/**
+	 * Create, update or switch off the redirect rule of a post. Only a rule this box wrote and
+	 * nobody changed since is ever switched off.
+	 *
+	 * @param int        $post_id Post ID.
+	 * @param array|null $old     Rule written last time (see stored_inline_redirect()).
+	 * @param array|null $wanted  Rule wanted now: array( source, target, code ), null for none.
+	 */
+	private static function sync_inline_redirect( $post_id, $old, $wanted ) {
+		$old_id = $old && $old['own'] ? self::find_inline_rule( $old ) : 0;
+
+		if ( null === $wanted ) {
+			if ( $old_id > 0 ) {
+				God_Seo_Redirections::deactivate_rule( $old_id );
+			}
+			delete_post_meta( $post_id, '_god_seo_redirect_rule' );
+			return;
+		}
+
+		// The same rule already exists and is not from this box: it stays the user's own.
+		$existing      = self::find_inline_rule( $wanted );
+		$wanted['own'] = ( 0 === $existing || $existing === $old_id ) ? 1 : 0;
+		God_Seo_Redirections::create_redirect( $wanted['source'], $wanted['target'], $wanted['code'], 'exact' );
+		update_post_meta( $post_id, '_god_seo_redirect_rule', wp_slash( $wanted ) );
+	}
+
+	/**
 	 * Save all Metabox fields when the post or WooCommerce product is saved.
 	 *
 	 * @param int     $post_id Post ID.
@@ -958,10 +1031,16 @@ class God_Seo_Metabox {
 			'god_seo_og_image'          => '_god_seo_og_image',
 			'god_seo_redirect_url'      => '_god_seo_redirect_url',
 		);
+		$url_fields  = array( 'god_seo_canonical', 'god_seo_og_image', 'god_seo_redirect_url' );
+
+		$old_redirect = self::stored_inline_redirect( $post_id );
 
 		foreach ( $text_fields as $input_key => $meta_key ) {
 			if ( isset( $_POST[ $input_key ] ) ) {
-				update_post_meta( $post_id, $meta_key, sanitize_textarea_field( wp_unslash( $_POST[ $input_key ] ) ) );
+				$value = wp_unslash( $_POST[ $input_key ] );
+				// sanitize_textarea_field() removes percent codes, which are the Persian letters of a URL.
+				$value = in_array( $input_key, $url_fields, true ) ? esc_url_raw( trim( (string) $value ), array( 'http', 'https' ) ) : sanitize_textarea_field( $value );
+				update_post_meta( $post_id, $meta_key, $value );
 			}
 		}
 
@@ -1022,17 +1101,23 @@ class God_Seo_Metabox {
 			}
 		}
 
-		// Create/update redirection rule in Redirections table if inline redirect toggle is active.
-		if ( ! empty( $_POST['god_seo_redirect_enable'] ) && class_exists( 'God_Seo_Redirections' ) ) {
+		// Keep the rule in the Redirections table in step with the inline redirect toggle.
+		if ( class_exists( 'God_Seo_Redirections' ) ) {
+			$wanted = null;
 			$r_type = isset( $_POST['god_seo_redirect_type'] ) ? (int) $_POST['god_seo_redirect_type'] : 301;
 			if ( ! in_array( $r_type, array( 301, 302, 307, 308, 410, 451 ), true ) ) {
 				$r_type = 301;
 			}
 			$r_dest = isset( $_POST['god_seo_redirect_url'] ) ? esc_url_raw( wp_unslash( $_POST['god_seo_redirect_url'] ), array( 'http', 'https' ) ) : '';
 			$source = wp_parse_url( get_permalink( $post_id ), PHP_URL_PATH );
-			if ( ! empty( $source ) && ( ! empty( $r_dest ) || in_array( $r_type, array( 410, 451 ), true ) ) ) {
-				God_Seo_Redirections::create_redirect( $source, $r_dest, $r_type, 'exact' );
+			if ( ! empty( $_POST['god_seo_redirect_enable'] ) && ! empty( $source ) && ( ! empty( $r_dest ) || in_array( $r_type, array( 410, 451 ), true ) ) ) {
+				$wanted = array(
+					'source' => $source,
+					'target' => in_array( $r_type, array( 410, 451 ), true ) ? '' : $r_dest,
+					'code'   => $r_type,
+				);
 			}
+			self::sync_inline_redirect( $post_id, $old_redirect, $wanted );
 		}
 
 		// Save Custom Permalink Slug from Snippet Editor, only when the user edited this box.

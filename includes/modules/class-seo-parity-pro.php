@@ -26,11 +26,13 @@ class God_Seo_Parity_Pro {
 
 		if ( God_Seo_Helper::get_opt( 'god_seo_options', 'remove_category_base', 0 ) ) {
 			add_filter( 'category_link', array( __CLASS__, 'strip_category_base_link' ), 10, 2 );
-			add_filter( 'category_rewrite_rules', array( __CLASS__, 'category_without_base_rewrite_rules' ) );
 			add_action( 'created_category', 'flush_rewrite_rules' );
 			add_action( 'edited_category', 'flush_rewrite_rules' );
 			add_action( 'delete_category', 'flush_rewrite_rules' );
 		}
+
+		// Always hooked: the request that switches the option on or off also rebuilds the rules.
+		add_filter( 'category_rewrite_rules', array( __CLASS__, 'category_without_base_rewrite_rules' ) );
 
 		// Google OAuth callback handler in wp-admin.
 		if ( is_admin() ) {
@@ -129,6 +131,9 @@ class God_Seo_Parity_Pro {
 	 * @return array
 	 */
 	public static function category_without_base_rewrite_rules( $rules ) {
+		if ( ! God_Seo_Helper::get_opt( 'god_seo_options', 'remove_category_base', 0 ) ) {
+			return $rules;
+		}
 		$categories = get_categories( array( 'hide_empty' => false ) );
 		if ( empty( $categories ) || is_wp_error( $categories ) ) {
 			return $rules;
@@ -142,7 +147,7 @@ class God_Seo_Parity_Pro {
 					$nicename = $parents . $nicename;
 				}
 			}
-			$slug_rx                                       = preg_quote( trim( $nicename, '/' ), '#' );
+			$slug_rx = God_Seo_Helper::rewrite_path_regex( $nicename );
 			$out[ "({$slug_rx})/(?:feed/)?(feed|rdf|rss|rss2|atom)/?$" ] = 'index.php?category_name=$matches[1]&feed=$matches[2]';
 			$out[ "({$slug_rx})/page/?([0-9]{1,})/?$" ]                 = 'index.php?category_name=$matches[1]&paged=$matches[2]';
 			$out[ "({$slug_rx})/?$" ]                                   = 'index.php?category_name=$matches[1]';
@@ -660,11 +665,41 @@ class God_Seo_Parity_Pro {
 	}
 
 	/**
-	 * Obtain valid access token, refreshing automatically when expired.
+	 * Error text of a Google API answer, or '' when the call worked.
 	 *
+	 * @param array|WP_Error $res HTTP response.
 	 * @return string
 	 */
-	public static function get_valid_access_token() {
+	private static function google_error( $res ) {
+		if ( is_wp_error( $res ) ) {
+			return $res->get_error_message();
+		}
+		$code = (int) wp_remote_retrieve_response_code( $res );
+		$body = json_decode( (string) wp_remote_retrieve_body( $res ), true );
+		if ( 200 === $code && is_array( $body ) && empty( $body['error'] ) ) {
+			return '';
+		}
+		$msg = '';
+		if ( is_array( $body ) ) {
+			if ( isset( $body['error_description'] ) && is_string( $body['error_description'] ) ) {
+				$msg = $body['error_description'];
+			} elseif ( isset( $body['error']['message'] ) && is_string( $body['error']['message'] ) ) {
+				$msg = $body['error']['message'];
+			} elseif ( isset( $body['error'] ) && is_string( $body['error'] ) ) {
+				$msg = $body['error'];
+			}
+		}
+		$msg = sanitize_text_field( $msg );
+		return '' !== $msg ? sprintf( '%s (HTTP %d)', $msg, $code ) : sprintf( 'پاسخ نامعتبر گوگل (HTTP %d)', $code );
+	}
+
+	/**
+	 * Obtain valid access token, refreshing automatically when expired.
+	 *
+	 * @param string $error Set to the error of Google when refreshing fails.
+	 * @return string
+	 */
+	public static function get_valid_access_token( &$error = '' ) {
 		$cfg = self::get_google_oauth_config();
 		if ( ! empty( $cfg['access_token'] ) && (int) $cfg['expires_at'] > time() ) {
 			return (string) $cfg['access_token'];
@@ -685,7 +720,8 @@ class God_Seo_Parity_Pro {
 				),
 			)
 		);
-		if ( is_wp_error( $res ) ) {
+		$error = self::google_error( $res );
+		if ( '' !== $error ) {
 			return '';
 		}
 		$body = json_decode( (string) wp_remote_retrieve_body( $res ), true );
@@ -708,9 +744,15 @@ class God_Seo_Parity_Pro {
 	 * @return array{ok:bool,synced_keywords:int,ga4:array,message:string}
 	 */
 	public static function sync_google_search_console_and_ga4( $days = 28 ) {
-		$token = self::get_valid_access_token();
+		$error = '';
+		$token = self::get_valid_access_token( $error );
 		if ( '' === $token ) {
-			return array( 'ok' => false, 'synced_keywords' => 0, 'ga4' => array(), 'message' => 'ابتدا اتصال Google OAuth2 را برقرار کنید.' );
+			return array(
+				'ok'              => false,
+				'synced_keywords' => 0,
+				'ga4'             => array(),
+				'message'         => '' !== $error ? 'اتصال به گوگل تمدید نشد؛ دوباره متصل شوید. پاسخ گوگل: ' . $error : 'ابتدا اتصال Google OAuth2 را برقرار کنید.',
+			);
 		}
 		$cfg   = self::get_google_oauth_config();
 		$site  = ! empty( $cfg['gsc_site_url'] ) ? $cfg['gsc_site_url'] : home_url( '/' );
@@ -739,7 +781,11 @@ class God_Seo_Parity_Pro {
 			)
 		);
 
-		if ( ! is_wp_error( $res ) && 200 === (int) wp_remote_retrieve_response_code( $res ) ) {
+		$errors    = array();
+		$gsc_error = self::google_error( $res );
+		if ( '' !== $gsc_error ) {
+			$errors[] = 'Search Console: ' . $gsc_error;
+		} else {
 			$data = json_decode( (string) wp_remote_retrieve_body( $res ), true );
 			if ( ! empty( $data['rows'] ) && is_array( $data['rows'] ) ) {
 				foreach ( $data['rows'] as $row ) {
@@ -784,7 +830,11 @@ class God_Seo_Parity_Pro {
 					),
 				)
 			);
-			if ( ! is_wp_error( $ga_res ) && 200 === (int) wp_remote_retrieve_response_code( $ga_res ) ) {
+			$ga_error = self::google_error( $ga_res );
+			if ( '' !== $ga_error ) {
+				$errors[]    = 'GA4: ' . $ga_error;
+				$ga4_summary = null; // Keep the numbers of the last good sync.
+			} else {
 				$ga_data = json_decode( (string) wp_remote_retrieve_body( $ga_res ), true );
 				$vals    = isset( $ga_data['rows'][0]['metricValues'] ) ? $ga_data['rows'][0]['metricValues'] : array();
 				$ga4_summary = array(
@@ -795,12 +845,22 @@ class God_Seo_Parity_Pro {
 			}
 		}
 
-		self::save_google_oauth_config(
-			array(
-				'last_sync'   => current_time( 'mysql' ),
-				'ga4_summary' => $ga4_summary,
-			)
-		);
+		$save = null !== $ga4_summary ? array( 'ga4_summary' => $ga4_summary ) : array();
+		if ( ! $errors ) {
+			$save['last_sync'] = current_time( 'mysql' );
+		}
+		if ( $save ) {
+			self::save_google_oauth_config( $save );
+		}
+
+		if ( $errors ) {
+			return array(
+				'ok'              => false,
+				'synced_keywords' => $synced,
+				'ga4'             => null !== $ga4_summary ? $ga4_summary : array(),
+				'message'         => 'همگام‌سازی کامل نشد. پاسخ گوگل: ' . implode( ' | ', $errors ),
+			);
+		}
 
 		return array(
 			'ok'              => true,
