@@ -81,6 +81,44 @@ class God_Seo_Helper {
 	}
 
 	/**
+	 * Tidy text that visitors and search engines see: Arabic yeh/kaf become Persian and whitespace
+	 * is cleaned. Hamza letters (رئیس، مسئول) and digits stay as written; use normalize_persian()
+	 * only to compare text.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	public static function tidy_persian_output( $text ) {
+		$text = str_replace( array( 'ي', 'ك' ), array( 'ی', 'ک' ), (string) $text );
+		// A repeated half-space (ZWNJ) becomes one.
+		$tidy = preg_replace( array( '/\x{200C}+/u', '/\s+/u' ), array( "\xE2\x80\x8C", ' ' ), trim( $text ) );
+		return is_string( $tidy ) ? $tidy : $text;
+	}
+
+	/**
+	 * Text for JSON-LD: WordPress stores and filters titles as HTML (&#038;, &#8220;, &amp;), but a
+	 * JSON string is plain text. Escape the result before printing it as HTML.
+	 *
+	 * @param string $text Text with HTML entities.
+	 * @return string
+	 */
+	public static function decode_entities( $text ) {
+		return html_entity_decode( (string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	}
+
+	/**
+	 * Regular expression for a term path (slug or parent/child) in a rewrite rule. WordPress stores
+	 * non-Latin slugs percent-encoded in lowercase, while browsers send uppercase; it also tests every
+	 * rule against the decoded request, so the decoded slug matches all spellings.
+	 *
+	 * @param string $path Slug path.
+	 * @return string
+	 */
+	public static function rewrite_path_regex( $path ) {
+		return preg_quote( rawurldecode( trim( (string) $path, '/' ) ), '#' );
+	}
+
+	/**
 	 * Count ZWNJ-tolerant occurrences of a focus keyword inside Persian/English text.
 	 * Matches "می‌شود", "می شود", and "میشود" equivalently!
 	 *
@@ -269,7 +307,7 @@ class God_Seo_Helper {
 
 		$output = str_replace( array_keys( $replacements ), array_values( $replacements ), $template );
 		if ( self::get_opt( 'god_seo_options', 'convert_arabic_chars', 1 ) ) {
-			$output = self::normalize_persian( $output, false );
+			$output = self::tidy_persian_output( $output );
 		} else {
 			$output = preg_replace( '/\s+/u', ' ', trim( $output ) );
 		}

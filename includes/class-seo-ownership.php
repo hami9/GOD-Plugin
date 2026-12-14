@@ -200,14 +200,24 @@ class God_Seo_Ownership {
 	}
 
 	/**
-	 * May this post be listed in an XML sitemap? (indexable AND canonical to itself)
+	 * May this post be listed in an XML sitemap? (indexable, canonical to itself and not redirected)
 	 *
 	 * @param int|WP_Post $post Post.
 	 * @return bool
 	 */
 	public static function post_in_sitemap( $post ) {
 		$state = self::post_index_state( $post );
-		return $state['indexable'] && $state['self_canonical'];
+		return $state['indexable'] && $state['self_canonical'] && ! self::is_redirected( (string) get_permalink( $post ) );
+	}
+
+	/**
+	 * Does an active rule of the Redirections module redirect this URL?
+	 *
+	 * @param string $url URL on this site.
+	 * @return bool
+	 */
+	private static function is_redirected( $url ) {
+		return class_exists( 'God_Seo_Redirections' ) && god_seo()->modules->is_active( 'redirections' ) && God_Seo_Redirections::url_is_redirected( $url );
 	}
 
 	/**
@@ -258,7 +268,8 @@ class God_Seo_Ownership {
 	}
 
 	/**
-	 * Compare two URLs ignoring scheme and trailing slash.
+	 * Compare two URLs ignoring scheme, trailing slash and how non-ASCII characters are
+	 * written (raw "م", "%D9%85" and "%d9%85" are the same character).
 	 *
 	 * @param string $a URL.
 	 * @param string $b URL.
@@ -266,7 +277,14 @@ class God_Seo_Ownership {
 	 */
 	public static function same_url( $a, $b ) {
 		$norm = function ( $u ) {
-			return rtrim( preg_replace( '#^https?://#i', '', trim( (string) $u ) ), '/' );
+			$u = preg_replace_callback(
+				'/%[0-9a-f]{2}|[\x80-\xFF]/i',
+				function ( $m ) {
+					return strtoupper( 1 === strlen( $m[0] ) ? rawurlencode( $m[0] ) : $m[0] );
+				},
+				trim( (string) $u )
+			);
+			return rtrim( preg_replace( '#^https?://#i', '', $u ), '/' );
 		};
 		return '' !== $norm( $a ) && $norm( $a ) === $norm( $b );
 	}

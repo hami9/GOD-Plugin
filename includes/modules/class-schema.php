@@ -221,8 +221,8 @@ class God_Seo_Schema {
 			'@type'           => 'WebSite',
 			'@id'             => home_url( '/#website' ),
 			'url'             => home_url( '/' ),
-			'name'            => get_bloginfo( 'name' ),
-			'description'     => get_bloginfo( 'description' ),
+			'name'            => God_Seo_Helper::decode_entities( get_bloginfo( 'name' ) ),
+			'description'     => God_Seo_Helper::decode_entities( get_bloginfo( 'description' ) ),
 			'inLanguage'      => self::site_language(),
 			'potentialAction' => array(
 				'@type'       => 'SearchAction',
@@ -289,7 +289,7 @@ class God_Seo_Schema {
 						if ( is_array( $f ) && ! empty( $f['question'] ) && ! empty( $f['answer'] ) ) {
 							$faq_entities[] = array(
 								'@type'          => 'Question',
-								'name'           => wp_strip_all_tags( $f['question'] ),
+								'name'           => God_Seo_Helper::decode_entities( wp_strip_all_tags( $f['question'] ) ),
 								'acceptedAnswer' => array(
 									'@type' => 'Answer',
 									'text'  => wp_kses_post( $f['answer'] ),
@@ -405,8 +405,10 @@ class God_Seo_Schema {
 			// Protected content: never expose author-typed or derived text beyond the title.
 			$desc = '';
 		}
+		$title     = God_Seo_Helper::decode_entities( $title );
+		$desc      = God_Seo_Helper::decode_entities( $desc );
 		$thumb_url = get_the_post_thumbnail_url( $post, 'full' );
-		$author    = get_the_author_meta( 'display_name', $post->post_author );
+		$author    = God_Seo_Helper::decode_entities( get_the_author_meta( 'display_name', $post->post_author ) );
 
 		$node = array(
 			'@type'            => $mapped_type,
@@ -424,7 +426,7 @@ class God_Seo_Schema {
 			),
 			'author'           => array(
 				'@type' => 'Person',
-				'name'  => $author ? $author : get_bloginfo( 'name' ),
+				'name'  => $author ? $author : God_Seo_Helper::decode_entities( get_bloginfo( 'name' ) ),
 			),
 			'publisher'        => array(
 				'@id' => home_url( '/#organization' ),
@@ -497,6 +499,8 @@ class God_Seo_Schema {
 
 		$title = ! empty( $extra_item['headline'] ) ? God_Seo_Helper::replace_vars( $extra_item['headline'], $post ) : get_the_title( $post );
 		$desc  = ! empty( $extra_item['description'] ) ? God_Seo_Helper::replace_vars( $extra_item['description'], $post ) : God_Seo_Helper::replace_vars( '%excerpt%', $post );
+		$title = God_Seo_Helper::decode_entities( $title );
+		$desc  = God_Seo_Helper::decode_entities( $desc );
 
 		$node = array(
 			'@type'       => $type,
@@ -631,6 +635,9 @@ class God_Seo_Schema {
 
 		if ( count( $items ) < 2 ) {
 			return null;
+		}
+		foreach ( $items as $i => $item ) {
+			$items[ $i ]['name'] = God_Seo_Helper::decode_entities( $item['name'] );
 		}
 
 		$bc_url = home_url( '/' );

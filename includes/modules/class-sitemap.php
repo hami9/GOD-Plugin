@@ -97,16 +97,12 @@ class God_Seo_Sitemap {
 		}
 
 		$mods = function_exists( 'god_seo' ) && god_seo()->modules ? god_seo()->modules : null;
-		$cfg  = get_option( 'god_seo_sitemap', array() );
-		$cfg  = is_array( $cfg ) ? $cfg : array();
 		$allowed_route = true;
 		if ( 'news' === $route['kind'] && $mods && ! $mods->is_active( 'news-sitemap' ) ) {
 			$allowed_route = false;
 		} elseif ( 'video' === $route['kind'] && $mods && ! $mods->is_active( 'video-sitemap' ) ) {
 			$allowed_route = false;
-		} elseif ( 'post' === $route['kind'] && isset( $cfg[ 'include_' . $route['name'] ] ) && empty( $cfg[ 'include_' . $route['name'] ] ) ) {
-			$allowed_route = false;
-		} elseif ( 'taxonomy' === $route['kind'] && isset( $cfg[ 'include_' . $route['name'] ] ) && empty( $cfg[ 'include_' . $route['name'] ] ) ) {
+		} elseif ( in_array( $route['kind'], array( 'post', 'taxonomy' ), true ) && ! self::is_listed_route( $route ) ) {
 			$allowed_route = false;
 		}
 		if ( ! $allowed_route ) {
@@ -181,6 +177,52 @@ class God_Seo_Sitemap {
 	}
 
 	/**
+	 * Is this post-type/taxonomy sitemap switched on, and does this page number exist?
+	 *
+	 * @param array $route Route from resolve_route().
+	 * @return bool
+	 */
+	private static function is_listed_route( $route ) {
+		$flags = array(
+			'post'        => 'include_posts',
+			'page'        => 'include_pages',
+			'product'     => 'include_products',
+			'category'    => 'include_categories',
+			'product_cat' => 'include_categories',
+		);
+		$cfg  = get_option( 'god_seo_sitemap', array() );
+		$flag = isset( $flags[ $route['name'] ] ) ? $flags[ $route['name'] ] : '';
+		if ( '' !== $flag && is_array( $cfg ) && isset( $cfg[ $flag ] ) && empty( $cfg[ $flag ] ) ) {
+			return false;
+		}
+		if ( $route['page'] < 2 ) {
+			return true;
+		}
+		return $route['page'] <= ( 'taxonomy' === $route['kind'] ? self::taxonomy_pages( $route['name'] ) : self::post_type_pages( $route['name'] ) );
+	}
+
+	/**
+	 * Number of sitemap files of a post type (at least 1).
+	 *
+	 * @param string $post_type Post type.
+	 * @return int
+	 */
+	private static function post_type_pages( $post_type ) {
+		return max( 1, (int) ceil( self::count_listable( $post_type ) / self::items_per_page() ) );
+	}
+
+	/**
+	 * Number of sitemap files of a taxonomy (at least 1).
+	 *
+	 * @param string $taxonomy Taxonomy.
+	 * @return int
+	 */
+	private static function taxonomy_pages( $taxonomy ) {
+		$total = wp_count_terms( array( 'taxonomy' => $taxonomy, 'hide_empty' => true ) );
+		return is_wp_error( $total ) ? 1 : max( 1, (int) ceil( (int) $total / self::items_per_page() ) );
+	}
+
+	/**
 	 * Format a GMT MySQL datetime as an ISO 8601 lastmod, or '' when unusable.
 	 *
 	 * @param string $gmt post_modified_gmt value.
@@ -252,8 +294,7 @@ class God_Seo_Sitemap {
 			if ( empty( $cfg[ $flag ] ) || ! post_type_exists( $pt ) ) {
 				continue;
 			}
-			$count = self::count_listable( $pt );
-			$pages = max( 1, (int) ceil( $count / $limit ) );
+			$pages = self::post_type_pages( $pt );
 			for ( $i = 1; $i <= $pages; $i++ ) {
 				$items[] = array(
 					home_url( '/' . $pt . ( $i > 1 ? $i : '' ) . '-sitemap.xml' ),
@@ -266,8 +307,7 @@ class God_Seo_Sitemap {
 				if ( ! taxonomy_exists( $tax ) ) {
 					continue;
 				}
-				$total = wp_count_terms( array( 'taxonomy' => $tax, 'hide_empty' => true ) );
-				$pages = is_wp_error( $total ) ? 1 : max( 1, (int) ceil( (int) $total / $limit ) );
+				$pages = self::taxonomy_pages( $tax );
 				$last  = self::newest_lastmod(
 					array(
 						'post_type' => $pt,

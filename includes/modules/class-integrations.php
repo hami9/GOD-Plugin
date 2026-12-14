@@ -181,8 +181,8 @@ class God_Seo_Integrations {
 				'@type'      => 'QAPage',
 				'mainEntity' => array(
 					'@type'       => 'Question',
-					'name'        => get_the_title( $topic_id ),
-					'text'        => wp_strip_all_tags( get_post_field( 'post_content', $topic_id ) ),
+					'name'        => God_Seo_Helper::decode_entities( get_the_title( $topic_id ) ),
+					'text'        => God_Seo_Helper::decode_entities( wp_strip_all_tags( get_post_field( 'post_content', $topic_id ) ) ),
 					'answerCount' => function_exists( 'bbp_get_topic_reply_count' ) ? (int) bbp_get_topic_reply_count( $topic_id ) : 0,
 				),
 			);

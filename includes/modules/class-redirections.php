@@ -36,6 +36,29 @@ class God_Seo_Redirections {
 	private static $counting_hit = false;
 
 	/**
+	 * Active rules of this request with their decoded source path: a sitemap checks every post against them.
+	 *
+	 * @var array|null
+	 */
+	private static $prepared_rules = null;
+
+	/**
+	 * Active rules, each with its decoded source path in "path".
+	 *
+	 * @return array
+	 */
+	private static function get_prepared_rules() {
+		if ( null === self::$prepared_rules ) {
+			$rules = self::get_active_rules();
+			foreach ( $rules as $i => $rule ) {
+				$rules[ $i ]['path'] = '/' . ltrim( untrailingslashit( rawurldecode( (string) wp_parse_url( trim( (string) $rule['source_url'] ), PHP_URL_PATH ) ) ), '/' );
+			}
+			self::$prepared_rules = $rules;
+		}
+		return self::$prepared_rules;
+	}
+
+	/**
 	 * Active rules, cached in a transient (invalidated on any write to the redirections table).
 	 *
 	 * @return array
@@ -58,6 +81,7 @@ class God_Seo_Redirections {
 	 * Drop the cached rule set.
 	 */
 	public static function flush_rules_cache() {
+		self::$prepared_rules = null;
 		delete_transient( self::RULES_CACHE_KEY );
 	}
 
@@ -89,20 +113,55 @@ class God_Seo_Redirections {
 			return;
 		}
 
-		$clean_path = '/' . ltrim( untrailingslashit( rawurldecode( $path ) ), '/' );
-		$full_url   = home_url( $raw_uri );
+		$full_url = home_url( $raw_uri );
+		$match    = self::match_request( $path, $full_url );
 
-		global $wpdb;
-		$table = $wpdb->prefix . 'god_seo_redirections';
-		$rules = self::get_active_rules();
+		if ( null !== $match ) {
+			list( $rule, $final_dest ) = $match;
+			$code = (int) $rule['header_code'];
 
-		if ( empty( $rules ) ) {
-			self::maybe_apply_404_fallback();
-			return;
+			// Atomic counter (the cached rule row has no live hit count).
+			global $wpdb;
+			$table              = $wpdb->prefix . 'god_seo_redirections';
+			self::$counting_hit = true;
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET hits = hits + 1, last_accessed = %s WHERE id = %d", current_time( 'mysql' ), (int) $rule['id'] ) );
+			self::$counting_hit = false;
+
+			if ( in_array( $code, array( 410, 451 ), true ) ) {
+				status_header( $code );
+				nocache_headers();
+				$msg = ( 410 === $code ) ? '۴۱۰ - این محتوا برای همیشه از سایت حذف شده است (410 Gone).' : '۴۵۱ - این محتوا به دلایل قانونی در دسترس نیست (451 Unavailable For Legal Reasons).';
+				wp_die( esc_html( $msg ), esc_html( (string) $code ), array( 'response' => absint( $code ) ) );
+			}
+
+			// Prevent infinite self-redirect loop.
+			if ( untrailingslashit( $final_dest ) === untrailingslashit( $full_url ) ) {
+				return;
+			}
+
+			wp_redirect( esc_url_raw( $final_dest ), in_array( $code, array( 301, 302, 307, 308 ), true ) ? $code : 301, 'GOD SEO Redirection' );
+			exit;
 		}
 
-		$schedules = get_option( 'god_seo_redirect_schedules', array() );
-		$now_ts    = current_time( 'timestamp' );
+		self::maybe_apply_404_fallback();
+	}
+
+	/**
+	 * First active rule (newest first, schedule respected) that applies to a request.
+	 *
+	 * @param string $path     Request path, as sent.
+	 * @param string $full_url Full request URL.
+	 * @return array|null array( rule row, destination URL )
+	 */
+	private static function match_request( $path, $full_url ) {
+		$rules = self::get_prepared_rules();
+		if ( empty( $rules ) ) {
+			return null;
+		}
+		$clean_path = '/' . ltrim( untrailingslashit( rawurldecode( $path ) ), '/' );
+		$schedules  = get_option( 'god_seo_redirect_schedules', array() );
+		$now_ts     = current_time( 'timestamp' );
 
 		foreach ( $rules as $rule ) {
 			$rid = isset( $rule['id'] ) ? (int) $rule['id'] : 0;
@@ -118,9 +177,8 @@ class God_Seo_Redirections {
 			$source     = trim( (string) $rule['source_url'] );
 			$match_type = $rule['match_type'];
 			$target     = trim( (string) $rule['target_url'] );
-			$code       = (int) $rule['header_code'];
 
-			$norm_source = '/' . ltrim( untrailingslashit( rawurldecode( (string) wp_parse_url( $source, PHP_URL_PATH ) ) ), '/' );
+			$norm_source = $rule['path'];
 			$matched     = false;
 			$final_dest  = $target;
 
@@ -152,36 +210,31 @@ class God_Seo_Redirections {
 			}
 
 			if ( $matched ) {
-				// Atomic counter (the cached rule row has no live hit count).
-				self::$counting_hit = true;
-				// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-				$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET hits = hits + 1, last_accessed = %s WHERE id = %d", current_time( 'mysql' ), (int) $rule['id'] ) );
-				self::$counting_hit = false;
-
-				if ( in_array( $code, array( 410, 451 ), true ) ) {
-					status_header( $code );
-					nocache_headers();
-					$msg = ( 410 === $code ) ? '۴۱۰ - این محتوا برای همیشه از سایت حذف شده است (410 Gone).' : '۴۵۱ - این محتوا به دلایل قانونی در دسترس نیست (451 Unavailable For Legal Reasons).';
-					wp_die( esc_html( $msg ), esc_html( (string) $code ), array( 'response' => absint( $code ) ) );
-				}
-
 				if ( empty( $final_dest ) ) {
 					$final_dest = home_url( '/' );
 				} elseif ( 0 === strpos( $final_dest, '/' ) ) {
 					$final_dest = home_url( $final_dest );
 				}
-
-				// Prevent infinite self-redirect loop.
-				if ( untrailingslashit( $final_dest ) === untrailingslashit( $full_url ) ) {
-					return;
-				}
-
-				wp_redirect( esc_url_raw( $final_dest ), in_array( $code, array( 301, 302, 307, 308 ), true ) ? $code : 301, 'GOD SEO Redirection' );
-				exit;
+				return array( $rule, $final_dest );
 			}
 		}
+		return null;
+	}
 
-		self::maybe_apply_404_fallback();
+	/**
+	 * Does one of the active rules send visitors of this URL away (or answer 410/451)?
+	 *
+	 * @param string $url Full URL on this site.
+	 * @return bool
+	 */
+	public static function url_is_redirected( $url ) {
+		$path  = (string) wp_parse_url( (string) $url, PHP_URL_PATH );
+		$match = self::match_request( '' !== $path ? $path : '/', (string) $url );
+		if ( null === $match ) {
+			return false;
+		}
+		return in_array( (int) $match[0]['header_code'], array( 410, 451 ), true )
+			|| untrailingslashit( $match[1] ) !== untrailingslashit( (string) $url );
 	}
 
 	/**
@@ -361,6 +414,15 @@ class God_Seo_Redirections {
 			$row_id = (int) $wpdb->insert_id;
 		}
 
+		self::after_rule_change();
+
+		return $row_id;
+	}
+
+	/**
+	 * Drop the cached rules and the page cache.
+	 */
+	private static function after_rule_change() {
 		self::flush_rules_cache();
 
 		if ( class_exists( 'God_Seo_Speed_Engine' ) ) {
@@ -369,7 +431,30 @@ class God_Seo_Redirections {
 		} elseif ( class_exists( 'God_Seo_Integrations' ) ) {
 			God_Seo_Integrations::purge_wp_rocket_cache();
 		}
+	}
 
-		return $row_id;
+	/**
+	 * The active exact rule of a source path, or null.
+	 *
+	 * @param string $source_url Source path.
+	 * @return array|null array( id, target_url, header_code )
+	 */
+	public static function active_exact_rule( $source_url ) {
+		global $wpdb;
+		$table = $wpdb->prefix . 'god_seo_redirections';
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT id, target_url, header_code FROM {$table} WHERE source_url = %s AND match_type = 'exact' AND status = 'active' LIMIT 1", $source_url ), ARRAY_A );
+		return is_array( $row ) ? $row : null;
+	}
+
+	/**
+	 * Switch a rule off without deleting it.
+	 *
+	 * @param int $id Rule ID.
+	 */
+	public static function deactivate_rule( $id ) {
+		global $wpdb;
+		$wpdb->update( $wpdb->prefix . 'god_seo_redirections', array( 'status' => 'inactive' ), array( 'id' => (int) $id ) );
+		self::after_rule_change();
 	}
 }

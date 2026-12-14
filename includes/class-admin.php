@@ -1212,7 +1212,7 @@ class God_Seo_Admin {
 											<tr data-id="<?php echo esc_attr( (string) $r['id'] ); ?>">
 												<th dir="ltr"><code><?php echo esc_html( $r['source_url'] ); ?></code></th>
 												<td dir="ltr"><?php echo esc_html( $r['target_url'] ? $r['target_url'] : '—' ); ?></td>
-												<td><span class="god-seo-mini-tag"><?php echo esc_html( (string) $r['header_code'] ); ?></span></td>
+												<td><span class="god-seo-mini-tag"><?php echo esc_html( (string) $r['header_code'] ); ?></span><?php if ( 'active' !== $r['status'] ) : ?> <span class="god-seo-mini-tag">غیرفعال</span><?php endif; ?></td>
 												<td><?php echo esc_html( (string) $r['hits'] ); ?></td>
 												<td><button type="button" class="god-seo-btn-sm god-seo-del-redir" data-id="<?php echo esc_attr( (string) $r['id'] ); ?>">حذف</button></td>
 											</tr>

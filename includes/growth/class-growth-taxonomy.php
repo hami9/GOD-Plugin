@@ -670,15 +670,15 @@ class God_Seo_Growth_Taxonomy {
 				'@type'    => 'ListItem',
 				'position' => $pos++,
 				'url'      => get_permalink( $p ),
-				'name'     => get_the_title( $p ),
+				'name'     => God_Seo_Helper::decode_entities( get_the_title( $p ) ),
 			);
 		}
 		$page = array(
 			'@type'       => 'CollectionPage',
 			'@id'         => $url . '#webpage',
 			'url'         => $url,
-			'name'        => self::term_title( $term ),
-			'description' => self::term_description( $term ),
+			'name'        => God_Seo_Helper::decode_entities( self::term_title( $term ) ),
+			'description' => God_Seo_Helper::decode_entities( self::term_description( $term ) ),
 			'isPartOf'    => array( '@id' => home_url( '/#website' ) ),
 			'breadcrumb'  => array( '@id' => home_url( '/' ) . '#breadcrumb' ),
 		);
@@ -694,7 +694,7 @@ class God_Seo_Growth_Taxonomy {
 			$brand = array(
 				'@type' => 'Brand',
 				'@id'   => $url . '#brand',
-				'name'  => $term->name,
+				'name'  => God_Seo_Helper::decode_entities( $term->name ),
 				'url'   => $url,
 			);
 			$logo  = (string) get_term_meta( $term->term_id, '_god_seo_brand_logo', true );
@@ -717,7 +717,7 @@ class God_Seo_Growth_Taxonomy {
 			foreach ( $faq as $qa ) {
 				$main[] = array(
 					'@type'          => 'Question',
-					'name'           => $qa[0],
+					'name'           => God_Seo_Helper::decode_entities( $qa[0] ),
 					'acceptedAnswer' => array(
 						'@type' => 'Answer',
 						'text'  => $qa[1],
