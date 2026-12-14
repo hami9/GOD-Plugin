@@ -925,6 +925,20 @@ class God_Seo_Metabox {
 	}
 
 	/**
+	 * Path of a post for a redirect rule, or '' when it has no address of its own: the link of a
+	 * draft, or of any post with plain permalinks, is "/?p=ID", and a rule for "/" is the homepage.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string
+	 */
+	private static function redirect_source( $post_id ) {
+		$path     = (string) wp_parse_url( (string) get_permalink( $post_id ), PHP_URL_PATH );
+		$home     = (string) wp_parse_url( home_url( '/' ), PHP_URL_PATH );
+		$is_front = 'page' === get_option( 'show_on_front' ) && (int) get_option( 'page_on_front' ) === (int) $post_id;
+		return untrailingslashit( $path ) === untrailingslashit( $home ) && ! $is_front ? '' : $path;
+	}
+
+	/**
 	 * The rule the inline redirect of a post wrote last time, or null.
 	 *
 	 * @param int $post_id Post ID.
@@ -940,11 +954,11 @@ class God_Seo_Metabox {
 		if ( ! get_post_meta( $post_id, '_god_seo_redirect_enable', true ) || ! class_exists( 'God_Seo_Redirections' ) ) {
 			return null;
 		}
-		$source = (string) wp_parse_url( get_permalink( $post_id ), PHP_URL_PATH );
+		$source = self::redirect_source( $post_id );
 		$code   = (int) get_post_meta( $post_id, '_god_seo_redirect_type', true );
 		$code   = $code ? $code : 301;
 		$url    = in_array( $code, array( 410, 451 ), true ) ? '' : (string) get_post_meta( $post_id, '_god_seo_redirect_url', true );
-		$row    = God_Seo_Redirections::active_exact_rule( $source );
+		$row    = '' !== $source ? God_Seo_Redirections::active_exact_rule( $source ) : null;
 		if ( null === $row || $code !== (int) $row['header_code'] || ! in_array( $url, array( $row['target_url'], sanitize_textarea_field( $row['target_url'] ) ), true ) ) {
 			return null;
 		}
@@ -1109,15 +1123,19 @@ class God_Seo_Metabox {
 				$r_type = 301;
 			}
 			$r_dest = isset( $_POST['god_seo_redirect_url'] ) ? esc_url_raw( wp_unslash( $_POST['god_seo_redirect_url'] ), array( 'http', 'https' ) ) : '';
-			$source = wp_parse_url( get_permalink( $post_id ), PHP_URL_PATH );
-			if ( ! empty( $_POST['god_seo_redirect_enable'] ) && ! empty( $source ) && ( ! empty( $r_dest ) || in_array( $r_type, array( 410, 451 ), true ) ) ) {
+			$ticked = ! empty( $_POST['god_seo_redirect_enable'] );
+			$source = self::redirect_source( $post_id );
+			if ( $ticked && '' !== $source && ( ! empty( $r_dest ) || in_array( $r_type, array( 410, 451 ), true ) ) ) {
 				$wanted = array(
 					'source' => $source,
 					'target' => in_array( $r_type, array( 410, 451 ), true ) ? '' : $r_dest,
 					'code'   => $r_type,
 				);
 			}
-			self::sync_inline_redirect( $post_id, $old_redirect, $wanted );
+			// Ticked on a post without an address (e.g. back to draft): leave the rule of its old address alone.
+			if ( ! $ticked || '' !== $source ) {
+				self::sync_inline_redirect( $post_id, $old_redirect, $wanted );
+			}
 		}
 
 		// Save Custom Permalink Slug from Snippet Editor, only when the user edited this box.

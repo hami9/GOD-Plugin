@@ -128,6 +128,79 @@ god_test( '2713 redirect: the box never switches off a rule the user made or cha
 	}
 } );
 
+god_test( '2713 redirect: a draft never creates or switches off a rule of the homepage', function () {
+	$id = wp_insert_post( array( 'post_title' => 'Draft inline', 'post_status' => 'draft' ) );
+	$on = array( 'god_seo_redirect_enable' => '1', 'god_seo_redirect_type' => '301', 'god_seo_redirect_url' => home_url( '/draft-target/' ) );
+	try {
+		god_t_metabox_save( $id, $on );
+		god_assert_same( null, god_t_2713_rule( '/' ), 'ticking the box on a draft does not redirect the homepage' );
+
+		// Same data in an old draft and in a rule the user made for the homepage.
+		delete_post_meta( $id, '_god_seo_redirect_rule' );
+		God_Seo_Redirections::create_redirect( '/', home_url( '/draft-target/' ), 301 );
+		god_t_metabox_save( $id, array_diff_key( $on, array( 'god_seo_redirect_enable' => 1 ) ) );
+		god_assert_same( 'active', god_t_2713_rule( '/' )['status'], 'homepage rule survives' );
+	} finally {
+		god_t_2713_drop_rules( array( '/' ) );
+		wp_delete_post( $id, true );
+	}
+} );
+
+god_test( '2713 redirect: turning a post into a draft keeps the redirect of its old address', function () {
+	$id  = wp_insert_post( array( 'post_title' => 'To draft', 'post_name' => 'to-draft-2713', 'post_status' => 'publish' ) );
+	$src = '/to-draft-2713/';
+	$on  = array( 'god_seo_redirect_enable' => '1', 'god_seo_redirect_type' => '301', 'god_seo_redirect_url' => home_url( '/draft-target/' ) );
+	$off = array_diff_key( $on, array( 'god_seo_redirect_enable' => 1 ) );
+	try {
+		god_t_metabox_save( $id, $on );
+		wp_update_post( array( 'ID' => $id, 'post_status' => 'draft' ) );
+		god_t_metabox_save( $id, $on );
+		god_assert_same( 'active', god_t_2713_rule( $src )['status'], 'still ticked: still redirects' );
+		god_t_metabox_save( $id, $off );
+		god_assert( 'active' !== god_t_2713_rule( $src )['status'], 'unticked as a draft: rule off' );
+	} finally {
+		god_t_2713_drop_rules( array( $src, '/' ) );
+		wp_delete_post( $id, true );
+	}
+} );
+
+god_test( '2713 redirect: every kind of rule answers real requests as before', function () {
+	$old  = '/2713-old/';
+	$all  = array( $old, '/2713-gone/', '/2713-law/', '^/2713-shop/(\\d+)$', '/2713-blog', '/2713-later/', '2713-self' );
+	$post = wp_insert_post( array( 'post_title' => 'Self', 'post_name' => '2713-self', 'post_status' => 'publish' ) );
+	delete_option( 'rewrite_rules' );
+	try {
+		God_Seo_Redirections::create_redirect( $old, '/2713-new/', 302 );
+		God_Seo_Redirections::create_redirect( '/2713-gone/', '', 410 );
+		God_Seo_Redirections::create_redirect( '/2713-law/', '', 451 );
+		God_Seo_Redirections::create_redirect( '^/2713-shop/(\\d+)$', '/product/$1/', 301, 'regex' );
+		God_Seo_Redirections::create_redirect( '/2713-blog', '/magazine/', 301, 'starts_with' );
+		God_Seo_Redirections::create_redirect( '2713-self', home_url( '/2713-self/' ), 301, 'contains' );
+		$later = God_Seo_Redirections::create_redirect( '/2713-later/', '/x/', 301 );
+		update_option( 'god_seo_redirect_schedules', array( $later => array( 'from' => '2099-01-01', 'until' => '' ) ) );
+
+		$expect = array(
+			$old                => array( 302, home_url( '/2713-new/' ) ),
+			'/2713-gone/'       => array( 410, '' ),
+			'/2713-law/'        => array( 451, '' ),
+			'/2713-shop/42/'    => array( 301, home_url( '/product/42/' ) ),
+			'/2713-blog/post/'  => array( 301, home_url( '/magazine/' ) ),
+			'/2713-self/'       => array( 200, '' ),
+			'/2713-later/'      => array( 404, '' ),
+		);
+		$got    = array();
+		foreach ( array_keys( $expect ) as $path ) {
+			$got[ $path ] = array_slice( god_t_2713_get( $path ), 0, 2 );
+		}
+		god_assert_same( $expect, $got );
+		god_assert_same( '1', (string) god_t_2713_rule( $old )['hits'], 'the visit is counted once' );
+	} finally {
+		delete_option( 'god_seo_redirect_schedules' );
+		god_t_2713_drop_rules( $all );
+		wp_delete_post( $post, true );
+	}
+} );
+
 god_test( '2713 redirect: a post whose own URL redirects is not in the sitemap', function () {
 	$id  = wp_insert_post( array( 'post_title' => 'رئیس سایت', 'post_status' => 'publish' ) );
 	$src = (string) wp_parse_url( get_permalink( $id ), PHP_URL_PATH );

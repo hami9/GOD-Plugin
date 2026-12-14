@@ -187,6 +187,14 @@ god_test( '2713 base: Persian product categories open without the base, in every
 								}
 							}
 						}
+						foreach ( array( 'product', 'product_cat' ) as $type ) {
+							foreach ( array( '' => 200, '99' => 404 ) as $n => $code ) {
+								$r = god_t_2713_get( "/{$type}{$n}-sitemap.xml" );
+								if ( $code !== $r[0] ) {
+									$fails[] = "{$type}{$n}-sitemap.xml: {$r[0]}";
+								}
+							}
+						}
 						foreach ( god_t_2713_path_variants( "/product-category/{$ps}/{$cs}/" ) as $kind => $variant ) {
 							$r  = god_t_2713_get( $variant );
 							$r2 = god_t_2713_get( (string) wp_parse_url( $r[1], PHP_URL_PATH ) );
@@ -197,6 +205,17 @@ god_test( '2713 base: Persian product categories open without the base, in every
 					}
 				);
 			}
+			god_t_2713_with_options(
+				array( 'god_seo_sitemap' => array( 'include_products' => 0, 'include_categories' => 0 ) ),
+				function () use ( &$fails ) {
+					foreach ( array( 'product', 'product_cat' ) as $type ) {
+						$r = god_t_2713_get( "/{$type}-sitemap.xml" );
+						if ( 404 !== $r[0] ) {
+							$fails[] = "disabled {$type}-sitemap.xml: {$r[0]}";
+						}
+					}
+				}
+			);
 		} );
 		god_assert_same( array(), $fails );
 	} finally {
@@ -215,12 +234,14 @@ god_test( '2713 base: updating the plugin drops stored URL rules built by the ol
 	$old_ver = get_option( 'god_seo_db_version' );
 	$old_opt = get_option( 'god_seo_options' );
 	try {
-		update_option( 'god_seo_options', array_merge( $old_opt, array( 'remove_category_base' => 1 ) ) );
-		update_option( 'rewrite_rules', array( 'stale-rule' => 'index.php' ) );
-		update_option( 'god_seo_db_version', '2.7.12-old' );
-		God_Seo_Installer::maybe_upgrade();
-		$rules = get_option( 'rewrite_rules' );
-		god_assert( empty( $rules ) || ! isset( $rules['stale-rule'] ), 'stale rules are gone' );
+		foreach ( array( 'remove_category_base', 'wc_remove_category_base' ) as $key ) {
+			update_option( 'god_seo_options', array_merge( $old_opt, array( $key => 1 ) ) );
+			update_option( 'rewrite_rules', array( 'stale-rule' => 'index.php' ) );
+			update_option( 'god_seo_db_version', '2.7.12-old' );
+			God_Seo_Installer::maybe_upgrade();
+			$rules = get_option( 'rewrite_rules' );
+			god_assert( empty( $rules ) || ! isset( $rules['stale-rule'] ), $key . ': stale rules are gone' );
+		}
 	} finally {
 		update_option( 'god_seo_options', $old_opt );
 		update_option( 'god_seo_db_version', $old_ver );
