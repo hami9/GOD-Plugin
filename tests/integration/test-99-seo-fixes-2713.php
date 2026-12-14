@@ -64,7 +64,8 @@ function god_t_2713_path_variants( $path ) {
 function god_t_2713_with_mu_plugin( $code, $fn ) {
 	$dir  = WP_CONTENT_DIR . '/mu-plugins';
 	$made = ! is_dir( $dir ) && wp_mkdir_p( $dir );
-	$file = $dir . '/god-test-2713.php';
+	// One name per stub: the web server's opcache keeps running the old code of a reused name for 2 seconds.
+	$file = $dir . '/god-test-2713-' . md5( $code ) . '.php';
 	file_put_contents( $file, "<?php\n" . $code );
 	try {
 		$fn();
