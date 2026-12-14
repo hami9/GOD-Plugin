@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.12
+Stable tag: 2.7.13
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -63,6 +63,16 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 5. GOD Coder workspace — managed code snippets with conditional rules and safe recovery.
 
 == Changelog ==
+
+= 2.7.13 =
+* Fixed: categories with Persian names returned 404 when the category base was removed (WordPress and WooCommerce).
+* Fixed: SEO titles and descriptions changed hamza letters and Persian digits.
+* Fixed: HTML codes such as &#038; in JSON-LD names and headlines.
+* Fixed: unticking the redirect of a post left it active, and ticking it on a draft redirected the homepage.
+* Fixed: encoded Persian letters were removed from canonical and redirect addresses on save.
+* Fixed: sitemaps listed redirected posts, dropped Persian posts canonical to themselves, and answered for disabled types and missing pages.
+* Fixed: the Google sync reported success when Google answered with an error, and erased the saved Analytics numbers.
+* Fixed: the shop page ignored its SEO title and description.
 
 = 2.7.12 =
 * Fixed: scans for secret files, server tools and other CMSs no longer fill the real 404 list. Existing rows are sorted correctly right after the update.
@@ -132,6 +142,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.13 =
+Persian category addresses work without the category base, and SEO titles keep their spelling.
 
 = 2.7.12 =
 The real 404 list is free of file scans, and new releases show up sooner.
