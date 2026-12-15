@@ -4,7 +4,7 @@ Tags: seo, cache, security, analytics, woocommerce
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.7.13
+Stable tag: 2.7.14
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -63,6 +63,10 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 5. GOD Coder workspace — managed code snippets with conditional rules and safe recovery.
 
 == Changelog ==
+
+= 2.7.14 =
+* Fixed: the Index coverage report said a Persian page had a canonical to another address when it pointed to itself.
+* Fixed: the shop page ignored the noindex, nofollow and canonical set on the Shop page.
 
 = 2.7.13 =
 * Fixed: categories with Persian names returned 404 when the category base was removed (WordPress and WooCommerce).
@@ -142,6 +146,9 @@ No. Raw visitor IP addresses are never stored by GOD Statistics, and a strict co
 * Major flagship parity upgrade across GOD Rocket, GOD Security, GOD SEO, and GOD Coder.
 
 == Upgrade Notice ==
+
+= 2.7.14 =
+The shop page follows its own robots and canonical settings, and Index coverage stops false canonical warnings.
 
 = 2.7.13 =
 Persian category addresses work without the category base, and SEO titles keep their spelling.
