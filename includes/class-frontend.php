@@ -120,6 +120,22 @@ class God_Seo_Frontend {
 	}
 
 	/**
+	 * Robots rules saved on the post itself (not the post type default), or an empty array.
+	 *
+	 * @param WP_Post $post Post.
+	 * @return array
+	 */
+	private static function own_robots_rules( $post ) {
+		$rules = get_post_meta( $post->ID, '_god_seo_robots_rules', true );
+		if ( is_array( $rules ) && $rules ) {
+			return $rules;
+		}
+		$legacy = (string) get_post_meta( $post->ID, '_god_seo_robots', true );
+		// Read like God_Seo_Ownership::post_robots_rules(), so head and sitemap agree.
+		return array_values( array_filter( array_map( 'trim', explode( ',', $legacy ) ) ) );
+	}
+
+	/**
 	 * Output SEO description, robots, canonical, OpenGraph, and Twitter/Telegram tags in <head>.
 	 */
 	public function output_head_seo_tags() {
@@ -266,6 +282,15 @@ class God_Seo_Frontend {
 				if ( $shop ) {
 					$description = God_Seo_Helper::replace_vars( (string) get_post_meta( $shop->ID, '_god_seo_description', true ), $shop );
 					$og_desc     = $description;
+					// Robots and canonical set on the Shop page itself; page N keeps its own canonical.
+					$rules = self::own_robots_rules( $shop );
+					if ( $rules ) {
+						$robots_str = $this->build_singular_robots_string( $shop, array( 'rules' => $rules, 'indexable' => true ) );
+					}
+					$manual = trim( (string) get_post_meta( $shop->ID, '_god_seo_canonical', true ) );
+					if ( '' !== $manual ) {
+						$base = $manual;
+					}
 				}
 			} elseif ( is_author() ) {
 				$base = get_author_posts_url( (int) get_queried_object_id() );

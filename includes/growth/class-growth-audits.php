@@ -108,7 +108,7 @@ class God_Seo_Growth_Audits {
 				$fixes[] = 'تیک noindex را در تب «پیشرفته» متاباکس بردارید (اگر صفحه باید ایندکس شود).';
 			}
 			$canonical = (string) get_post_meta( $id, '_god_seo_canonical', true );
-			if ( '' !== $canonical && untrailingslashit( $canonical ) !== untrailingslashit( $url ) ) {
+			if ( '' !== $canonical && ! God_Seo_Ownership::same_url( $canonical, $url ) ) {
 				$hard[]  = 'کنونیکال به آدرس دیگر';
 				$fixes[] = 'Canonical را خالی بگذارید یا به خود صفحه اشاره دهید.';
 			}
